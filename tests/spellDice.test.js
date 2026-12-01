@@ -54,3 +54,24 @@ test('a spell dice roll from the sheet: scaled on the server and logged', () => 
   db.castCharacterSpell({ id, player_id: owner, is_admin: false, request: { source: druid.key, spell: 'Moonbeam', slotLevel: 3 } });
   assert.equal(db.getCharacterSpells({ id, player_id: owner, is_admin: false }).concentration.slotLevel, 3);
 });
+
+test('Agonizing Blast adds Charisma to the chosen Warlock cantrip on the spells list and its roll', () => {
+  const blast = { level: 0, description: 'the target takes 1d10 Force damage.', cantripUpgrade: 'The spell creates two beams at level 5.' };
+  assert.deepEqual(formulas(blast, { characterLevel: 5, damageBonus: 4 }), ['1d10+4']);
+
+  const owner = createPlayer();
+  const sheet = {
+    abilities: { str: { score: 8 }, dex: { score: 14 }, con: { score: 12 }, int: { score: 10 }, wis: { score: 10 }, cha: { score: 18 } },
+    spellcasting: { classes: { Warlock: { cantrips: ['Eldritch Blast', 'Poison Spray'] } } },
+    invocations: [{ name: 'Agonizing Blast', cantrip: 'Eldritch Blast' }]
+  };
+  const id = Number(db.prepare(`INSERT INTO characters (player_id, name, race, class, subclass, level, xp, status, gold_cp, sheet_data)
+    VALUES (?, 'Vex', 'Human', 'Warlock', 'Fiend Patron', 3, 900, 'alive', 0, ?)`).run(owner, JSON.stringify(sheet)).lastInsertRowid);
+  db.prepare('INSERT INTO character_classes (character_id, class_name, subclass_name, class_level) VALUES (?, ?, ?, 3)').run(id, 'Warlock', 'Fiend Patron');
+  const view = db.getCharacterSpells({ id, player_id: owner, is_admin: false });
+  const warlock = view.sources.find(source => source.key === 'Warlock');
+  assert.deepEqual(view.spellDice.Warlock['Eldritch Blast'][0], ['1d10+4']);
+  assert.ok(!view.spellDice.Warlock['Poison Spray'][0][0].includes('+'), 'only the chosen cantrip');
+  const roll = db.rollForCharacter({ characterId: id, user: { id: owner, role: 'player' }, request: { roll: `spelldice:${warlock.key}|Eldritch Blast|0|0` } });
+  assert.equal(roll.formula, '1d10+4');
+});

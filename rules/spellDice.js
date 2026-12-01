@@ -43,8 +43,9 @@ function cantripScales(cantripUpgrade) {
 
 // [{ token, formula, type, plusModifier }] in the order they appear in the
 // description. slotLevel: the slot the spell is cast with (cantrips: ignored);
-// modifier: the caster's spellcasting ability modifier.
-function spellDice(spell, { slotLevel, characterLevel = 1, modifier = 0 } = {}) {
+// modifier: the caster's spellcasting ability modifier; damageBonus: a flat
+// bonus on the dice that deal a damage type (Agonizing Blast's Charisma).
+function spellDice(spell, { slotLevel, characterLevel = 1, modifier = 0, damageBonus = 0 } = {}) {
   if (!spell) return [];
   const text = String(spell.description || '');
   const scaling = spell.level > 0 ? slotScaling(spell.higherLevels) : null;
@@ -61,7 +62,7 @@ function spellDice(spell, { slotLevel, characterLevel = 1, modifier = 0 } = {}) 
     if (scaling && extraLevels && scaling.perLevel[sides] && (!scaling.type || !type || scaling.type === type)) {
       count += scaling.perLevel[sides] * extraLevels;
     }
-    const flat = Number(match[3] || 0) + (plusModifier ? Number(modifier) || 0 : 0);
+    const flat = Number(match[3] || 0) + (plusModifier ? Number(modifier) || 0 : 0) + (type ? Number(damageBonus) || 0 : 0);
     const formula = `${count}d${sides}${flat > 0 ? `+${flat}` : flat < 0 ? flat : ''}`;
     dice.push({ token: match[0], formula, type, plusModifier });
   }

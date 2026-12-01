@@ -74,6 +74,15 @@ function eligibleCantrips(kind, sheetData, catalog = getSpellCatalog()) {
   });
 }
 
+// Agonizing Blast: whether the character chose it for this Warlock cantrip
+// (older picks without a cantrip meant Eldritch Blast), so its damage rolls
+// add the Charisma modifier.
+function hasAgonizingBlast(sheetData, sourceKey, spellName) {
+  if (sourceKey !== 'Warlock') return false;
+  return readInvocations(sheetData).some(entry => entry && entry.name === 'Agonizing Blast'
+    && (entry.cantrip ? entry.cantrip === spellName : spellName === 'Eldritch Blast'));
+}
+
 // Reason a character can't take this invocation now, or null.
 function invocationIneligibility(name, { classes, sheetData, chosen }) {
   const data = INVOCATIONS[name];
@@ -149,6 +158,7 @@ module.exports = {
   invocationLimit,
   readInvocations,
   eligibleCantrips,
+  hasAgonizingBlast,
   invocationIneligibility,
   validateInvocations
 };

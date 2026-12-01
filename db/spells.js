@@ -54,12 +54,14 @@ function spellDiceView(spellChar, sources) {
     const modifier = source.ability ? rules.abilityModifier(rules.effectiveAbilityScore(spellChar.sheetData, source.ability)) : 0;
     const names = new Set([...(source.cantrips || []), ...(source.prepared || []), ...(source.alwaysPrepared || []),
       ...(source.spellbook || []).map(entry => entry.name)]);
+    const cha = rules.abilityModifier(rules.effectiveAbilityScore(spellChar.sheetData, 'cha'));
     const spells = {};
     for (const name of names) {
       const spell = rules.findSpell(name);
-      if (!spell || !rules.spellDice(spell, { slotLevel: spell.level, characterLevel, modifier }).length) continue;
+      const damageBonus = rules.hasAgonizingBlast(spellChar.sheetData, source.key, name) ? cha : 0;
+      if (!spell || !rules.spellDice(spell, { slotLevel: spell.level, characterLevel, modifier, damageBonus }).length) continue;
       spells[name] = Object.fromEntries(rules.spellDiceLevels(spell).map(level => [level,
-        rules.spellDice(spell, { slotLevel: level, characterLevel, modifier }).map(entry => entry.formula)]));
+        rules.spellDice(spell, { slotLevel: level, characterLevel, modifier, damageBonus }).map(entry => entry.formula)]));
     }
     out[source.key] = spells;
   }

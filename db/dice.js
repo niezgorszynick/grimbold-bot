@@ -299,7 +299,9 @@ function spellDiceOption(character, spec) {
   const slotLevel = spell.level === 0 ? 0 : Math.min(9, Math.max(spell.level, Number(level) || spell.level));
   const characterLevel = classes.reduce((sum, row) => sum + row.level, 0) || character.level || 1;
   const modifier = source.ability ? rules.abilityModifier(rules.effectiveAbilityScore(sheetData, source.ability)) : 0;
-  const dice = rules.spellDice(spell, { slotLevel, characterLevel, modifier })[Number(index)];
+  const damageBonus = rules.hasAgonizingBlast(sheetData, source.key, spell.name)
+    ? rules.abilityModifier(rules.effectiveAbilityScore(sheetData, 'cha')) : 0;
+  const dice = rules.spellDice(spell, { slotLevel, characterLevel, modifier, damageBonus })[Number(index)];
   if (!dice) throw new Error('That roll is not on this character sheet.');
   const label = `${spell.name}${spell.level ? ` (level ${slotLevel})` : ''}${dice.type ? ` — ${dice.type}` : ''}`;
   return { id: 'spelldice', label: label.slice(0, MAX_LABEL), formula: dice.formula, kind: 'damage' };
