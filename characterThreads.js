@@ -327,6 +327,7 @@ function setCharacterThreadsClient(discordClient) {
 
 module.exports = {
   setCharacterThreadsClient,
+  characterChannelId: channelId,
   chooseThread,
   untetheredThreads,
   untetheredThreadsForCharacter,

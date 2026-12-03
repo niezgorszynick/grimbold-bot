@@ -163,6 +163,8 @@ require('./adventureThreads').registerAdventureThreads(client);
 require('./characterThreads').setCharacterThreadsClient(client);
 // Google Docs about characters shared in the docs channel (Chronicles tab).
 require('./chronicles').setChroniclesClient(client);
+// Backstories (.docx, .pdf, Google Docs) posted in the characters' own threads (Chronicles tab).
+require('./backstories').setBackstoriesClient(client);
 // Art posted in the art channel, tagged with its characters (Art tab, art.js).
 require('./art').setArtClient(client);
 // Docs and art about characters without a sheet, from their own two channels (Legends tab).

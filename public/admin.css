@@ -1457,6 +1457,13 @@ button.sheet-hud-tile { cursor: pointer; }
 .chronicle-dm-form label.chronicle-hidden { display: flex; align-items: center; gap: 6px; }
 .chronicle-quick-sort { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; }
 .sheet-chronicles .chronicle-list { margin-top: 8px; }
+/* Backstories on the Chronicles tab (views/tabs/backstories.js). */
+.backstories { margin-top: 16px; }
+.backstory-dm-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.backstory-dm-actions form { margin: 0; }
+.backstory-pdf { background: #525659; }
+/* A .docx has no paragraph spacing of its own, unlike a Google Doc's export. */
+.chronicle-text .chronicle-rich.backstory-docx p { margin: 0 0 0.8em; }
 
 /* Jack of All Trades on the skill list, and debug mode (public/sheet-debug.js). */
 .sheet-check-row.has-jack .sheet-check-modifier:not(:hover) { color: #7fc8f8; }

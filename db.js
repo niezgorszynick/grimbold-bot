@@ -42,6 +42,7 @@ module.exports = {
   ...require('./db/spellEffects'),
   ...require('./db/lineup'),
   ...require('./db/characterDocs'),
+  ...require('./db/backstories'),
   ...require('./db/art'),
   ...require('./db/legends'),
   ...require('./db/tokens'),

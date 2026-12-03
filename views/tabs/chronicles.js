@@ -228,5 +228,6 @@ module.exports = function renderChroniclesTab(ctx) {
     </section>
     ${doc ? viewerHtml(doc, { isAdmin, characters }) : ''}
     ${isAdmin && !unsorted && !doc ? unsortedHtml(db.listCharacterDocs({ unsorted: true, isAdmin }), characters) : ''}
+    ${require('./backstories').backstoriesSectionHtml(ctx)}
   `;
 };

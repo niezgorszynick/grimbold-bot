@@ -1673,6 +1673,48 @@ const MIGRATIONS = [
         ALTER TABLE items ADD COLUMN artisan_id INTEGER;
       `);
     }
+  },
+  {
+    // Backstories (db/backstories.js): docs posted in a character's own
+    // thread in the character channel (a Google Doc, a .docx or a .pdf),
+    // tied to that character. Only DMs, the Root DM and the players in config
+    // 'backstory_viewers' see them, unless a DM shares one wider (visibility
+    // 'player' = also the character's player, 'everyone'). A DM discards one
+    // that a newer backstory replaced (kept, and can be restored).
+    version: 63,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS character_backstories (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          character_id INTEGER REFERENCES characters(id) ON DELETE SET NULL,
+          source TEXT NOT NULL,
+          source_key TEXT NOT NULL UNIQUE,
+          url TEXT,
+          file_name TEXT,
+          file TEXT,
+          title TEXT,
+          thread_id TEXT,
+          guild_id TEXT,
+          message_id TEXT,
+          posted_by_discord_id TEXT,
+          posted_by_tag TEXT,
+          posted_at TEXT,
+          message_text TEXT,
+          saved_text TEXT,
+          saved_html TEXT,
+          saved_at TEXT,
+          access TEXT NOT NULL DEFAULT 'unknown',
+          error TEXT,
+          visibility TEXT NOT NULL DEFAULT 'private',
+          discarded_at TEXT,
+          discarded_by TEXT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS character_backstories_character ON character_backstories (character_id);
+      `);
+      db.prepare("INSERT INTO config (key, value) VALUES ('backstory_viewers', ?) ON CONFLICT(key) DO NOTHING")
+        .run(JSON.stringify(['280626176341442570']));
+    }
   }
 ];
 

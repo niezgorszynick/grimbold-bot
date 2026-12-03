@@ -421,6 +421,81 @@ router.post('/chronicles/update', (req, res) => {
   }
 });
 
+// Backstories (DMs; the file also for whoever may read the backstory): docs
+// posted in the characters' threads, on the Chronicles tab.
+const backstoryBack = (body, id) => {
+  const character = /^\d+$/.test(String(body.character_filter || '')) ? `&bcharacter=${body.character_filter}` : '';
+  const discarded = body.show_discarded === '1' ? '&discarded=1' : '';
+  return `/admin?tab=chronicles${character}${discarded}${id ? `&backstory=${encodeURIComponent(id)}` : ''}`;
+};
+const backstoryAnchor = url => `${url}#backstories`;
+
+router.get('/backstories/:id/file', (req, res) => {
+  const backstory = db.getBackstory(req.params.id, req.session.user);
+  const file = backstory ? db.backstoryFilePath(backstory) : null;
+  if (!file) return res.status(404).send('Not found');
+  const pdf = file.endsWith('.pdf');
+  const name = String(backstory.file_name || `${backstory.title || 'backstory'}.${pdf ? 'pdf' : 'docx'}`).replace(/["\\\r\n]/g, '');
+  res.set('Cache-Control', 'private, no-store');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Content-Type', pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  res.set('Content-Disposition', `${pdf && req.query.download !== '1' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`);
+  return res.sendFile(file);
+});
+
+router.post('/backstories/import', (req, res) => {
+  const started = require('./backstories').startImport(req.session.user.discord_tag);
+  res.redirect(backstoryAnchor(`${backstoryBack(req.body)}&status=${started ? 'backstories_import_started' : 'backstories_import_busy'}`));
+});
+
+router.post('/backstories/update', (req, res) => {
+  const back = backstoryBack(req.body, req.body.id);
+  try {
+    const discarded = req.body.discarded === '1' ? true : req.body.discarded === '0' ? false : undefined;
+    db.updateBackstory(req.body.id, {
+      characterId: req.body.character_id,
+      title: req.body.title,
+      visibility: req.body.visibility,
+      discarded,
+      by: req.session.user.discord_tag
+    });
+    const status = discarded === true ? 'backstory_discarded' : discarded === false ? 'backstory_restored' : 'backstory_updated';
+    // A discarded one leaves the list: back to the list unless discarded ones are shown.
+    const target = discarded === true && req.body.show_discarded !== '1' ? backstoryBack(req.body) : back;
+    res.redirect(backstoryAnchor(`${target}&status=${status}`));
+  } catch (err) {
+    res.redirect(backstoryAnchor(`${back}&err=${encodeURIComponent(err.message)}`));
+  }
+});
+
+router.post('/backstories/refresh', async (req, res) => {
+  const back = backstoryBack(req.body, req.body.id);
+  try {
+    const backstory = await require('./backstories').refreshBackstory(req.body.id);
+    res.redirect(backstoryAnchor(`${back}&status=${backstory.access === 'restricted' ? 'backstory_restricted' : 'backstory_refreshed'}`));
+  } catch (err) {
+    res.redirect(backstoryAnchor(`${back}&err=${encodeURIComponent(err.message)}`));
+  }
+});
+
+router.post('/backstories/delete', (req, res) => {
+  try {
+    db.deleteBackstory(req.body.id);
+    res.redirect(backstoryAnchor(`${backstoryBack(req.body)}&status=backstory_deleted`));
+  } catch (err) {
+    res.redirect(backstoryAnchor(`${backstoryBack(req.body, req.body.id)}&err=${encodeURIComponent(err.message)}`));
+  }
+});
+
+router.post('/backstories/viewers', requireRootAdmin, (req, res) => {
+  try {
+    db.setBackstoryViewers(req.body.viewers);
+    res.redirect(backstoryAnchor(`${backstoryBack(req.body)}&status=backstory_viewers_saved`));
+  } catch (err) {
+    res.redirect(backstoryAnchor(`${backstoryBack(req.body)}&err=${encodeURIComponent(err.message)}`));
+  }
+});
+
 // Legends (only those who see the tab, checked above): import, characters,
 // sorting docs and images; the Root DM keeps the list of who sees it.
 const legendsBack = (body, fallback) => (typeof body.return_to === 'string' && /^\/admin\?tab=legends(&|$)/.test(body.return_to) ? body.return_to : fallback);
