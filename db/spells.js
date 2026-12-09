@@ -310,6 +310,24 @@ function getSpellGranters() {
   }
 }
 
+// ids: Discord IDs, as a list or text (any separators). Returns the list kept.
+function setSpellGranters(ids) {
+  const tokens = [].concat(ids || []).flatMap(value => String(value).split(/[\s,;]+/)).filter(Boolean);
+  const bad = tokens.filter(token => !/^\d{15,22}$/.test(token));
+  if (bad.length) throw new Error(`Not a Discord ID: ${bad.slice(0, 3).join(', ')}. Copy it with right-click → Copy User ID.`);
+  const list = [...new Set(tokens)];
+  db.prepare("INSERT INTO config (key, value) VALUES ('spell_granters', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(list));
+  return list;
+}
+
+// [{ discordId, tag }] (tag null: no panel account with that ID yet).
+function listSpellGranters() {
+  return getSpellGranters().map(discordId => {
+    const player = db.prepare('SELECT discord_tag FROM players WHERE discord_id = ?').get(discordId);
+    return { discordId, tag: player ? player.discord_tag : null };
+  });
+}
+
 function canGrantSpells(user) {
   if (!user) return false;
   if (Number(user.id) === 0 && user.role === 'admin') return true;
@@ -356,6 +374,8 @@ function grantCharacterSpell({ id, user, action, spell, uses, ability }) {
 module.exports = {
   canGrantSpells,
   getSpellGranters,
+  setSpellGranters,
+  listSpellGranters,
   grantCharacterSpell,
   changeMagicInitiateList,
   getCharacterSpells,

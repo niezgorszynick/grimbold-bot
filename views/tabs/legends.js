@@ -598,24 +598,6 @@ function profileHtml(character, images) {
 }
 
 // Root DM: who sees the tab, by Discord ID.
-function viewersHtml() {
-  const viewers = db.listLegendsViewers();
-  return `
-    <section class="card" id="legends-viewers">
-      <details>
-        <summary><strong>🛡 Who sees Legends</strong> <span class="muted small">${viewers.length} player${viewers.length === 1 ? '' : 's'} and you</span></summary>
-        <p class="muted small">Only these players (and the Root DM) see this tab, its pictures and its docs. Other DMs don't.</p>
-        ${viewers.length ? `<ul class="art-editors">${viewers.map(viewer => `<li><code>${escapeHtml(viewer.discordId)}</code> ${viewer.tag ? escapeHtml(viewer.tag) : '<span class="muted small">(no panel account with this ID yet)</span>'}</li>`).join('')}</ul>` : ''}
-        <form method="POST" action="/admin/legends/viewers" class="art-tag-form">
-          <label class="art-form-label">Discord IDs, one per line
-            <textarea name="discord_ids" rows="5">${escapeHtml(viewers.map(viewer => viewer.discordId).join('\n'))}</textarea>
-          </label>
-          <div class="art-form-actions"><button type="submit" class="btn btn-green">Save</button></div>
-        </form>
-      </details>
-    </section>`;
-}
-
 module.exports = function renderLegendsTab(ctx) {
   const { req, isRootAdmin, currentUser } = ctx;
   if (!db.canSeeLegends(currentUser)) return '';
@@ -632,7 +614,6 @@ module.exports = function renderLegendsTab(ctx) {
       legend_picks_saved: '<div class="alert green">⭐ Your top 4 is saved.</div>',
       legend_pick_note_saved: '<div class="alert green">💬 Note saved.</div>',
       legend_bulk_hidden: `<div class="alert green">🚫 Hid ${Number(query.n) || 0} image${Number(query.n) === 1 ? '' : 's'}.</div>`,
-      legends_viewers_saved: '<div class="alert green">🛡 The list of who sees Legends is saved.</div>',
       legends_import_started: '<div class="alert green">🏛 Grimbold is reading both channels\' history. Reload in a minute to see what he found.</div>',
       legends_import_busy: '<div class="alert red">⏳ Grimbold is already reading the channels; try again in a minute.</div>'
     };
@@ -719,7 +700,7 @@ module.exports = function renderLegendsTab(ctx) {
              ${images.length ? `<h4>🎨 Art (${images.length})</h4>${artGridHtml(images, { keep, current: image && image.id, ranks, pickers, picker })}` : ''}`
           : `<p class="muted">${view === 'hidden' ? 'Nothing hidden.' : who ? `Nothing about ${escapeHtml(who.name)} yet.` : 'Nothing here yet: import the channels, or sort what is waiting.'}</p>`}
     </section>
-    ${isRootAdmin ? viewersHtml() : ''}
+    ${isRootAdmin ? require('./settings').settingsLink('legends_viewers', 'Who sees Legends') : ''}
     <datalist id="legend-artist-list">${artists.map(entry => `<option value="${escapeHtml(entry.name)}"></option>`).join('')}</datalist>
   `;
 };

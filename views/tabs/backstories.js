@@ -21,8 +21,7 @@ const BANNERS = {
   backstory_restored: '<div class="alert green">📖 Backstory restored.</div>',
   backstory_refreshed: '<div class="alert green">📖 Grimbold fetched the backstory again.</div>',
   backstory_restricted: '<div class="alert red">🔒 Google still asks for a sign-in: the doc isn\'t shared with anyone with the link. The copy from before is kept.</div>',
-  backstory_deleted: '<div class="alert green">🗑️ Backstory deleted.</div>',
-  backstory_viewers_saved: '<div class="alert green">📖 Backstory readers saved.</div>'
+  backstory_deleted: '<div class="alert green">🗑️ Backstory deleted.</div>'
 };
 
 function scanStatusHtml() {
@@ -183,19 +182,6 @@ function viewerHtml(backstory, { isAdmin, characters, state, current }) {
     </script>`;
 }
 
-function viewersHtml(state) {
-  const viewers = db.listBackstoryViewers();
-  return `
-    <details class="chronicle-dm">
-      <summary><strong>👑 Backstory readers</strong> <span class="muted small">(players who see every backstory, besides the DMs)</span></summary>
-      <form method="POST" action="/admin/backstories/viewers" class="chronicle-dm-form">${keepFields(state)}
-        <label>Discord IDs, one per line<textarea name="viewers" rows="3">${escapeHtml(viewers.map(viewer => viewer.discordId).join('\n'))}</textarea></label>
-        <button type="submit" class="btn btn-small btn-green">Save</button>
-      </form>
-      <p class="muted small">${viewers.length ? viewers.map(viewer => `${escapeHtml(viewer.discordId)}${viewer.tag ? ` (${escapeHtml(viewer.tag)})` : ' (no panel account yet)'}`).join(' · ') : 'Nobody besides the DMs.'}</p>
-    </details>`;
-}
-
 // The section on the Chronicles tab, or '' for someone who sees none.
 function backstoriesSectionHtml(ctx) {
   const { req, isAdmin } = ctx;
@@ -250,7 +236,7 @@ function backstoriesSectionHtml(ctx) {
             </span>
           </li>`).join('')}
       </ul>` : '<p class="muted">No backstories here yet.</p>'}
-      ${isAdmin && Number(user.id) === 0 ? viewersHtml(state) : ''}
+      ${isAdmin && Number(user.id) === 0 ? require('./settings').settingsLink('backstory_viewers', 'Who else reads every backstory') : ''}
     </section>
     ${selected ? viewerHtml(selected, { isAdmin, characters, state, current }) : ''}`;
 }

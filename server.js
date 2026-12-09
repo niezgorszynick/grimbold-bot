@@ -136,13 +136,16 @@ router.post('/artisans/goods/delete', artisanRoute(body => { db.deleteArtisanGoo
 router.post('/shop-events/save', artisanRoute(body => db.saveShopEvent({ ...body, active: body.active === '1' }), 'shop-events'));
 router.post('/shop-events/delete', artisanRoute(body => db.deleteShopEvent(body.id), 'shop-events'));
 
-// Who manages the shop besides the DMs (the Root DM keeps the list).
-router.post('/shop-managers', requireRootAdmin, (req, res) => {
+// Settings (the Root DM): the lists of players who get more than their role
+// gives them (views/tabs/settings.js).
+router.post('/settings/lists', requireRootAdmin, (req, res) => {
+  const entry = require('./views/tabs/settings').PERMISSION_LISTS.find(list => list.key === req.body.key);
+  if (!entry) return res.status(400).send('Unknown setting.');
   try {
-    db.setShopManagers(req.body.managers);
-    res.redirect('/admin?tab=restock&status=shop_managers_saved#shop-managers');
+    entry.save(req.body.discord_ids || '');
+    return res.redirect(`/admin?tab=settings&status=settings_saved#${entry.key}`);
   } catch (err) {
-    res.redirect(`/admin?tab=restock&err=${encodeURIComponent(err.message)}#shop-managers`);
+    return res.redirect(`/admin?tab=settings&err=${encodeURIComponent(err.message)}#${entry.key}`);
   }
 });
 
@@ -506,15 +509,6 @@ router.post('/backstories/delete', (req, res) => {
   }
 });
 
-router.post('/backstories/viewers', requireRootAdmin, (req, res) => {
-  try {
-    db.setBackstoryViewers(req.body.viewers);
-    res.redirect(backstoryAnchor(`${backstoryBack(req.body)}&status=backstory_viewers_saved`));
-  } catch (err) {
-    res.redirect(backstoryAnchor(`${backstoryBack(req.body)}&err=${encodeURIComponent(err.message)}`));
-  }
-});
-
 // Legends (only those who see the tab, checked above): import, characters,
 // sorting docs and images; the Root DM keeps the list of who sees it.
 const legendsBack = (body, fallback) => (typeof body.return_to === 'string' && /^\/admin\?tab=legends(&|$)/.test(body.return_to) ? body.return_to : fallback);
@@ -598,15 +592,6 @@ router.post('/legends/picks', (req, res) => {
     return res.redirect(withStatus(back, 'status', 'legend_picks_saved'));
   } catch (err) {
     return res.redirect(withStatus(back, 'err', err.message));
-  }
-});
-router.post('/legends/viewers', (req, res) => {
-  if (!isRootAdmin(req.session.user)) return res.status(403).send('Forbidden: only the Root DM changes who sees Legends.');
-  try {
-    db.setLegendsViewers(req.body.discord_ids || '');
-    return res.redirect('/admin?tab=legends&status=legends_viewers_saved#legends-viewers');
-  } catch (err) {
-    return res.redirect(`/admin?tab=legends&err=${encodeURIComponent(err.message)}#legends-viewers`);
   }
 });
 

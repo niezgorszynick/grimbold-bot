@@ -28,7 +28,8 @@ const TAB_RENDERERS = {
   'chronicles': require('./tabs/chronicles'),
   'art': require('./tabs/art'),
   'legends': require('./tabs/legends'),
-  'changelog': require('./tabs/changelog')
+  'changelog': require('./tabs/changelog'),
+  'settings': require('./tabs/settings')
 };
 
 module.exports = function renderAdminPage(req) {
@@ -57,7 +58,8 @@ module.exports = function renderAdminPage(req) {
     chronicles: 'Chronicles',
     art: 'Art',
     legends: 'Legends',
-    changelog: 'Changelog'
+    changelog: 'Changelog',
+    settings: 'Settings'
   };
   // Legends: only the players on its list and the Root DM, not every DM.
   const seesLegends = db.canSeeLegends(currentUser);
@@ -65,7 +67,8 @@ module.exports = function renderAdminPage(req) {
   // Shop managers (players on the Root DM's list) also run the catalog and restock.
   const canManageShop = db.canManageShop(currentUser);
   if (canManageShop) playerAllowedTabs.push('catalog', 'restock');
-  const visibleTabs = (isAdmin ? Object.keys(tabLabels) : playerAllowedTabs).filter(tab => tab !== 'legends' || seesLegends);
+  // Settings: the Root DM only.
+  const visibleTabs = (isAdmin ? Object.keys(tabLabels) : playerAllowedTabs).filter(tab => (tab !== 'legends' || seesLegends) && (tab !== 'settings' || isRootAdmin));
   // The tabs in groups: a row of groups, and the current group's tabs under it.
   // Changelog is the "What's new" link by Logout.
   const TAB_GROUPS = [
@@ -73,10 +76,11 @@ module.exports = function renderAdminPage(req) {
     { label: 'Characters', tabs: ['character-sheet', 'lineup', 'chronicles', 'art', 'legends', 'players'] },
     { label: 'Adventures', tabs: ['adventures', 'sessions', 'map'] },
     { label: 'DM Tools', tabs: ['npcs', 'monsters', 'tokens', 'battle-maps'] },
-    { label: 'Records', tabs: ['rolls', 'analytics'] }
+    { label: 'Records', tabs: ['rolls', 'analytics'] },
+    { label: '⚙️ Settings', tabs: ['settings'] }
   ];
   let currentTab = req.query.tab || 'items';
-  if ((!isAdmin && !playerAllowedTabs.includes(currentTab)) || (currentTab === 'legends' && !seesLegends)) {
+  if ((!isAdmin && !playerAllowedTabs.includes(currentTab)) || (currentTab === 'legends' && !seesLegends) || (currentTab === 'settings' && !isRootAdmin)) {
     currentTab = 'items';
   }
   const status = req.query.status;
@@ -110,8 +114,6 @@ module.exports = function renderAdminPage(req) {
     statusBanner = '<div class="alert green">✅ Item added to shop shelves!</div>';
   } else if (status === 'catalog_updated') {
     statusBanner = '<div class="alert green">✅ Catalog item updated!</div>';
-  } else if (status === 'shop_managers_saved') {
-    statusBanner = '<div class="alert green">🛒 Shop managers saved.</div>';
   } else if (status === 'settings_updated') {
     statusBanner = '<div class="alert green">✅ Restock settings saved.</div>';
   } else if (status === 'catalog_reviewed') {

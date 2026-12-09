@@ -158,7 +158,7 @@ test("a scan ties each backstory to the character whose thread it is in; only DM
     assert.match(html, /Elara grew up by the sea\./, 'the .docx read in the panel');
     assert.match(html, /Discarded/);
     assert.equal(/Manage this backstory/.test(html), user === root, 'only DMs manage');
-    assert.equal(/Backstory readers/.test(html), user === root, 'only the Root DM edits the readers');
+    assert.equal(/tab=settings#backstory_viewers/.test(html), user === root, 'only the Root DM edits the readers (in Settings)');
     for (const [, code] of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new vm.Script(code));
   }
   const hidden = renderAdminPage({ session: { user: as(owner) }, query: { tab: 'chronicles', backstory: String(word.id) } });

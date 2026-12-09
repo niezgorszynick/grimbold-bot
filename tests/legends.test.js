@@ -171,8 +171,8 @@ test('the forms and the images answer only those who see Legends', async () => {
     assert.equal(db.getLegendImage(first.id).hidden, false);
     assert.equal((await post('/legends/characters/save', users.viewer, { name: 'Bryn' })).status, 302);
     assert.ok(db.listLegendCharacters().some(character => character.name === 'Bryn'));
-    assert.equal((await post('/legends/viewers', users.viewer, { discord_ids: '' })).status, 403);
-    assert.equal((await post('/legends/viewers', users.root, { discord_ids: '1283501577893712003\n600030860950896670' })).status, 302);
+    assert.equal((await post('/settings/lists', users.viewer, { key: 'legends_viewers', discord_ids: '' })).status, 403);
+    assert.equal((await post('/settings/lists', users.root, { key: 'legends_viewers', discord_ids: '1283501577893712003\n600030860950896670' })).status, 302);
     assert.deepEqual(db.getLegendsViewers(), ['1283501577893712003', '600030860950896670']);
 
     const picture = user => fetch(`${base}/api/legends/images/${first.id}?size=thumb`, { headers: as(user) });
