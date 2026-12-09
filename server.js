@@ -40,6 +40,12 @@ function requireRootAdmin(req, res, next) {
   return res.status(403).send('Forbidden: Only the emergency admin can manage account passwords and roles.');
 }
 
+// The panel forms a shop manager may send (besides the DMs).
+const SHOP_MANAGER_POSTS = [
+  /^\/restock(-settings)?$/, /^\/artisans\//, /^\/shop-events\//,
+  /^\/items\/(add|update)$/, /^\/catalog\/(add|update|review|delete)$/
+];
+
 router.use(requireAuth);
 router.use((req, res, next) => {
   // Every panel form POST is a DM action; players change their characters through /api.
@@ -50,6 +56,9 @@ router.use((req, res, next) => {
   if (req.path.startsWith('/legends/')) {
     return db.canSeeLegends(req.session.user) ? next() : res.status(403).send('Forbidden.');
   }
+  // Shop managers (players on the Root DM's list) run the catalog, the restock
+  // and the shelf as DMs do.
+  if (req.method === 'POST' && SHOP_MANAGER_POSTS.some(pattern => pattern.test(req.path)) && db.canManageShop(req.session.user)) return next();
   return req.method === 'POST' ? requireAdmin(req, res, next) : next();
 });
 
@@ -126,6 +135,16 @@ router.post('/artisans/goods/save', artisanRoute(body => { db.saveArtisanGood(bo
 router.post('/artisans/goods/delete', artisanRoute(body => { db.deleteArtisanGood(body.id); return body.artisan_id; }, 'artisans'));
 router.post('/shop-events/save', artisanRoute(body => db.saveShopEvent({ ...body, active: body.active === '1' }), 'shop-events'));
 router.post('/shop-events/delete', artisanRoute(body => db.deleteShopEvent(body.id), 'shop-events'));
+
+// Who manages the shop besides the DMs (the Root DM keeps the list).
+router.post('/shop-managers', requireRootAdmin, (req, res) => {
+  try {
+    db.setShopManagers(req.body.managers);
+    res.redirect('/admin?tab=restock&status=shop_managers_saved#shop-managers');
+  } catch (err) {
+    res.redirect(`/admin?tab=restock&err=${encodeURIComponent(err.message)}#shop-managers`);
+  }
+});
 
 // Manual restock from the panel
 router.post('/restock', async (req, res) => {

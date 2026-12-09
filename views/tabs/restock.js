@@ -78,5 +78,22 @@ module.exports = function renderRestockTab(ctx) {
       </div>
     </div>
     ${renderArtisansAndEvents(ctx.req, cfg)}
+    ${ctx.isRootAdmin ? shopManagersHtml() : ''}
   `;
 };
+
+// The Root DM's list of shop managers: players who run this tab, the Master
+// Catalog and the shelf as DMs do (db/shopManagers.js).
+function shopManagersHtml() {
+  const managers = db.listShopManagers();
+  return `
+    <div class="card" id="shop-managers">
+      <h3>👑 Shop managers</h3>
+      <p class="muted small">Players who run the Master Catalog, the Restock Engine and the shelf (add, hide, delete items) as DMs do. Everything else stays as their player account allows.</p>
+      <form method="POST" action="/admin/shop-managers">
+        <label>Discord IDs, one per line<textarea name="managers" rows="3" style="width: 100%;">${escapeHtml(managers.map(manager => manager.discordId).join('\n'))}</textarea></label>
+        <button type="submit" class="btn btn-small btn-green">Save</button>
+      </form>
+      <p class="muted small">${managers.length ? managers.map(manager => `${escapeHtml(manager.discordId)}${manager.tag ? ` (${escapeHtml(manager.tag)})` : ' (no panel account yet)'}`).join(' · ') : 'Nobody besides the DMs.'}</p>
+    </div>`;
+}

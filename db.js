@@ -43,6 +43,7 @@ module.exports = {
   ...require('./db/lineup'),
   ...require('./db/characterDocs'),
   ...require('./db/backstories'),
+  ...require('./db/shopManagers'),
   ...require('./db/art'),
   ...require('./db/legends'),
   ...require('./db/tokens'),

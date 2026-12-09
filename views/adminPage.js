@@ -62,6 +62,9 @@ module.exports = function renderAdminPage(req) {
   // Legends: only the players on its list and the Root DM, not every DM.
   const seesLegends = db.canSeeLegends(currentUser);
   if (seesLegends) playerAllowedTabs.push('legends');
+  // Shop managers (players on the Root DM's list) also run the catalog and restock.
+  const canManageShop = db.canManageShop(currentUser);
+  if (canManageShop) playerAllowedTabs.push('catalog', 'restock');
   const visibleTabs = (isAdmin ? Object.keys(tabLabels) : playerAllowedTabs).filter(tab => tab !== 'legends' || seesLegends);
   // The tabs in groups: a row of groups, and the current group's tabs under it.
   // Changelog is the "What's new" link by Logout.
@@ -78,9 +81,9 @@ module.exports = function renderAdminPage(req) {
   }
   const status = req.query.status;
   const partyLevel = db.getPartyLevel();
-  const catalogItems = isAdmin && db.getAllCatalogItems ? db.getAllCatalogItems() : [];
+  const catalogItems = canManageShop && db.getAllCatalogItems ? db.getAllCatalogItems() : [];
   const activeItems = db.getAllItemsForAdmin
-    ? db.getAllItemsForAdmin().filter(item => isAdmin || item.is_active)
+    ? db.getAllItemsForAdmin().filter(item => canManageShop || item.is_active)
     : [];
   const shopPlayer = currentTab === 'items' && currentUser.id > 0
     ? db.prepare('SELECT discord_id FROM players WHERE id = ?').get(currentUser.id)
@@ -107,6 +110,8 @@ module.exports = function renderAdminPage(req) {
     statusBanner = '<div class="alert green">✅ Item added to shop shelves!</div>';
   } else if (status === 'catalog_updated') {
     statusBanner = '<div class="alert green">✅ Catalog item updated!</div>';
+  } else if (status === 'shop_managers_saved') {
+    statusBanner = '<div class="alert green">🛒 Shop managers saved.</div>';
   } else if (status === 'settings_updated') {
     statusBanner = '<div class="alert green">✅ Restock settings saved.</div>';
   } else if (status === 'catalog_reviewed') {
@@ -149,7 +154,7 @@ module.exports = function renderAdminPage(req) {
   const ctx = {
     // Lets a tab replace the status banner (e.g. a missing record).
     setStatusBanner: html => { statusBanner = html; },
-    req, currentUser, isAdmin, isRootAdmin, currentTab, status, partyLevel, catalogItems, activeItems, shopPlayer, shopRoll, shopModifier, sales, rolls
+    req, currentUser, isAdmin, isRootAdmin, canManageShop, currentTab, status, partyLevel, catalogItems, activeItems, shopPlayer, shopRoll, shopModifier, sales, rolls
   };
   const renderTab = TAB_RENDERERS[currentTab];
   const contentHtml = renderTab ? renderTab(ctx) : '';
@@ -172,7 +177,7 @@ module.exports = function renderAdminPage(req) {
           <h2>Grimbold's Emporium — Dungeon Master Hub</h2>
           <div style="display: flex; align-items: center; gap: 10px;">
             <a href="/admin?tab=changelog" class="header-link${currentTab === 'changelog' ? ' active' : ''}">What's new</a>
-            <span class="small">${escapeHtml(currentUser.discord_tag)} (${escapeHtml(currentUser.role)})</span>
+            <span class="small">${escapeHtml(currentUser.discord_tag)} (${escapeHtml(currentUser.role)}${canManageShop && !isAdmin ? ' · shop manager' : ''})</span>
             ${currentUser.id > 0 ? '<a href="/change-password" class="header-link">Change password</a>' : ''}
             <a href="/logout" class="btn btn-small">Logout</a>
           </div>

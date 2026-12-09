@@ -1715,6 +1715,15 @@ const MIGRATIONS = [
       db.prepare("INSERT INTO config (key, value) VALUES ('backstory_viewers', ?) ON CONFLICT(key) DO NOTHING")
         .run(JSON.stringify(['280626176341442570']));
     }
+  },
+  {
+    // Shop managers (db/shopManagers.js): players who run the Master Catalog,
+    // the Restock Engine and the shelf as a DM does; the Root DM keeps the list.
+    version: 64,
+    up(db) {
+      db.prepare("INSERT INTO config (key, value) VALUES ('shop_managers', ?) ON CONFLICT(key) DO NOTHING")
+        .run(JSON.stringify(['280626176341442570']));
+    }
   }
 ];
 

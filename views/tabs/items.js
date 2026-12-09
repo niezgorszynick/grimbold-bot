@@ -9,7 +9,7 @@ const db = require('../../db');
 const { shopItemDetails } = require('../shopItemDetails');
 
 module.exports = function renderItemsTab(ctx) {
-  const { isAdmin, status, catalogItems, activeItems, shopPlayer, shopRoll, shopModifier, currentUser } = ctx;
+  const { isAdmin, canManageShop, status, catalogItems, activeItems, shopPlayer, shopRoll, shopModifier, currentUser } = ctx;
   // Reservations (db/reservations.js): on the shelf, and the viewer's own.
   const reservations = db.listActiveReservations();
   const reservedItems = new Map(reservations.map(reservation => [reservation.itemId, reservation]));
@@ -53,7 +53,7 @@ module.exports = function renderItemsTab(ctx) {
               <td data-sort="${item.stock === null ? 999999 : item.stock}">${item.stock === null ? '∞' : item.stock}</td>
               <td data-sort="${item.is_active}">${item.is_active ? '<span class="tag green">Active</span>' : '<span class="tag red">Hidden</span>'}</td>
               <td><button type="button" class="btn btn-small btn-gold shop-buy-button" data-item-name="${escapeHtml(item.name)}" data-item-price="${escapeHtml(formatCp(item.price))}" data-item-final-price="${escapeHtml(formatCp(finalPrice))}" data-item-discount="${modifierLabel}" data-item-stock="${item.stock === null ? '' : item.stock}" ${item.stock === 0 || !item.is_active ? 'disabled' : ''}>Buy</button>${reserveCell(item, finalPrice)}</td>
-              ${isAdmin ? `<td>
+              ${canManageShop ? `<td>
                 <form method="POST" action="/admin/items/update" style="display:inline;">
                   <input type="hidden" name="id" value="${item.id}">
                   <input type="hidden" name="action" value="toggle">
@@ -91,7 +91,7 @@ module.exports = function renderItemsTab(ctx) {
             <th class="sortable">Stock</th>
             <th class="sortable">Status</th>
             <th>Action</th>
-            ${isAdmin ? '<th>Actions</th>' : ''}
+            ${canManageShop ? '<th>Actions</th>' : ''}
           </tr>
         </thead>
         <tbody>
@@ -118,7 +118,7 @@ module.exports = function renderItemsTab(ctx) {
       </form>
     </div>` : ''}
 
-    ${isAdmin ? `<div class="card">
+    ${canManageShop ? `<div class="card">
       <h3>Add Item to Shop Shelf</h3>
       <div class="catalog-picker">
         <label for="catalogSearch"><strong>Fill from the Master Catalog</strong> <span class="muted small">(or type an item below yourself)</span></label>
