@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="news-date" content="2026-12-09">
+<title>Sorcerer Tools: Innate Sorcery, Metamagic and Font of Magic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: one readable column, a shop-ledger feel; brass for the shop, slate ink for text, a DM section set apart by a tinted band. */
+  :root {
+    --bg: #f6f5f1;
+    --surface: #ffffff;
+    --ink: #22262b;
+    --muted: #5d636b;
+    --line: #dcd8cd;
+    --brass: #9a6b12;
+    --brass-soft: #f3e8cf;
+    --dm-band: #eceff3;
+    --code-bg: #efece4;
+    --font-display: "Alegreya SC", Georgia, "Times New Roman", serif;
+    --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+      --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+    --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+  .wrap { max-width: 760px; margin: 0 auto; padding-block: 40px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+  .band { background: var(--dm-band); border-block: 1px solid var(--line); }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.2; text-wrap: balance; margin: 0; }
+  h1 { font-size: 2.3rem; }
+  h2 { font-size: 1.6rem; color: var(--brass); }
+  h3 { font-size: 1.15rem; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 1.3em; display: grid; gap: 6px; }
+  section { display: grid; gap: 14px; }
+  .lede { color: var(--muted); font-size: 1.08rem; max-width: 62ch; }
+  .eyebrow { font: 600 0.78rem var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  .note { background: var(--brass-soft); border-left: 3px solid var(--brass); padding: 12px 14px; border-radius: 0 6px 6px 0; }
+  .cmds { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: baseline; }
+  .cmds dt { margin: 0; } .cmds dd { margin: 0; color: var(--muted); min-width: 0; }
+  .kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .kind { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+  .kind strong { font-family: var(--font-display); font-size: 1.05rem; }
+  .kind span { color: var(--muted); font-size: 0.92rem; }
+  .ask { font-size: 1.05rem; }
+  figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
+  figure img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #111214; }
+  figcaption { color: var(--muted); font-size: 0.9rem; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 480px) { h1 { font-size: 1.8rem; } .cmds { grid-template-columns: 1fr; } }
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:grid;gap:10px">
+    <span class="eyebrow">Grimbold's Emporium · 9 December 2026</span>
+    <h1>Sorcerer Tools</h1>
+    <p class="lede">A Sorcerer's sheet used to be counters you ticked by hand. Now Innate Sorcery turns on with a button, Metamagic sits next to the Cast button, Font of Magic turns slots and Sorcery Points into each other, and Strength of the Grave asks for its save when you fall.</p>
+  </header>
+
+  <section>
+    <h2>On the Resources card</h2>
+    <figure>
+      <img src="/news/images/sorcerer-resources.png" alt="The Resources card of a Sorcerer: Innate Sorcery is on with an End button, Sorcery Points with Use and Restore, a 'Slot to points' row with a Convert button and a 'Points to slot' row with a Create button, and Spell Slots showing 5 level 1 slots, one of them created." width="878" height="243" loading="lazy">
+      <figcaption>Innate Sorcery switched on, Font of Magic under Sorcery Points, and a created level 1 slot.</figcaption>
+    </figure>
+
+    <h3>✨ Innate Sorcery</h3>
+    <ul>
+      <li><strong>Start Innate Sorcery</strong> spends a use and switches it on. While it is on, your Sorcerer spells show their save DC <strong>1 higher</strong>, and your Sorcerer spell attacks roll with <strong>Advantage</strong> on the sheet and in Owlbear.</li>
+      <li>It ends with <strong>End</strong> (after its minute), any rest, or dropping to 0 HP.</li>
+      <li>From Sorcerer level 7 (Sorcery Incarnate), when both uses are gone the button starts it for <strong>2 Sorcery Points</strong>.</li>
+    </ul>
+
+    <h3>🔁 Font of Magic</h3>
+    <ul>
+      <li><strong>Slot → points:</strong> pick a slot level and <strong>Convert</strong>. The slot is spent and you gain that many Sorcery Points, up to your maximum.</li>
+      <li><strong>Points → slot:</strong> pick a slot and <strong>Create</strong> (a Bonus Action). Costs: level 1 = 2 points, 2 = 3, 3 = 5, 4 = 6, 5 = 7; the list shows which your level allows.</li>
+      <li>A created slot is <strong>added</strong> to your slots (it shows as “1 created”) and vanishes on a Long Rest.</li>
+    </ul>
+
+    <h3>⚰ Strength of the Grave (Shadow Sorcery)</h3>
+    <ul>
+      <li>When damage drops you to 0 HP without killing you outright, the sheet shows the <strong>Charisma save</strong> with its DC already worked out (5 + the damage), and buttons to roll it, <strong>Passed</strong> and <strong>Failed</strong>.</li>
+      <li>Passed: your HP become your CHA modifier + Sorcerer level, and the feature is used until a Long Rest. Failed: you fall unconscious as usual.</li>
+      <li>Until you answer, nothing ends: Innate Sorcery stays on, and Concentration only asks for its normal save.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>On the Spells tab: Metamagic</h2>
+    <figure>
+      <img src="/news/images/sorcerer-spells.png" alt="The Sorcerer's spells: a 'Last cast' bar reading Fireball, level 3, Quickened Spell, Transmuted Spell to Cold; the Sorcerer header with Save DC 15 and an Innate Sorcery badge; Fire Bolt with '+6 Adv' and a Metamagic dropdown next to its Cast button." width="1200" height="320" loading="lazy">
+      <figcaption>The last cast spell and its Metamagic, Innate Sorcery's badge, and a Metamagic list next to each Cast.</figcaption>
+    </figure>
+    <ul>
+      <li><strong>Choose Metamagic</strong> in the new Metamagic block: 2 options at Sorcerer level 2, 2 more at 10 and at 17. You can replace one each time you gain a Sorcerer level. Sorcerers already past level 2 see “2 still to choose” until they pick.</li>
+      <li>Each spell gets a <strong>Metamagic…</strong> list next to <strong>Cast</strong>, with only the options that work on that spell (Careful and Heightened need a save, Quickened an action, Twinned a spell that gains targets, and so on). Casting spends the slot and the Sorcery Points together.</li>
+      <li>One option per spell; two while Innate Sorcery is on, from level 7. <strong>Transmuted</strong> asks for the new damage type, <strong>Quickened</strong> makes it a Bonus Action, <strong>Twinned</strong> casts it one level higher.</li>
+      <li><strong>Empowered</strong> and <strong>Seeking</strong> come after the roll: they are buttons on the <strong>Last cast</strong> bar. Seeking spends 1 point and rerolls the spell attack; Empowered spends 1 point and rolls up to your CHA modifier of the spell's damage dice again, and you swap in the new ones.</li>
+      <li><strong>Extended Spell</strong> gives Advantage on the Concentration saves for that spell.</li>
+    </ul>
+    <p class="note">For 10 minutes after a cast, its rolls carry the Metamagic in Discord and Owlbear, so the table sees it, e.g. “Fireball (level 3) — Cold (Transmuted Spell)”.</p>
+  </section>
+</div>
+</body>
+</html>
