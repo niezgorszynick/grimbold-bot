@@ -1,15 +1,20 @@
 // vtt/popover.js — The "Grimbold's Dice" window in Owlbear Rodeo: connect
 // with the key from the panel, see whether it works, and read the roll log.
-// The GM also sees the running encounter of their adventure and puts its
-// creatures into Owlbear's Initiative Tracker, matched to tokens by name.
-// A running skill challenge has its own window (vtt/challenge.js); here, a
-// line that opens it.
+// The dice tray rolls by hand (free rolls); the GM also sees the running
+// encounter of their adventure and puts its creatures into Owlbear's
+// Initiative Tracker (vtt/panels.js). The tray, the encounter and the rolls
+// each pop out into a window of their own. A running skill challenge has its
+// own window (vtt/challenge.js); here, a line that opens it.
 
 import OBR from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
-import { CHANNEL, store, onStoreChange, matchTokens, putInTracker, tokenName, isToken, linkToken, openChallengeWindow, openWindow } from './shared.js';
+import { store, onStoreChange, openChallengeWindow, openWindow, closeWindow } from './shared.js';
 import { el, rollList } from './ui.js';
+import { createTray, createEncounter, redraw } from './panels.js';
 
 const app = document.getElementById('app');
+let isGm = false;
+const tray = createTray(OBR, { rerender: () => render(), isGm: () => isGm });
+const encounter = createEncounter(OBR, { rerender: () => render(), isGm: () => isGm });
 
 function keyForm() {
   const input = el('input', { type: 'password', placeholder: 'Paste your key from the panel', autocomplete: 'off', 'aria-label': 'Key' });
@@ -20,125 +25,6 @@ function keyForm() {
       render();
     }
   }, [input, el('button', { type: 'submit', text: 'Connect' })]);
-}
-
-// ─── The GM's running encounter ───────────────────────────────────────────
-let isGm = false;
-// encounters: the background page keeps them fresh (store.encounters); Refresh asks at once.
-let encounterState = { loading: false, error: '', encounters: store.encounters(), note: '' };
-let sceneItems = [];
-
-async function loadEncounters() {
-  const key = store.key();
-  if (!key || !isGm) return;
-  encounterState = { ...encounterState, loading: true, error: '' };
-  render();
-  try {
-    const url = new URL('/vtt/encounter', window.location.origin);
-    url.searchParams.set('key', key);
-    const response = await fetch(url, { cache: 'no-store' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'The panel did not accept the key.');
-    encounterState = { ...encounterState, loading: false, encounters: data.encounters };
-    store.setEncounters(data.encounters);
-  } catch (error) {
-    encounterState = { ...encounterState, loading: false, error: error.message };
-  }
-  render();
-}
-
-// The tokens selected on the map join the encounter (matched by name on the
-// server), each linked to its new combatant.
-async function addSelected(encounter) {
-  try {
-    const selection = (await OBR.player.getSelection()) || [];
-    const picked = sceneItems.filter(item => isToken(item) && selection.includes(item.id));
-    if (!picked.length) throw new Error('Select the tokens on the map first (drag a box, or Shift-click).');
-    const response = await fetch(new URL('/vtt/encounter/' + encounter.id + '/tokens', window.location.origin), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: store.key(), tokens: picked.map(item => ({ id: item.id, name: tokenName(item) })) })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'That did not work.');
-    for (const entry of data.added) await linkToken(OBR, { tokenId: entry.tokenId, combatantId: entry.combatantId, characterId: entry.characterId });
-    encounterState = { ...encounterState, note: [
-      data.added.length ? 'Added: ' + data.added.map(entry => entry.label).join(', ') + '.' : '',
-      data.skipped.length ? 'Not added: ' + data.skipped.map(entry => '"' + entry.name + '" (' + entry.reason + ')').join('; ') + '.' : ''
-    ].filter(Boolean).join(' ') };
-    await loadEncounters();
-  } catch (error) {
-    encounterState = { ...encounterState, note: error.message };
-    render();
-  }
-}
-
-async function chooseToken(entry, tokenId) {
-  try {
-    await linkToken(OBR, { tokenId: tokenId || null, combatantId: entry.id, characterId: entry.kind === 'pc' ? entry.characterId : null });
-    encounterState = { ...encounterState, note: tokenId ? entry.label + ' is linked to its token.' : entry.label + ' has no token now.' };
-  } catch (error) {
-    encounterState = { ...encounterState, note: 'Could not link the token: ' + error.message };
-  }
-  render();
-}
-
-// One combatant's token: a list of the scene's tokens, each usable once.
-function tokenPicker(entry, matches) {
-  const takenBy = new Map(matches.filter(other => other.token && other !== entry).map(other => [other.token.id, other.label]));
-  const select = el('select', { className: 'token-pick', 'aria-label': 'Token for ' + entry.label, title: entry.token && !entry.linked ? 'Matched by name: pick it to link it for good' : 'The token on the map' }, [
-    el('option', { value: '', text: '— no token —' }),
-    ...sceneItems.filter(isToken).map(item => el('option', {
-      value: item.id,
-      text: (tokenName(item) || '(unnamed)') + (takenBy.has(item.id) ? ' · ' + takenBy.get(item.id) : ''),
-      disabled: takenBy.has(item.id) ? true : null
-    }))
-  ]);
-  select.value = entry.token ? entry.token.id : '';
-  select.onchange = () => chooseToken(entry, select.value);
-  return select;
-}
-
-async function addToTracker(matches) {
-  const pairs = matches.filter(entry => entry.token && entry.initiative !== null).map(entry => ({ itemId: entry.token.id, initiative: entry.initiative }));
-  try {
-    await putInTracker(OBR, pairs);
-    encounterState = { ...encounterState, note: pairs.length + ' token' + (pairs.length === 1 ? '' : 's') + ' put into the initiative tracker.' };
-  } catch (error) {
-    encounterState = { ...encounterState, note: 'Could not update the tokens: ' + error.message };
-  }
-  render();
-}
-
-function encounterSection() {
-  if (!isGm || !store.key()) return null;
-  const state = encounterState;
-  const header = el('div', { className: 'row' }, [
-    el('strong', { text: '⚔ Encounter' }),
-    el('button', { type: 'button', className: 'secondary', text: state.loading ? 'Loading…' : 'Refresh', onclick: loadEncounters })
-  ]);
-  if (state.error) return el('section', { className: 'encounter' }, [header, el('p', { className: 'muted', text: state.error })]);
-  if (!state.encounters) return el('section', { className: 'encounter' }, [header]);
-  if (!state.encounters.length) {
-    return el('section', { className: 'encounter' }, [header, el('p', { className: 'muted', text: 'No encounter running in your adventures. Run one on the adventure table in the panel.' })]);
-  }
-  return el('section', { className: 'encounter' }, [header, ...state.encounters.map(encounter => {
-    const matches = matchTokens(sceneItems, encounter.combatants);
-    const ready = matches.filter(entry => entry.token && entry.initiative !== null);
-    return el('div', {}, [
-      el('p', { className: 'muted', text: encounter.adventure + ' — ' + encounter.name }),
-      el('ul', { className: 'combatants' }, matches.map(entry => el('li', { className: entry.down ? 'down' : '' }, [
-        el('span', { className: 'init', text: entry.initiative === null ? '—' : String(entry.initiative) }),
-        el('span', { className: 'who' }, [entry.label, entry.token ? el('span', { className: 'muted', text: entry.linked ? ' 🔗' : ' (by name)' }) : null]),
-        tokenPicker(entry, matches)
-      ]))),
-      el('p', { className: 'muted', text: (store.settings().tracker ? 'Initiative goes into the tracker by itself. ' : '') + '🔗 linked tokens keep working whatever they are called. Pick a token for each, or select tokens on the map and add them:' }),
-      el('div', { className: 'row' }, [
-        el('button', { type: 'button', className: 'secondary', text: '+ Add selected tokens', title: 'Party members, NPCs and monsters, recognised by their names; each is linked to its token', onclick: () => addSelected(encounter) }),
-        el('button', { type: 'button', className: store.settings().tracker ? 'secondary' : null, text: (store.settings().tracker ? 'Put all ' + ready.length + ' in again' : 'Put ' + ready.length + ' into the initiative tracker'), title: 'Sends every initiative to the tracker now (e.g. after changing numbers in Owlbear)', disabled: ready.length ? null : true, onclick: () => addToTracker(matches) })
-      ]),
-      matches.some(entry => entry.initiative === null) ? el('p', { className: 'muted', text: 'Some have no initiative yet: roll it on the adventure table.' }) : null
-    ]);
-  }), state.note ? el('p', { className: 'muted', text: state.note }) : null]);
 }
 
 // A running skill challenge: one line here, the details in its own window.
@@ -193,82 +79,6 @@ function diceColorRow() {
   ]);
 }
 
-// ─── The dice tray: free rolls (no character sheet needed) ────────────────
-// One click on a die rolls it (with the modifier and Advantage set below);
-// the formula box takes anything else ("2d6+3", "4d6kh3"). The roll is made
-// by the panel and sent to everyone in the room; the GM can keep it to themself.
-const DICE = [4, 6, 8, 10, 12, 20, 100];
-const tray = { mode: 'normal', modifier: '', formula: '', label: '', secret: false, busy: false, error: '' };
-
-async function freeRoll(formula) {
-  if (tray.busy) return;
-  tray.busy = true;
-  tray.error = '';
-  render();
-  try {
-    const response = await fetch(new URL('/vtt/roll', window.location.origin), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: store.key(), formula, label: tray.label, mode: tray.mode, private: isGm && tray.secret })
-    });
-    const roll = await response.json();
-    if (!response.ok) throw new Error(roll.error || 'The panel did not roll it.');
-    if (isGm) roll.character = 'DM';
-    await OBR.broadcast.sendMessage(CHANNEL, roll, { destination: 'ALL' });
-  } catch (error) {
-    tray.error = error.message;
-  } finally {
-    tray.busy = false;
-    render();
-  }
-}
-
-function dieFormula(sides) {
-  const modifier = Number(tray.modifier) || 0;
-  return '1d' + sides + (modifier ? (modifier > 0 ? '+' : '') + modifier : '');
-}
-
-function diceTray() {
-  if (!store.key() || !(store.status() || {}).ok) return null;
-  const input = (attrs, field) => {
-    const node = el('input', attrs);
-    node.value = tray[field];
-    node.dataset.field = field;
-    node.addEventListener('input', () => { tray[field] = node.value; });
-    return node;
-  };
-  const mode = el('select', { 'aria-label': 'Advantage', title: 'For d20 rolls' }, [
-    el('option', { value: 'normal', text: 'Normal' }),
-    el('option', { value: 'advantage', text: 'Advantage' }),
-    el('option', { value: 'disadvantage', text: 'Disadvantage' })
-  ]);
-  mode.value = tray.mode;
-  mode.onchange = () => { tray.mode = mode.value; };
-  const formula = input({ type: 'text', placeholder: '2d6+3', 'aria-label': 'Dice formula', autocomplete: 'off' }, 'formula');
-  return el('section', { className: 'tray' }, [
-    el('div', { className: 'dice-buttons' }, DICE.map(sides => el('button', {
-      type: 'button', className: 'die' + (sides === 20 ? ' d20' : ''), text: 'd' + sides,
-      title: 'Roll ' + dieFormula(sides), disabled: tray.busy ? true : null,
-      onclick: () => freeRoll(dieFormula(sides))
-    }))),
-    el('div', { className: 'tray-row' }, [
-      input({ type: 'number', className: 'modifier', placeholder: '±0', 'aria-label': 'Modifier for the dice buttons', title: 'Added to the dice buttons' }, 'modifier'),
-      mode,
-      input({ type: 'text', placeholder: 'What for? (optional)', 'aria-label': 'What the roll is for', maxlength: '80', autocomplete: 'off' }, 'label')
-    ]),
-    el('form', {
-      onsubmit: event => {
-        event.preventDefault();
-        if (tray.formula.trim()) freeRoll(tray.formula.trim());
-      }
-    }, [formula, el('button', { type: 'submit', text: tray.busy ? 'Rolling…' : 'Roll', disabled: tray.busy ? true : null })]),
-    isGm ? el('label', { className: 'muted', title: 'Only you (the GM) see it' }, [
-      Object.assign(el('input', { type: 'checkbox' }), { checked: tray.secret, onchange: event => { tray.secret = event.target.checked; render(); } }),
-      ' 🔒 Secret roll (GM only)'
-    ]) : null,
-    tray.error ? el('p', { className: 'muted', text: tray.error }) : null
-  ]);
-}
-
 function render() {
   const key = store.key();
   const status = store.status();
@@ -302,38 +112,55 @@ function render() {
       ])
     ]));
     parts.push(diceColorRow());
-    parts.push(diceTray());
+    if (status && status.ok) {
+      parts.push(store.isOut('tray')
+        ? poppedLine('🎲 Dice tray', 'tray')
+        : el('div', {}, [el('div', { className: 'row' }, [el('strong', { text: 'Dice tray' }), popOutButton('tray', 'The dice tray in a window of its own: move it, resize it, shrink it')]), tray.view()]));
+    }
   }
   parts.push(challengeLine());
-  parts.push(encounterSection());
+  if (key && isGm) {
+    parts.push(store.isOut('encounter')
+      ? poppedLine('⚔ Encounter', 'encounter')
+      : encounter.view({ header: [popOutButton('encounter', 'The encounter in a window of its own: move it, resize it, shrink it')] }));
+  }
   if (key) {
     parts.push(el('div', { className: 'row' }, [
       el('strong', { text: 'Rolls' }),
-      el('button', {
-        type: 'button', className: 'secondary', text: '⧉ Pop out', title: 'The rolls in a window of their own: move it, resize it, shrink it',
-        onclick: async () => { store.setRollsOut(true); await openWindow(OBR, 'rolls'); }
-      })
+      store.isOut('rolls') ? bringBackButton('rolls') : popOutButton('rolls', 'The rolls in a window of their own: move it, resize it, shrink it')
     ]));
   }
   parts.push(rollList(store.log()));
-  // The window redraws often (each poll): keep the cursor in a tray box.
-  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement : null;
-  const field = focused && focused.dataset.field;
-  const caret = field && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
-  app.replaceChildren(...parts);
-  if (field) {
-    const again = app.querySelector('[data-field="' + field + '"]');
-    if (again) {
-      again.focus();
-      if (caret) try { again.setSelectionRange(caret[0], caret[1]); } catch { /* number inputs have no caret */ }
-    }
-  }
+  redraw(app, parts);
+}
+
+// ─── Windows of their own ─────────────────────────────────────────────────
+function popOutButton(name, title) {
+  return el('button', {
+    type: 'button', className: 'secondary', text: '⧉ Pop out', title,
+    onclick: async () => { store.setOut(name, true); render(); await openWindow(OBR, name); }
+  });
+}
+function bringBackButton(name) {
+  return el('button', {
+    type: 'button', className: 'secondary', text: '↩ Bring back', title: 'Close its window and show it here again',
+    onclick: async () => { store.setOut(name, false); render(); await closeWindow(OBR, name); }
+  });
+}
+// A part that sits in its own window: a line to find it or bring it back.
+function poppedLine(label, name) {
+  return el('div', { className: 'popped' }, [
+    el('span', { className: 'muted', text: label + ' is in its own window.' }),
+    el('span', {}, [
+      el('button', { type: 'button', className: 'secondary', text: 'Show', title: 'Open the window again (if it was closed by Owlbear)', onclick: () => openWindow(OBR, name) }), ' ',
+      bringBackButton(name)
+    ])
+  ]);
 }
 
 onStoreChange(name => {
-  if (name === 'key') loadEncounters();
-  // The background page brought newer encounters.
-  if (name === 'encounters') encounterState = { ...encounterState, encounters: store.encounters() };
+  if (name === 'key') encounter.load();
+  if (name === 'encounters') encounter.fromStore();
   render();
 });
 render();
@@ -343,16 +170,9 @@ OBR.onReady(async () => {
   OBR.player.onChange(player => {
     const wasGm = isGm;
     isGm = player.role === 'GM';
-    if (isGm && !wasGm) loadEncounters();
+    if (isGm && !wasGm) encounter.load();
     render();
   });
-  const refreshItems = items => { sceneItems = items; render(); };
-  const watchScene = async ready => {
-    if (!ready) return refreshItems([]);
-    refreshItems(await OBR.scene.items.getItems());
-  };
-  OBR.scene.onReadyChange(watchScene);
-  OBR.scene.items.onChange(refreshItems);
-  watchScene(await OBR.scene.isReady());
-  loadEncounters();
+  encounter.watchScene();
+  encounter.load();
 });

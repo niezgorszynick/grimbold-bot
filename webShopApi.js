@@ -730,6 +730,24 @@ router.post('/characters/:id/roll', (req, res) => {
   }
 });
 
+// The dice tray's free roll (no character sheet: the DM's own dice on the
+// adventure table): { formula, label, mode, private }. It reaches Owlbear
+// with the roller's key (db/dice.js rollFree).
+router.post('/free-roll', (req, res) => {
+  const user = getSessionApiUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  try {
+    return res.json(db.rollFree({ playerId: user.id, isDm: isAdmin(user) || db.isActiveAdventureDm(user), request: { formula: body.formula, label: body.label, mode: body.mode, private: body.private } }));
+  } catch (error) {
+    if (error instanceof TypeError) {
+      console.error('Free roll failed:', error);
+      return res.status(500).json({ error: 'Could not roll.' });
+    }
+    return res.status(400).json({ error: error.message });
+  }
+});
+
 // Whether it's this character's turn in a running skill challenge (the sheet asks before a skill roll).
 router.get('/characters/:id/challenge-turn', (req, res) => {
   const user = getSessionApiUser(req);

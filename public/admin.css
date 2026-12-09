@@ -1819,3 +1819,10 @@ button.shop-item-name { background: none; border: 0; padding: 0; font: inherit; 
 button.shop-item-name:hover, button.shop-item-name:focus-visible { color: #e0b65c; }
 .shop-item-summary { margin-top: 2px; }
 .shop-modal-card.shop-item-card { width: min(640px, 100%); }
+
+/* The dice bar's dice buttons (public/dice.js): d4 … d100 and a modifier. */
+.dice-dice { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 52px; gap: 4px; }
+.dice-die { padding: 5px 0; border: 0; border-radius: 4px; background: #3b3e45; color: #dbdee1; font-weight: bold; cursor: pointer; }
+.dice-die:hover { background: #4e5058; }
+.dice-die.is-d20 { background: #5865f2; color: #fff; }
+.dice-modifier { min-width: 0; text-align: center; }

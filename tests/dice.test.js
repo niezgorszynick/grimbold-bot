@@ -116,6 +116,26 @@ test('the Owlbear key reads only its own player\'s new rolls', () => {
   assert.throws(() => db.getVttRolls({ key }), /Unknown key/);
 });
 
+test("free rolls (the dice tray, panel or Owlbear) reach the roller's Owlbear feed", () => {
+  const player = createPlayer();
+  const key = db.getVttKey({ playerId: player });
+  const first = db.getVttRolls({ key });
+  assert.deepEqual(first.freeRolls, [], 'first contact: no history');
+  const a = db.rollFree({ playerId: player, isDm: true, request: { formula: '1d20+3', mode: 'disadvantage', label: 'Ambush' } });
+  assert.equal(a.character, 'DM');
+  assert.equal(a.formula, '2d20kl1+3');
+  const b = db.rollFree({ playerId: player, request: { formula: '2d6', private: true } });
+  assert.notEqual(b.character, 'DM', "not a DM: the account's tag");
+  assert.equal(b.label, '2d6');
+  const feed = db.getVttRolls({ key, afterFree: first.latestFree });
+  assert.deepEqual(feed.freeRolls.map(roll => roll.id), [a.id, b.id]);
+  assert.equal(feed.freeRolls[1].private, true);
+  assert.equal(feed.latestFree, b.freeId);
+  assert.deepEqual(db.getVttRolls({ key, afterFree: b.freeId }).freeRolls, []);
+  assert.throws(() => db.rollFree({ playerId: 0, request: { formula: '1d20' } }), /player accounts/);
+  assert.throws(() => db.rollFree({ playerId: player, request: { formula: 'lots of dice' } }));
+});
+
 test('the extension manifest and feed are public, with CORS', async () => {
   const express = require('express');
   const app = express();
@@ -131,7 +151,7 @@ test('the extension manifest and feed are public, with CORS', async () => {
     assert.equal(body.action.popover, '/vtt/popover.html');
     assert.ok(body.description.length <= 128, 'Owlbear refuses longer descriptions');
     assert.ok(body.name.length <= 128 && body.action.title.length <= 128);
-    for (const file of ['/vtt/background.html', '/vtt/popover.html', '/vtt/background.js', '/vtt/shared.js', '/vtt/icon.svg', '/vtt/challenge.html', '/vtt/challenge.js', '/vtt/rolls.html', '/vtt/rolls.js', '/vtt/frame.js', '/vtt/ui.js', '/vtt/ghost.html']) {
+    for (const file of ['/vtt/background.html', '/vtt/popover.html', '/vtt/background.js', '/vtt/shared.js', '/vtt/icon.svg', '/vtt/challenge.html', '/vtt/challenge.js', '/vtt/rolls.html', '/vtt/rolls.js', '/vtt/frame.js', '/vtt/ui.js', '/vtt/ghost.html', '/vtt/panels.js', '/vtt/tray.html', '/vtt/tray.js', '/vtt/encounter.html', '/vtt/encounter.js']) {
       assert.equal((await fetch(base + file)).status, 200, file);
     }
     const denied = await fetch(`${base}/vtt/rolls?key=not-a-real-key-at-all`);
@@ -152,6 +172,8 @@ test('the extension manifest and feed are public, with CORS', async () => {
     assert.equal(d100.natural, null);
     assert.equal((await roll({ key, formula: 'fireball' })).status, 400);
     assert.equal((await roll({ key: 'not-a-real-key-at-all', formula: '1d20' })).status, 401);
+    const dm = await (await roll({ key, formula: '1d6', roller: 'DM' })).json();
+    assert.equal(dm.character, 'DM');
   } finally {
     server.close();
   }

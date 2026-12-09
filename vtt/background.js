@@ -6,10 +6,10 @@
 // It also watches for skill challenges in this player's adventures: a new
 // one opens the challenge window, and it closes when none is running.
 // A window moved by the player is reopened here at its new place, and a
-// popped-out rolls window comes back with the room.
+// popped-out window (rolls, dice tray, encounter) comes back with the room.
 
 import OBR from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
-import { CHANNEL, CHALLENGE_POPOVER, WINDOWS, store, describe, matchTokens, putInTracker, trackerCount, openChallengeWindow, openWindow, onStoreChange, reopenRequest } from './shared.js';
+import { CHANNEL, CHALLENGE_POPOVER, WINDOWS, POP_OUTS, store, describe, matchTokens, putInTracker, trackerCount, openChallengeWindow, openWindow, onStoreChange, reopenRequest } from './shared.js';
 
 const POLL_MS = 2000;
 const CHALLENGE_POLL_MS = 4000;
@@ -61,6 +61,8 @@ OBR.onReady(async () => {
       if (after !== null) url.searchParams.set('after', String(after));
       const afterReveal = store.afterReveal();
       if (afterReveal !== null) url.searchParams.set('afterReveal', String(afterReveal));
+      const afterFree = store.afterFree();
+      if (afterFree !== null) url.searchParams.set('afterFree', String(afterFree));
       const response = await fetch(url, { cache: 'no-store' });
       const data = await response.json();
       if (!response.ok) {
@@ -75,6 +77,16 @@ OBR.onReady(async () => {
         for (const roll of data.monsterRolls || []) {
           await OBR.broadcast.sendMessage(CHANNEL, roll, { destination: 'ALL' });
           store.setAfterReveal(roll.revealSeq);
+        }
+      }
+      // Free rolls from the dice tray (the panel's, or one this window already sent: each
+      // browser skips a roll it has seen).
+      if (afterFree === null) {
+        store.setAfterFree(data.latestFree || 0);
+      } else {
+        for (const roll of data.freeRolls || []) {
+          await OBR.broadcast.sendMessage(CHANNEL, roll, { destination: 'ALL' });
+          store.setAfterFree(roll.freeId);
         }
       }
       // First contact: start from the newest roll instead of replaying history.
@@ -175,5 +187,5 @@ OBR.onReady(async () => {
       console.warn("Grimbold's Dice: could not move the window", error);
     }
   });
-  if (store.rollsOut()) openWindow(OBR, 'rolls').catch(() => {});
+  for (const name of POP_OUTS) if (store.isOut(name)) openWindow(OBR, name).catch(() => {});
 });

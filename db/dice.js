@@ -543,46 +543,87 @@ function vttPlayerForKey(key) {
 
 // The DM's key also gets the monster rolls they revealed (afterReveal: the
 // last one seen), so the party sees them in Owlbear too.
-function getVttRolls({ key, after, afterReveal }) {
+// Free rolls after afterFree (a free_rolls id); without it, only the latest id.
+function freeRollsFeed(playerId, afterFree) {
+  const latestFree = db.prepare('SELECT MAX(id) AS id FROM free_rolls WHERE player_id = ?').get(playerId).id || 0;
+  const since = Number(afterFree);
+  if (afterFree === undefined || afterFree === null || afterFree === '' || !Number.isSafeInteger(since) || since < 0) return { latestFree, freeRolls: [] };
+  const freeRolls = db.prepare(`${FREE_ROLL_QUERY} WHERE r.player_id = ? AND r.id > ? ORDER BY r.id LIMIT 20`).all(playerId, since).map(freeRollView);
+  return { latestFree, freeRolls };
+}
+
+function getVttRolls({ key, after, afterReveal, afterFree }) {
   const row = vttPlayerForKey(key);
   db.prepare('UPDATE vtt_keys SET last_used_at = CURRENT_TIMESTAMP WHERE player_id = ?').run(row.player_id);
   const latest = db.prepare('SELECT MAX(id) AS id FROM dice_rolls WHERE player_id = ?').get(row.player_id).id || 0;
   const monsters = require('./encounters').getVttMonsterRolls({ playerId: row.player_id, afterReveal });
   const since = Number(after);
   const diceColor = diceColorView(diceColorOf(row.player_id));
-  if (!Number.isSafeInteger(since) || since < 0) return { player: row.discord_tag, diceColor, latest, rolls: [], ...monsters };
+  if (!Number.isSafeInteger(since) || since < 0) return { player: row.discord_tag, diceColor, latest, rolls: [], ...monsters, ...freeRollsFeed(row.player_id, afterFree) };
   const rolls = db.prepare(`${ROLL_QUERY} WHERE r.player_id = ? AND r.id > ? ORDER BY r.id LIMIT 20`)
     .all(row.player_id, since).map(rollView);
-  return { player: row.discord_tag, diceColor, latest, rolls, ...monsters };
+  return { player: row.discord_tag, diceColor, latest, rolls, ...monsters, ...freeRollsFeed(row.player_id, afterFree) };
 }
 
-// A free roll from the Owlbear Dice window (no character sheet behind it:
-// the DM's or a player's own dice). Rolled here, not kept: the window sends
-// it to the room. request: { formula, label, mode, private }.
-function rollFreeVtt({ key, request = {} }) {
-  const player = vttPlayerForKey(key);
-  const mode = MODES.includes(request.mode) ? request.mode : 'normal';
-  const result = rules.rollFormula(String(request.formula || ''), { mode });
-  const label = String(request.label || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL) || result.formula;
+// ─── Free rolls: dice with no character sheet behind them ──────────────────
+// The DM's dice tray in the panel (the adventure table) or in Owlbear's Dice
+// window. Kept in free_rolls, so the roller's Owlbear key sends them to the
+// room. request: { formula, label, mode, private, roller } — roller: the name
+// shown ("DM" by default for a DM, else the account's tag).
+
+function freeRollView(row) {
+  const detail = JSON.parse(row.detail);
   return {
-    id: `free-${crypto.randomBytes(8).toString('hex')}`,
-    character: player.discord_tag,
-    player: player.discord_tag,
-    label,
-    formula: result.formula,
-    mode,
-    total: result.total,
-    natural: result.natural,
-    text: rules.describeRoll(result),
+    id: `free-${row.id}`,
+    freeId: row.id,
+    character: row.roller,
+    player: row.player_tag || null,
+    label: row.label,
+    formula: row.formula,
+    mode: row.mode,
+    total: row.total,
+    natural: detail.natural,
+    text: detail.text,
     kind: 'custom',
-    color: diceColorView(diceColorOf(player.player_id)),
-    private: Boolean(request.private),
+    color: diceColorView(detail.color),
+    private: Boolean(row.private),
     free: true,
-    createdAt: new Date().toISOString()
+    createdAt: row.created_at
   };
 }
 
+const FREE_ROLL_QUERY = 'SELECT r.*, p.discord_tag AS player_tag FROM free_rolls r LEFT JOIN players p ON p.id = r.player_id';
+
+function rollFree({ playerId, isDm = false, request = {} }) {
+  const id = Number(playerId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Only player accounts roll free dice (they reach Owlbear with their key).');
+  const player = db.prepare('SELECT id, discord_tag FROM players WHERE id = ?').get(id);
+  if (!player) throw new Error('Unknown player.');
+  const mode = MODES.includes(request.mode) ? request.mode : 'normal';
+  const result = rules.rollFormula(String(request.formula || ''), { mode });
+  const label = String(request.label || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL) || result.formula;
+  const roller = String(request.roller || '').replace(/\s+/g, ' ').trim().slice(0, 40) || (isDm ? 'DM' : player.discord_tag);
+  const detail = { text: rules.describeRoll(result), natural: result.natural, parts: result.parts, color: diceColorOf(id) };
+  const rowId = Number(db.prepare(`
+    INSERT INTO free_rolls (player_id, roller, label, formula, mode, total, detail, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, roller, label, result.formula, mode, result.total, JSON.stringify(detail), request.private ? 1 : 0).lastInsertRowid);
+  return freeRollView(db.prepare(`${FREE_ROLL_QUERY} WHERE r.id = ?`).get(rowId));
+}
+
+// A player who DMs an adventure that is running (their free rolls show as "DM").
+function isActiveAdventureDm(user) {
+  return Boolean(user && Number(user.id) > 0 && db.prepare("SELECT 1 FROM adventures WHERE dm_player_id = ? AND status = 'active'").get(Number(user.id)));
+}
+
+// From Owlbear's Dice window, with the key.
+function rollFreeVtt({ key, request = {} }) {
+  const player = vttPlayerForKey(key);
+  return rollFree({ playerId: player.player_id, request });
+}
+
 module.exports = {
+  rollFree,
+  isActiveAdventureDm,
   rollFreeVtt,
   DICE_COLORS,
   diceColorOf,

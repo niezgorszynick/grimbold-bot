@@ -1724,6 +1724,29 @@ const MIGRATIONS = [
       db.prepare("INSERT INTO config (key, value) VALUES ('shop_managers', ?) ON CONFLICT(key) DO NOTHING")
         .run(JSON.stringify(['280626176341442570']));
     }
+  },
+  {
+    // Free rolls (db/dice.js): dice rolled by hand with no character sheet
+    // behind them (the DM's dice tray in the panel or in Owlbear). Kept so the
+    // roller's Owlbear key sends them to the room.
+    version: 65,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS free_rolls (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+          roller TEXT NOT NULL,
+          label TEXT NOT NULL,
+          formula TEXT NOT NULL,
+          mode TEXT NOT NULL DEFAULT 'normal',
+          total INTEGER NOT NULL,
+          detail TEXT NOT NULL,
+          private INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS free_rolls_player ON free_rolls (player_id, id);
+      `);
+    }
   }
 ];
 

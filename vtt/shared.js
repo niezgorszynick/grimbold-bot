@@ -6,6 +6,8 @@ export const CHANNEL = 'grimbold.dice/roll';
 // The separate skill challenge window (an Owlbear popover).
 export const CHALLENGE_POPOVER = 'grimbold.dice/challenge';
 export const ROLLS_POPOVER = 'grimbold.dice/rolls';
+export const TRAY_POPOVER = 'grimbold.dice/tray';
+export const ENCOUNTER_POPOVER = 'grimbold.dice/encounter';
 // A see-through overlay over the room while a window is dragged: its outline follows the mouse.
 export const GHOST_POPOVER = 'grimbold.dice/ghost';
 export const GHOST_CHANNEL = 'grimbold-dice-ghost';
@@ -40,6 +42,7 @@ export const store = {
     write('key', key || null);
     write('after', null); // learn the latest roll again, don't replay old ones
     write('afterReveal', null);
+    write('afterFree', null);
     write('status', null);
     write('challenges', null); // the new key's player sees their own
     write('encounters', null);
@@ -49,6 +52,9 @@ export const store = {
   // The last monster roll the DM revealed that this room has seen.
   afterReveal: () => read('afterReveal', null),
   setAfterReveal: seq => write('afterReveal', seq),
+  // The last free roll (dice tray, panel or Owlbear) this room has seen.
+  afterFree: () => read('afterFree', null),
+  setAfterFree: id => write('afterFree', id),
   status: () => read('status', null),
   setStatus: status => write('status', status),
   // tracker: the GM's copy puts initiative rolls into Owlbear's initiative tracker.
@@ -60,7 +66,10 @@ export const store = {
     write('log', log);
   },
   clearLog: () => write('log', []),
-  // The rolls window was popped out (it opens again with the room).
+  // A part popped out into its own window (rolls, tray, encounter): it opens
+  // again with the room.
+  isOut: name => read(name + 'Out', false),
+  setOut: (name, out) => write(name + 'Out', Boolean(out)),
   rollsOut: () => read('rollsOut', false),
   setRollsOut: out => write('rollsOut', Boolean(out)),
   // The running skill challenges this key's player is in or DMs (the background page keeps it fresh).
@@ -84,8 +93,13 @@ export const store = {
 // Each player's browser remembers where each one sits and how big it is.
 export const WINDOWS = {
   challenge: { id: CHALLENGE_POPOVER, url: '/vtt/challenge.html', width: 380, height: 560 },
-  rolls: { id: ROLLS_POPOVER, url: '/vtt/rolls.html', width: 340, height: 420 }
+  rolls: { id: ROLLS_POPOVER, url: '/vtt/rolls.html', width: 340, height: 420 },
+  // The tray and the encounter start on the left, out of the way of the others.
+  tray: { id: TRAY_POPOVER, url: '/vtt/tray.html', width: 340, height: 250, left: 70, top: 70 },
+  encounter: { id: ENCOUNTER_POPOVER, url: '/vtt/encounter.html', width: 380, height: 420, left: 70, top: 332 }
 };
+// The parts that can pop out, reopened with the room when they are out.
+export const POP_OUTS = ['rolls', 'tray', 'encounter'];
 export const COLLAPSED_HEIGHT = 46;
 export const MIN_SIZE = { width: 260, height: 140 };
 
@@ -108,9 +122,9 @@ export async function openWindow(OBR, name) {
   } catch { /* defaults */ }
   const width = Math.max(MIN_SIZE.width, Math.min(saved.width || spec.width, viewportWidth - 20));
   const height = Math.max(MIN_SIZE.height, Math.min(saved.height || spec.height, viewportHeight - 20));
-  const fallbackLeft = viewportWidth - width - 70 - (name === 'rolls' ? WINDOWS.challenge.width + 12 : 0);
+  const fallbackLeft = Number.isFinite(spec.left) ? spec.left : viewportWidth - width - 70 - (name === 'rolls' ? WINDOWS.challenge.width + 12 : 0);
   const left = Math.max(0, Math.min(Number.isFinite(saved.left) ? saved.left : fallbackLeft, viewportWidth - 120));
-  const top = Math.max(0, Math.min(Number.isFinite(saved.top) ? saved.top : 70, viewportHeight - COLLAPSED_HEIGHT));
+  const top = Math.max(0, Math.min(Number.isFinite(saved.top) ? saved.top : (spec.top || 70), viewportHeight - COLLAPSED_HEIGHT));
   if (!Number.isFinite(saved.left)) setWindowPlace(name, { left, top });
   await OBR.popover.open({
     id: spec.id,
@@ -126,6 +140,7 @@ export async function openWindow(OBR, name) {
   });
 }
 export const openChallengeWindow = OBR => openWindow(OBR, 'challenge');
+export const closeWindow = (OBR, name) => OBR.popover.close(WINDOWS[name].id).catch(() => {});
 
 // A window can't move itself (closing it ends its own page), so it asks the
 // background page to close and reopen it at the new place.

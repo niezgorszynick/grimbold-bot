@@ -5,6 +5,9 @@
 // Shift-click: advantage. Ctrl/Cmd-click: disadvantage.
 // The adventure table's monsters: data-creature-roll="actions:0:hit" inside
 // data-roll-combatant="<id>" rolls from the statblock, for the DM only.
+// The dice buttons (d4 … d100, with a modifier) and the formula box roll for
+// the sheet's character; on the adventure table they are the DM's own free
+// rolls (/api/free-roll), which reach Owlbear with the DM's key.
 
 (function () {
   const characters = () => [...document.querySelectorAll('[data-roll-character]')];
@@ -63,9 +66,29 @@
   const customForm = el('form', { className: 'dice-custom' }, [formula, el('button', { type: 'submit', className: 'btn btn-small', text: 'Roll' })]);
   customForm.addEventListener('submit', event => {
     event.preventDefault();
-    const target = characters()[0];
-    if (formula.value.trim() && target) roll(target.dataset.rollCharacter, { formula: formula.value.trim(), label: formula.value.trim() });
+    if (formula.value.trim()) rollDice(formula.value.trim());
   });
+  // A formula by hand: the sheet's character rolls it; on the adventure table, the DM's free roll.
+  // rollMode: Shift/Ctrl on a die button (else the bar's Normal / Adv / Dis).
+  function rollDice(text, rollMode) {
+    if (singleCharacter) {
+      const target = characters()[0];
+      if (target) roll(target.dataset.rollCharacter, Object.assign({ formula: text, label: text }, rollMode ? { mode: rollMode } : {}));
+    } else {
+      freeRoll(text, rollMode);
+    }
+  }
+  // d4 … d100: one click rolls one, with the modifier (Shift: advantage, Ctrl: disadvantage on a d20).
+  const modifier = el('input', { type: 'number', className: 'dice-formula dice-modifier', placeholder: '±0', 'aria-label': 'Modifier for the dice buttons', title: 'Added to the dice buttons' });
+  const dieButtons = [4, 6, 8, 10, 12, 20, 100].map(sides => el('button', {
+    type: 'button', className: 'dice-die' + (sides === 20 ? ' is-d20' : ''), text: 'd' + sides,
+    onclick: event => {
+      const bonus = Number(modifier.value) || 0;
+      const text = '1d' + sides + (bonus ? (bonus > 0 ? '+' : '') + bonus : '');
+      rollDice(text, event.shiftKey ? 'advantage' : event.ctrlKey || event.metaKey ? 'disadvantage' : null);
+    }
+  }));
+  const diceRow = el('div', { className: 'dice-bar-row dice-dice' }, [...dieButtons, modifier]);
   const keyButton = el('button', { type: 'button', className: 'btn btn-small btn-secondary', text: 'Owlbear key', onclick: showKey });
   // Dice colour: when the dice stop rolling well, change them. Each roll keeps
   // the colour it was made with (Owlbear and the dice bar show it).
@@ -108,7 +131,8 @@
     el('div', { className: 'dice-bar-row' }, [el('strong', { text: '🎲 Dice' }), el('span', { className: 'dice-toggles' }, [...modeButtons, critButton, privateButton]), collapse]),
     monstersRow,
     result,
-    el('div', { className: 'dice-bar-row' }, [singleCharacter ? customForm : null, colorButton, keyButton]),
+    diceRow,
+    el('div', { className: 'dice-bar-row' }, [customForm, colorButton, keyButton]),
     colorRow
   ]);
   document.body.append(bar);
@@ -194,6 +218,28 @@
       }
       if (critical && /damage/i.test(data.label)) { critical = false; sync(); }
       document.dispatchEvent(new CustomEvent('grimbold-roll', { detail: data }));
+    } catch (error) {
+      result.replaceChildren(el('span', { className: 'sheet-message is-error', text: error.message }));
+    } finally {
+      busy = false;
+      bar.classList.remove('is-rolling');
+    }
+  }
+
+  // The DM's own free roll on the adventure table (no character sheet).
+  async function freeRoll(text, rollMode) {
+    if (busy) return;
+    busy = true;
+    bar.classList.add('is-rolling');
+    try {
+      const response = await fetch('/api/free-roll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ formula: text, mode: rollMode || mode, private: privateRoll })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not roll.');
+      showResult(data);
     } catch (error) {
       result.replaceChildren(el('span', { className: 'sheet-message is-error', text: error.message }));
     } finally {
