@@ -25,6 +25,16 @@ const EFFECTS = {
     // CHA modifier (minimum +1) to attack rolls with the melee weapon.
     attackBonus: scores => Math.max(1, abilityModifier(scores.cha)),
     text: '10 minutes. Add your Charisma modifier (min. +1) to attack rolls with the melee weapon; it can deal Radiant damage and sheds Bright Light 20 ft.'
+  },
+  // Sorcerer 1. The spells view adds the DC and the Advantage (rules/spellbook.js, db/dice.js).
+  innateSorcery: {
+    name: 'Innate Sorcery',
+    resource: 'innateSorcery',
+    available: classes => levelOf(classes, 'Sorcerer') >= 1,
+    // Sorcery Incarnate (Sorcerer 7): with no uses left, 2 Sorcery Points start it.
+    fallback: classes => (levelOf(classes, 'Sorcerer') >= 7 ? { resource: 'sorceryPoints', amount: 2, label: '2 Sorcery Points' } : null),
+    started: 'Sorcerer spells: save DC +1 and Advantage on their attack rolls.',
+    text: 'Bonus Action, 1 minute: +1 to your Sorcerer spell save DC and Advantage on Sorcerer spell attack rolls.'
   }
 };
 

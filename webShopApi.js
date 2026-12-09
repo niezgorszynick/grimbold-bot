@@ -510,7 +510,9 @@ router.get('/characters/:id/spells', (req, res) => {
 });
 
 // { action: 'choose', source, cantrips, prepared, addToSpellbook, copyAddedSpells }
-// { action: 'cast', source, spell, slotLevel | pact | free | ritual }
+// { action: 'cast', source, spell, slotLevel | pact | free | ritual, metamagic: [names], transmuteTo }
+// { action: 'metamagic', metamagic: [names] } (the Sorcerer's known options)
+// { action: 'metamagicAfter', option: 'Empowered Spell' | 'Seeking Spell' } (on the spell just cast)
 // { action: 'endConcentration' }
 // { action: 'land', land } (Circle of the Land, after a Long Rest)
 // { action: 'invocations', invocations: [{ name, cantrip, feat }] }
@@ -541,6 +543,8 @@ router.post('/characters/:id/spells', (req, res) => {
     }
     if (body.action === 'land') return res.json(db.setCharacterLand({ ...who, land: body.land }));
     if (body.action === 'invocations') return res.json(db.chooseCharacterInvocations({ ...who, choices: body.invocations }));
+    if (body.action === 'metamagic') return res.json(db.chooseCharacterMetamagic({ ...who, names: body.metamagic }));
+    if (body.action === 'metamagicAfter') return res.json(db.useMetamagicAfter({ ...who, option: body.option }));
     if (body.action === 'featList') return res.json(db.changeMagicInitiateList({ ...who, from: body.from, spellList: body.spellList, spellAbility: body.spellAbility }));
     // Debug mode: the Root DM and the chosen players grant any spell.
     if (['grant', 'ungrant', 'grantAbility'].includes(body.action)) {

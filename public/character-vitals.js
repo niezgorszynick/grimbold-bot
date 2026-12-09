@@ -20,7 +20,10 @@
     wildShapeEnded: 'Your Wild Shape ended.',
     starryFormEnded: 'Your Starry Form ended.',
     cosmicOmenWeal: 'Cosmic Omen: Weal (even) until your next Long Rest: add 1d6 to a D20 Test.',
-    cosmicOmenWoe: 'Cosmic Omen: Woe (odd) until your next Long Rest: subtract 1d6 from a D20 Test.'
+    cosmicOmenWoe: 'Cosmic Omen: Woe (odd) until your next Long Rest: subtract 1d6 from a D20 Test.',
+    graveSave: 'Strength of the Grave: make the Charisma save before you fall.',
+    graveSaved: 'Strength of the Grave: you stay on your feet.',
+    graveFailed: 'Strength of the Grave failed: unconscious and dying.'
   };
 
   function el(tag, attrs, children) {
@@ -96,7 +99,7 @@
   }
 
   // "effectStarted:rage" → "Rage is on: the attacks include it."
-  const RESOURCE_ACTIONS = ['shortRest', 'longRest', 'setHitDice', 'useResource', 'restoreResource', 'secondWind', 'spendSlot', 'restoreSlot', 'startEffect', 'endEffect'];
+  const RESOURCE_ACTIONS = ['shortRest', 'longRest', 'setHitDice', 'useResource', 'restoreResource', 'secondWind', 'spendSlot', 'restoreSlot', 'startEffect', 'endEffect', 'fontOfMagic'];
   let lastArea = 'hp';
   // Damage / heal / temp HP behind "± HP"; remembered in this browser.
   let hpActionsOpen = (() => { try { return localStorage.getItem('grimbold.hpActions') !== 'closed'; } catch { return true; } })();
@@ -105,11 +108,19 @@
   }
 
   function effectMessage(event) {
+    // Font of Magic: "slotToPoints:2:2", "pointsToSlot:1:2".
+    const font = /^(slotToPoints|pointsToSlot):(\d+):(\d+)$/.exec(event);
+    if (font) {
+      return font[1] === 'slotToPoints'
+        ? 'A level ' + font[2] + ' slot became ' + font[3] + ' Sorcery Point' + (font[3] === '1' ? '' : 's') + '.'
+        : font[3] + ' Sorcery Points made a level ' + font[2] + ' spell slot (Bonus Action). It vanishes on a Long Rest.';
+    }
     const match = /^effect(Started|Ended):(\w+)$/.exec(event);
     if (!match) return '';
     const effect = (vitals.effects || []).find(entry => entry.key === match[2]);
     const name = effect ? effect.name : match[2];
-    return match[1] === 'Started' ? name + ' is on: the attacks include it.' : name + ' ended.';
+    if (match[1] === 'Ended') return name + ' ended.';
+    return name + ' is on: ' + (effect && effect.started ? effect.started : 'the attacks include it.');
   }
 
   function amountInput() {
@@ -226,8 +237,23 @@
       Array.from({ length: count }, (_, i) => el('span', { className: 'vitals-pip' + (i < filled ? ' is-filled' : '') })));
   }
 
+  // Strength of the Grave (Shadow Sorcery): dropped to 0 HP, a Charisma save first.
+  function renderGraveSave() {
+    if (!vitals.graveSave) return null;
+    return el('div', { className: 'vitals-dying vitals-grave' }, [
+      el('strong', { text: '⚰ Strength of the Grave: Charisma save, DC ' + vitals.graveSave.dc }),
+      el('p', { className: 'muted small', text: 'On a success your HP become your CHA modifier + Sorcerer level instead of 0 (once per Long Rest). On a failure you fall unconscious.' }),
+      el('div', { className: 'vitals-actions' }, [
+        el('button', { type: 'button', className: 'btn btn-small', 'data-roll': 'save:cha', title: 'Roll the Charisma save (Shift: Advantage)', text: '🎲 Roll CHA save' }),
+        button('Passed', () => send('graveSave', { passed: true }), 'btn btn-small btn-green'),
+        button('Failed', () => send('graveSave', { passed: false }), 'btn btn-small btn-secondary')
+      ])
+    ]);
+  }
+
   function renderDying() {
     if (vitals.hpCurrent > 0) return null;
+    if (vitals.graveSave) return renderGraveSave();
     if (vitals.stable) {
       return el('div', { className: 'vitals-dying is-stable' }, [
         el('strong', { text: 'Stable' }),
@@ -336,7 +362,7 @@
     ]);
   }
 
-  function slotRow(label, total, spent, level) {
+  function slotRow(label, total, spent, level, created) {
     const boxes = Array.from({ length: total }, (_, i) => {
       const box = el('input', { type: 'checkbox', 'aria-label': label + ' slot ' + (i + 1) });
       box.checked = i < spent;
@@ -346,7 +372,7 @@
     return el('div', { className: 'vitals-slot-row' }, [
       el('span', { className: 'vitals-slot-label', text: label }),
       el('span', { className: 'vitals-slot-boxes' }, boxes),
-      el('span', { className: 'muted small', text: (total - spent) + ' left' })
+      el('span', { className: 'muted small', text: (total - spent) + ' left' + (created ? ' · ' + created + ' created' : ''), title: created ? 'Created with Font of Magic: gone after a Long Rest.' : null })
     ]);
   }
 
@@ -397,9 +423,15 @@
         className: 'small vitals-effect' + (effect.active ? ' is-active' : '')
       }, effect.active
         ? [el('strong', { text: '✨ ' + effect.name + ' is on. ' }), button('End', () => send('endEffect', { effect: effect.key }), 'btn btn-small btn-secondary')]
-        : [button('Start ' + effect.name, () => send('startEffect', { effect: effect.key }), 'btn btn-small', {
-          disabled: left === 0 ? true : null, title: effect.text + ' Spends one use; ends with End, a rest or 0 HP.'
-        })]));
+        : [left === 0 && effect.fallback
+          // Sorcery Incarnate: Sorcery Points when the uses are gone.
+          ? button('Start ' + effect.name + ' (' + effect.fallback.label + ')', () => send('startEffect', { effect: effect.key, withPoints: true }), 'btn btn-small', {
+            disabled: pointsLeft(effect.fallback.resource) < effect.fallback.amount ? true : null,
+            title: effect.text + ' No uses left: spends ' + effect.fallback.label + '; ends with End, a rest or 0 HP.'
+          })
+          : button('Start ' + effect.name, () => send('startEffect', { effect: effect.key }), 'btn btn-small', {
+            disabled: left === 0 ? true : null, title: effect.text + ' Spends one use; ends with End, a rest or 0 HP.'
+          })]));
       // Second Wind heals; a plain tick spends a use without healing (Tactical Mind).
       const secondWind = resource.key === 'secondWind'
         ? el('p', { className: 'small vitals-effect' }, [button('Heal (Second Wind)', () => send('secondWind'), 'btn btn-small', {
@@ -414,6 +446,7 @@
         ]),
         el('p', { className: 'muted small vitals-resource-text sheet-help', text: resource.text + ' ' + RECOVERY_TEXT[resource.recovery] + '.' }),
         secondWind,
+        resource.key === 'sorceryPoints' ? fontOfMagic(left, resource.used) : null,
         ...effects,
         rolls
       ]);
@@ -425,8 +458,43 @@
     ]);
   }
 
+  function pointsLeft(key) {
+    const resource = (vitals.resources || []).find(entry => entry.key === key);
+    return resource ? resource.max - resource.used : 0;
+  }
+
+  // Font of Magic under Sorcery Points: a slot into points, or points into a slot.
+  function fontOfMagic(left, used) {
+    if (!vitals.fontOfMagic) return null;
+    const withSlots = vitals.spellSlots.filter(slot => slot.total - slot.spent > 0);
+    const fromSlot = el('select', { 'aria-label': 'Spell slot to turn into Sorcery Points' });
+    withSlots.forEach(slot => fromSlot.add(new Option('Level ' + slot.level + ' → ' + slot.level + ' point' + (slot.level === 1 ? '' : 's'), String(slot.level))));
+    const toSlot = el('select', { 'aria-label': 'Spell slot to create' });
+    vitals.fontOfMagic.forEach(row => {
+      const option = new Option(row.cost + ' points → level ' + row.level + (row.available ? '' : ' (Sorcerer ' + row.minLevel + ')'), String(row.level));
+      option.disabled = !row.available || row.cost > left;
+      toSlot.add(option);
+    });
+    const firstOpen = [...toSlot.options].find(option => !option.disabled);
+    if (firstOpen) toSlot.value = firstOpen.value;
+    return el('div', { className: 'vitals-font' }, [
+      el('p', { className: 'small vitals-inline' }, [
+        el('span', { className: 'muted', text: 'Slot → points: ' }), withSlots.length ? fromSlot : el('span', { className: 'muted', text: 'no slots left' }),
+        button('Convert', () => send('fontOfMagic', { convert: 'slotToPoints', level: Number(fromSlot.value) }), 'btn btn-small btn-secondary', {
+          disabled: !withSlots.length || !used ? true : null, title: used ? 'No action needed.' : 'Your Sorcery Points are full.'
+        })
+      ]),
+      el('p', { className: 'small vitals-inline' }, [
+        el('span', { className: 'muted', text: 'Points → slot: ' }), toSlot,
+        button('Create', () => send('fontOfMagic', { convert: 'pointsToSlot', level: Number(toSlot.value) }), 'btn btn-small btn-secondary', {
+          disabled: !firstOpen ? true : null, title: 'Bonus Action. The slot vanishes on a Long Rest.'
+        })
+      ])
+    ]);
+  }
+
   function renderSlots() {
-    const rows = vitals.spellSlots.map(slot => slotRow('Level ' + slot.level, slot.total, slot.spent, slot.level));
+    const rows = vitals.spellSlots.map(slot => slotRow('Level ' + slot.level, slot.total, slot.spent, slot.level, slot.created));
     if (vitals.pact) rows.push(slotRow('Pact (level ' + vitals.pact.slotLevel + ')', vitals.pact.count, vitals.pact.spent, 'pact'));
     if (!rows.length) return null;
     return el('div', { className: 'vitals-slots' }, [

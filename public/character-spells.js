@@ -63,6 +63,9 @@
   // The cast option picked in each spell's dropdown (key → index), kept
   // through redraws so its dice stay at that slot level.
   const chosenCast = new Map();
+  // Metamagic picked for each spell row before casting (key → { names, type }).
+  const chosenMeta = new Map();
+  let editingMetamagic = false;
 
   // The spell's dice as roll links, scaled to slotLevel (view.spellDice from
   // rules/spellDice.js); the server rolls the same n-th dice.
@@ -188,7 +191,9 @@
   function targetPicker() {
     const { source, spell, how, chosen } = picking;
     const buff = view.buffs[spell.name];
-    const max = buff.maxBySlot[slotLevelOf(spell, how)] || 1;
+    // Twinned Spell: the spell's effective level rises by 1.
+    const twinned = (how.metamagic || []).includes('Twinned Spell');
+    const max = buff.maxBySlot[Math.min(9, slotLevelOf(spell, how) + (twinned ? 1 : 0))] || 1;
     const boxes = (view.buffTargets || []).map(target => {
       const box = el('input', { type: 'checkbox' });
       box.checked = chosen.has(target.id);
@@ -221,7 +226,14 @@
   function cast(source, spell, how) {
     act(Object.assign({ action: 'cast', source: source.key, spell: spell.name }, how), result => {
       const via = how.pact ? ' with a Pact slot' : how.slotLevel ? ' with a level ' + how.slotLevel + ' slot' : '';
-      const parts = ['Cast ' + spell.name + via + (result.targets && result.targets.length ? ' on ' + result.targets.join(', ') : '') + '.'];
+      const meta = result.metamagic
+        ? ' (' + result.metamagic.names.join(', ') + (result.metamagic.transmuteTo ? ' → ' + result.metamagic.transmuteTo : '') + '; ' +
+          result.metamagic.cost + ' Sorcery Point' + (result.metamagic.cost === 1 ? '' : 's') + ')'
+        : '';
+      const parts = ['Cast ' + spell.name + via + meta + (result.targets && result.targets.length ? ' on ' + result.targets.join(', ') : '') + '.'];
+      if (result.metamagic && result.metamagic.names.includes('Quickened Spell')) parts.push('As a Bonus Action.');
+      if (result.metamagic && result.metamagic.names.includes('Twinned Spell')) parts.push('Its effective level is ' + result.slotLevel + '.');
+      chosenMeta.delete(source.key + '|' + spell.name);
       result.events.forEach(event => { if (EVENT_TEXT[event]) parts.push(EVENT_TEXT[event]); });
       if (result.events.includes('concentrating')) parts.push('Concentrating on ' + spell.name + '.');
       // False Life, Armor of Agathys.
@@ -247,7 +259,8 @@
     if (/\bspell attack\b/i.test(text)) {
       parts.push(el('button', {
         type: 'button', className: 'roll-link spell-quick-attack', 'data-roll': 'spell:' + source.key,
-        title: 'Roll the spell attack for ' + spell.name, text: '🎯 ' + signed(source.attackBonus + shift(source))
+        title: 'Roll the spell attack for ' + spell.name + (source.innateSorcery ? ' (Advantage: Innate Sorcery)' : ''),
+        text: '🎯 ' + signed(source.attackBonus + shift(source)) + (source.innateSorcery ? ' Adv' : '')
       }));
     }
     const save = text.match(/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/);
@@ -282,8 +295,11 @@
     // The slot level the dice in the text are shown at: the dropdown's choice.
     let diceLevel = spell.level;
     if (canCast) {
+      const meta = metamagicPicker(source, spell);
+      const withMeta = how => (meta ? Object.assign({}, how, meta.read()) : how);
+      if (meta) controls.append(meta.element);
       if (spell.level === 0) {
-        controls.append(button('Cast', () => startCast(source, spell, {})));
+        controls.append(button('Cast', () => startCast(source, spell, withMeta({}))));
       } else {
         const options = castOptions(source, spell);
         if (options.length) {
@@ -294,7 +310,7 @@
           diceLevel = slotLevelOf(spell, options[Number(select.value)].value);
           // Another slot level changes the dice in the text.
           select.addEventListener('change', () => { chosenCast.set(key, Number(select.value)); render(); });
-          controls.append(select, button('Cast', () => startCast(source, spell, options[Number(select.value)].value)));
+          controls.append(select, button('Cast', () => startCast(source, spell, withMeta(options[Number(select.value)].value))));
         } else {
           controls.append(el('span', { className: 'muted small', text: source.slotless ? 'Used — returns after a Long Rest' : 'No slots left' }));
         }
@@ -392,6 +408,9 @@
         choosable ? button(editing === source.key ? 'Close' : 'Choose spells', () => { editing = editing === source.key ? null : source.key; draft = null; render(); }) : null
       ]),
       counts.length ? el('p', { className: 'muted small', text: counts.join(' · ') + (missing > 0 ? ' — ' + missing + ' still to choose' : '') }) : null,
+      source.innateSorcery
+        ? el('div', { className: 'spell-badges' }, [el('span', { className: 'tag gold', text: '✨ Innate Sorcery: save DC +1 (included), Advantage on spell attacks' })])
+        : null,
       source.changeRuleText ? el('p', { className: 'muted small sheet-help', text: source.changeRuleText }) : null,
       badges.length ? el('div', { className: 'spell-badges' }, badges.map(text => el('span', { className: 'tag gold', text }))) : null,
       source.land ? landPicker(source) : null,
@@ -562,6 +581,155 @@
       el('div', { className: 'vitals-actions' }, [save]),
       pending && pending.error ? el('p', { className: 'sheet-message is-error', role: 'alert', text: pending.error }) : null,
       book ? el('p', { className: 'muted small', text: 'Tip: save new spellbook spells first, then prepare them.' }) : null
+    ]);
+  }
+
+  // ─── Metamagic (Sorcerer) ────────────────────────────────────────────────
+  const metaOption = name => ((view.metamagic && view.metamagic.options) || []).find(option => option.name === name) || { cost: 1, text: '' };
+  const pointsText = n => n + ' SP';
+
+  // The Metamagic dropdown(s) next to Cast: only options that fit this spell,
+  // one (two with Sorcery Incarnate while Innate Sorcery is on), and a damage
+  // type for Transmuted Spell. Returns { element, read } or null.
+  function metamagicPicker(source, spell) {
+    const mm = view.metamagic;
+    const fits = mm && mm.bySpell[spell.name];
+    if (!fits || !fits.length) return null;
+    const key = source.key + '|' + spell.name;
+    const picked = chosenMeta.get(key) || { names: [], type: '' };
+    const wrap = el('span', { className: 'spell-metamagic' });
+    const spentElsewhere = index => picked.names.filter((name, i) => i !== index && name).reduce((sum, name) => sum + metaOption(name).cost, 0);
+    for (let index = 0; index < Math.min(mm.perSpell, picked.names.filter(Boolean).length + 1); index++) {
+      const select = el('select', { 'aria-label': 'Metamagic for ' + spell.name, title: 'Metamagic: spends Sorcery Points with the cast (' + mm.pointsLeft + ' left)' });
+      select.add(new Option(index ? '+ another option' : 'Metamagic…', ''));
+      fits.forEach(name => {
+        const option = new Option(name.replace(/ Spell$/, '') + ' (' + pointsText(metaOption(name).cost) + ')', name);
+        option.title = metaOption(name).text;
+        option.disabled = (picked.names.includes(name) && picked.names[index] !== name) || metaOption(name).cost + spentElsewhere(index) > mm.pointsLeft;
+        select.add(option);
+      });
+      select.value = picked.names[index] || '';
+      select.addEventListener('change', () => {
+        const names = picked.names.slice();
+        names[index] = select.value;
+        chosenMeta.set(key, { names: names.filter(Boolean), type: picked.type });
+        render();
+      });
+      wrap.append(select);
+    }
+    if (picked.names.includes('Transmuted Spell')) {
+      const types = el('select', { 'aria-label': 'New damage type' });
+      types.add(new Option('to type…', ''));
+      const from = (mm.damageTypes[spell.name] || []);
+      mm.transmutedTypes.filter(type => !(from.length === 1 && from[0] === type)).forEach(type => types.add(new Option(type, type)));
+      types.value = picked.type || '';
+      types.addEventListener('change', () => { chosenMeta.set(key, { names: picked.names, type: types.value }); });
+      wrap.append(types);
+    }
+    return {
+      element: wrap,
+      read: () => {
+        const now = chosenMeta.get(key) || picked;
+        return now.names.length ? { metamagic: now.names.filter(Boolean), transmuteTo: now.type || undefined } : {};
+      }
+    };
+  }
+
+  // The spell just cast: its Metamagic, and Empowered / Seeking Spell, which
+  // are used after its dice are rolled (each 1 Sorcery Point, then the roll).
+  function lastCastBar() {
+    const mm = view.metamagic;
+    const last = mm && mm.lastCast;
+    if (!last || (!last.after.length && !last.metamagic.length)) return null;
+    const after = last.after.map(name => button(
+      name.replace(/ Spell$/, '') + ' (' + pointsText(metaOption(name).cost) + ')',
+      async () => {
+        let roll = null;
+        const ok = await act({ action: 'metamagicAfter', option: name }, result => {
+          roll = result.roll;
+          return name + ' on ' + result.spell + ': 1 Sorcery Point spent.';
+        });
+        if (!ok) return;
+        if (window.grimboldRoll && roll) window.grimboldRoll(characterId, roll);
+      },
+      'btn btn-small btn-secondary'
+    ));
+    after.forEach((node, index) => {
+      node.title = metaOption(last.after[index]).text;
+      node.disabled = mm.pointsLeft < metaOption(last.after[index]).cost;
+    });
+    return el('div', { className: 'spell-last-cast' }, [
+      el('span', {}, [
+        el('span', { className: 'muted small', text: 'Last cast: ' }),
+        el('strong', { text: last.spell }),
+        el('span', { className: 'muted small', text: (last.slotLevel ? ' (level ' + last.slotLevel + ')' : '') +
+          (last.metamagic.length ? ' · ' + last.metamagic.join(', ') + (last.transmuteTo ? ' → ' + last.transmuteTo : '') : '') })
+      ]),
+      after.length ? el('span', { className: 'spell-last-cast-actions' }, [el('span', { className: 'muted small', text: 'After the roll: ' }), ...after]) : null
+    ]);
+  }
+
+  function renderMetamagic(mm) {
+    const rows = mm.known.map(name => {
+      const key = 'metamagic|' + name;
+      const option = metaOption(name);
+      return el('div', { className: 'spell-row' }, [
+        el('div', { className: 'spell-row-main' }, [
+          el('button', {
+            type: 'button', className: 'spell-name', 'aria-expanded': String(openDetails.has(key)), text: name,
+            onclick: () => { openDetails.has(key) ? openDetails.delete(key) : openDetails.add(key); render(); }
+          }),
+          el('span', { className: 'muted small', text: option.cost + ' Sorcery Point' + (option.cost === 1 ? '' : 's') + (option.after ? ' · after the roll' : ' · when casting') })
+        ]),
+        openDetails.has(key) ? el('div', { className: 'spell-details' }, [el('p', { className: 'small', text: option.text })]) : null
+      ]);
+    });
+    const missing = mm.limit - mm.known.length;
+    return el('div', { className: 'spell-source' }, [
+      el('div', { className: 'spell-source-header' }, [
+        el('div', {}, [el('strong', { text: 'Metamagic' }), el('span', { className: 'muted', text: ' · ' + mm.known.length + '/' + mm.limit + ' known · ' + mm.pointsLeft + ' Sorcery Points left' })]),
+        button(editingMetamagic ? 'Close' : 'Choose Metamagic', () => { editingMetamagic = !editingMetamagic; render(); })
+      ]),
+      missing > 0 ? el('p', { className: 'muted small', text: missing + ' still to choose' }) : null,
+      el('p', { className: 'muted small sheet-help', text: 'Pick an option in a spell\'s Metamagic list before Cast; it spends the Sorcery Points with the slot. One option per spell' +
+        (mm.perSpell > 1 ? ' (two now: Sorcery Incarnate with Innate Sorcery on)' : '') + '; Empowered and Seeking come after the roll, under “Last cast”. Replace one option when you gain a Sorcerer level.' }),
+      mm.allowance
+        ? el('div', { className: 'spell-badges' }, [el('span', { className: 'tag gold', text: mm.allowance + ' Metamagic replacement' + (mm.allowance > 1 ? 's' : '') + ' available' })])
+        : null,
+      editingMetamagic ? renderMetamagicPicker(mm) : null,
+      ...(rows.length ? rows : [el('p', { className: 'muted small', text: 'No Metamagic chosen yet.' })])
+    ]);
+  }
+
+  function renderMetamagicPicker(mm) {
+    const status = el('p', { className: 'sheet-message', role: 'status' });
+    const inputs = mm.options.map(option => {
+      const input = el('input', { type: 'checkbox', value: option.name });
+      input.checked = mm.known.includes(option.name);
+      return input;
+    });
+    function check() {
+      const names = inputs.filter(input => input.checked).map(input => input.value);
+      const removed = mm.known.filter(name => !names.includes(name)).length;
+      const issues = [];
+      if (names.length > mm.limit) issues.push('Choose up to ' + mm.limit + '.');
+      if (removed > mm.allowance) issues.push(mm.allowance ? 'You can replace only ' + mm.allowance + ' now.' : 'Known options can only be replaced when you gain a Sorcerer level.');
+      inputs.forEach(input => { input.disabled = !input.checked && names.length >= mm.limit; });
+      status.textContent = issues.join(' ') || names.length + '/' + mm.limit + ' chosen.';
+      status.classList.toggle('is-error', issues.length > 0);
+    }
+    inputs.forEach(input => input.addEventListener('change', check));
+    check();
+    const save = button('Save Metamagic', async () => {
+      const metamagic = inputs.filter(input => input.checked).map(input => input.value);
+      if (await act({ action: 'metamagic', metamagic }, () => 'Metamagic saved.')) { editingMetamagic = false; render(); }
+    }, 'btn btn-small btn-green');
+    return el('div', { className: 'spell-picker' }, [
+      el('div', { className: 'spell-pick-list' }, mm.options.map((option, index) => el('label', { className: 'creator-check', title: option.text }, [
+        inputs[index], el('span', { text: option.name }), el('small', { className: 'muted', text: pointsText(option.cost) + ' · ' + option.text })
+      ]))),
+      status,
+      el('div', { className: 'vitals-actions' }, [save])
     ]);
   }
 
@@ -836,7 +1004,9 @@
           concentrationSaves(view.concentration)
         ])
         : null,
+      lastCastBar(),
       ...classSources.map(renderSource),
+      view.metamagic ? renderMetamagic(view.metamagic) : null,
       view.invocations ? renderInvocations(view.invocations) : null,
       ...otherSources.map(renderSource),
       grantCard(),

@@ -37,6 +37,7 @@ const {
   INVOCATIONS, INVOCATION_NAMES, invocationLimit, readInvocations, eligibleCantrips,
   invocationIneligibility, validateInvocations
 } = require('./invocations');
+const { METAMAGIC_CHANGE_KEY } = require('./metamagic');
 
 // Key in spellcasting.changes for the Warlock's invocation replacements.
 const INVOCATION_CHANGE_KEY = 'Eldritch Invocations';
@@ -389,6 +390,15 @@ function getSpellSources(character) {
     source.saveDc += itemEffects.spellDc + own.spellDc;
     source.attackBonus += itemEffects.spellAttack + own.spellAttack;
   }
+  // Innate Sorcery while it is on: Sorcerer spells get +1 to their save DC
+  // and Advantage on their attack rolls (db/dice.js rolls them so).
+  if (Array.isArray(sheetData.activeEffects) && sheetData.activeEffects.includes('innateSorcery')) {
+    for (const source of sources) {
+      if (source.kind !== 'class' || source.key !== 'Sorcerer') continue;
+      source.saveDc += 1;
+      source.innateSorcery = true;
+    }
+  }
   // Spells another source already has prepared (e.g. a High Elf's Detect Magic
   // for a Cleric): not worth a pick here, and free to drop.
   for (const source of sources) {
@@ -605,6 +615,11 @@ function onLevelUp(state, sources, className) {
   if (className === 'Warlock') {
     const entry = changes[INVOCATION_CHANGE_KEY] || {};
     changes[INVOCATION_CHANGE_KEY] = { ...entry, swaps: (entry.swaps || 0) + 1 };
+  }
+  // Sorcerer: one Metamagic option may be replaced (rules/metamagic.js).
+  if (className === 'Sorcerer') {
+    const entry = changes[METAMAGIC_CHANGE_KEY] || {};
+    changes[METAMAGIC_CHANGE_KEY] = { ...entry, swaps: (entry.swaps || 0) + 1 };
   }
   for (const source of sources) {
     const entry = { ...changes[source.key] };

@@ -31,6 +31,7 @@ module.exports = {
   ...require('./wildShape'),
   ...require('./familiars'),
   ...require('./effects'),
+  ...require('./metamagic'),
   ...require('./buffs'),
   ...require('./defenses'),
   ...require('./skillChallenges'),

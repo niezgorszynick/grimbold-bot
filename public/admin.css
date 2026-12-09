@@ -330,13 +330,17 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .vitals-spell-effect { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; padding: 4px 8px; border-radius: 6px; background: rgba(212, 175, 55, .12); }
 .spell-details { margin: 6px 0 4px; padding: 8px 10px; background: #232428; border-radius: 4px; font-size: 13px; }
 .spell-details p { margin: 0 0 6px; }
+.spell-metamagic { display: inline-flex; gap: 6px; align-items: center; }
+.spell-metamagic select { max-width: 150px; border-color: #a855f7; }
+.spell-last-cast { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; margin-bottom: 8px; border: 1px solid #a855f7; border-radius: 6px; background: rgba(168, 85, 247, 0.10); }
+.spell-last-cast-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .spell-concentration { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #5865f2; border-radius: 6px; background: rgba(88, 101, 242, 0.12); }
 .spell-concentration-save { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; background: rgba(242, 63, 67, .15); }
 .spell-picker { display: grid; gap: 10px; padding: 10px; border: 1px dashed #4e5058; border-radius: 6px; }
 .spell-picker input[type=search] { width: 100%; padding: 6px; background: #2b2d31; border: 1px solid #3f4147; border-radius: 4px; color: #dbdee1; }
 .spell-pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; }
 .spellbook summary { cursor: pointer; color: #949ba4; margin-top: 6px; }
-@media (max-width: 700px) { .spell-cast { margin-left: 0; width: 100%; } .spell-cast select { max-width: none; flex: 1; } }
+@media (max-width: 700px) { .spell-cast { margin-left: 0; width: 100%; flex-wrap: wrap; } .spell-cast select { max-width: none; flex: 1; } }
 .sheet-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .sheet-section-heading h4 { margin: 0; }
 .sheet-attacks { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
@@ -632,6 +636,9 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .vitals-resource-text { margin: 0 0 0 4px; }
 .vitals-effect { margin: 4px 0 0 4px; }
 .vitals-effect.is-active { padding: 4px 8px; border-radius: 6px; background: rgba(212, 175, 55, .15); }
+.vitals-font p { display: flex; margin: 4px 0 0 4px; gap: 6px; flex-wrap: wrap; }
+.vitals-font select { padding: 3px; background: #2b2d31; border: 1px solid #3f4147; border-radius: 4px; color: #dbdee1; }
+.vitals-grave { border-color: #a855f7; background: rgba(168, 85, 247, 0.12); }
 .vitals-resources input[type=number] { width: 70px; }
 /* DM: extra skill proficiencies and Expertise. */
 .sheet-dm-skills { margin-top: 8px; font-size: 12px; }

@@ -9,7 +9,10 @@
 //   wildShapeForm (the beast a druid is in now, or null), starryForm (the
 //   constellation of a Circle of the Stars druid's Starry Form, or null),
 //   cosmicOmen ('weal' | 'woe' | null, rolled after a Long Rest),
-//   activeEffects (['rage', 'sacredWeapon']: switched-on features, rules/effects.js).
+//   activeEffects (['rage', 'sacredWeapon']: switched-on features, rules/effects.js),
+//   createdSlots [per level] (Font of Magic: slots made from Sorcery Points, on top
+//   of the class's slots until the next Long Rest), graveSave { dc } (Strength of
+//   the Grave: a Charisma save waiting after dropping to 0 Hit Points).
 // Derived values (hpMax, hit dice pool, slot totals) are passed in by the
 // caller from the character's classes so they always follow the rules.
 
@@ -68,7 +71,9 @@ function normalizeVitals(sheetData, hpMax) {
     wildShapeForm: typeof data.wildShapeForm === 'string' && data.wildShapeForm ? data.wildShapeForm : null,
     starryForm: CONSTELLATIONS.includes(data.starryForm) ? data.starryForm : null,
     cosmicOmen: ['weal', 'woe'].includes(data.cosmicOmen) ? data.cosmicOmen : null,
-    activeEffects: Array.isArray(data.activeEffects) ? [...new Set(data.activeEffects.filter(key => EFFECT_KEYS.includes(key)))] : []
+    activeEffects: Array.isArray(data.activeEffects) ? [...new Set(data.activeEffects.filter(key => EFFECT_KEYS.includes(key)))] : [],
+    createdSlots: Array.isArray(data.createdSlots) ? data.createdSlots.map(toCount) : [],
+    graveSave: current <= 0 && data.graveSave && Number.isInteger(data.graveSave.dc) ? { dc: data.graveSave.dc } : null
   };
 }
 
@@ -207,7 +212,9 @@ function longRest(vitals, { hpMax }) {
       hitDiceSpent: {},
       exhaustion: Math.max(0, vitals.exhaustion - 1),
       spellSlotsSpent: [],
-      pactSlotsSpent: 0
+      pactSlotsSpent: 0,
+      // Font of Magic: created slots vanish.
+      createdSlots: []
     }),
     events: ['longRest']
   };
@@ -231,7 +238,8 @@ function changeSlot(vitals, level, delta, { slots, pact }) {
     return { vitals: { ...vitals, pactSlotsSpent: spent }, events: [] };
   }
   const slotLevel = Number(level);
-  const total = slots[slotLevel - 1] || 0;
+  // Plus slots made with Font of Magic.
+  const total = (slots[slotLevel - 1] || 0) + ((vitals.createdSlots || [])[slotLevel - 1] || 0);
   if (!Number.isInteger(slotLevel) || total === 0) throw new Error(`No level ${level} spell slots.`);
   const spentList = [...vitals.spellSlotsSpent];
   while (spentList.length < slotLevel) spentList.push(0);
@@ -256,6 +264,57 @@ function changeResource(vitals, key, delta, { resources }) {
   const resourcesUsed = { ...vitals.resourcesUsed, [key]: used };
   if (!used) delete resourcesUsed[key];
   return { vitals: { ...vitals, resourcesUsed }, events: [] };
+}
+
+// Font of Magic (Sorcerer 2): Creating Spell Slots costs these Sorcery Points,
+// from this Sorcerer level. No slot above level 5.
+const FONT_OF_MAGIC = [
+  { level: 1, cost: 2, minLevel: 2 },
+  { level: 2, cost: 3, minLevel: 3 },
+  { level: 3, cost: 5, minLevel: 5 },
+  { level: 4, cost: 6, minLevel: 7 },
+  { level: 5, cost: 7, minLevel: 9 }
+];
+
+// convert 'slotToPoints': spend a slot, gain Sorcery Points equal to its level
+// (no more than the maximum). 'pointsToSlot': spend points for a new slot,
+// added to the class's slots until the next Long Rest.
+function fontOfMagic(vitals, { convert, level }, context) {
+  const sorcerer = (context.classLevels || {}).Sorcerer || 0;
+  if (sorcerer < 2) throw new Error('Font of Magic comes at Sorcerer level 2.');
+  const points = (context.resources || []).find(item => item.key === 'sorceryPoints');
+  if (!points) throw new Error('This character has no Sorcery Points.');
+  const slotLevel = Number(level);
+  if (convert === 'slotToPoints') {
+    const used = Math.min(points.max, vitals.resourcesUsed.sorceryPoints || 0);
+    if (!used) throw new Error('Your Sorcery Points are full: the slot would be wasted.');
+    const gained = Math.min(slotLevel, used);
+    const spent = changeSlot(vitals, slotLevel, 1, context).vitals;
+    const next = changeResource(spent, 'sorceryPoints', -gained, context).vitals;
+    return { vitals: next, events: [`slotToPoints:${slotLevel}:${gained}`] };
+  }
+  if (convert === 'pointsToSlot') {
+    const row = FONT_OF_MAGIC.find(entry => entry.level === slotLevel);
+    if (!row) throw new Error('Font of Magic creates a spell slot of level 1 to 5.');
+    if (sorcerer < row.minLevel) throw new Error(`A level ${slotLevel} slot needs Sorcerer level ${row.minLevel}.`);
+    const spent = changeResource(vitals, 'sorceryPoints', row.cost, context).vitals;
+    const created = [...(vitals.createdSlots || [])];
+    while (created.length < slotLevel) created.push(0);
+    created[slotLevel - 1] += 1;
+    return { vitals: { ...spent, createdSlots: created }, events: [`pointsToSlot:${slotLevel}:${row.cost}`] };
+  }
+  throw new Error('Choose to turn a slot into Sorcery Points or Sorcery Points into a slot.');
+}
+
+// Strength of the Grave (Shadow Sorcery 3): waiting after dropping to 0 HP.
+// A success uses the feature and sets HP to CHA modifier + Sorcerer level; a
+// failure leaves the character dying (and ends what 0 HP ends).
+function resolveGraveSave(vitals, passed, context) {
+  if (!vitals.graveSave) throw new Error('No Strength of the Grave save is waiting.');
+  if (!passed) return endAllEffects({ vitals: { ...vitals, graveSave: null }, events: ['graveFailed'] });
+  const spent = changeResource(vitals, 'strengthOfTheGrave', 1, context).vitals;
+  const hp = Math.max(1, (context.chaModifier || 0) + ((context.classLevels || {}).Sorcerer || 0));
+  return { vitals: resetDying({ ...spent, hpCurrent: Math.min(hp, context.hpMax), graveSave: null }), events: ['graveSaved'] };
 }
 
 // Second Wind (Bonus Action): spends a use and heals 1d10 + Fighter level.
@@ -313,12 +372,18 @@ function takeStarryForm(vitals, constellation, switching, context) {
 }
 
 // Rage, Sacred Weapon: a use of the feature, then on until ended.
-function startEffect(vitals, key, context) {
+function startEffect(vitals, key, context, withPoints = false) {
   const effect = EFFECTS[key];
   if (!effect || !(context.effects || []).includes(key)) throw new Error('This character has no such feature to start.');
   if ((vitals.activeEffects || []).includes(key)) throw new Error(`${effect.name} is already on.`);
   if (vitals.hpCurrent === 0) throw new Error(`You can't start ${effect.name} at 0 Hit Points.`);
-  const spent = changeResource(vitals, effect.resource, 1, context).vitals;
+  // Innate Sorcery from Sorcerer 7: Sorcery Points when no uses are left.
+  const resource = (context.resources || []).find(item => item.key === effect.resource);
+  const usesLeft = resource ? resource.max - Math.min(resource.max, vitals.resourcesUsed[effect.resource] || 0) : 0;
+  const fallback = effect.fallback ? effect.fallback(context.classRows || []) : null;
+  const spent = !usesLeft && fallback && withPoints
+    ? changeResource(vitals, fallback.resource, fallback.amount, context).vitals
+    : changeResource(vitals, effect.resource, 1, context).vitals;
   return { vitals: { ...spent, activeEffects: [...(vitals.activeEffects || []), key] }, events: ['effectStarted:' + key] };
 }
 
@@ -407,8 +472,11 @@ function deriveVitalsContext({ species, sheetData, classRows }) {
     hpBreakdown: hp.breakdown,
     hpMax: Math.max(1, hp.max + bonus),
     classLevels,
+    classRows,
     hitDicePool: getHitDicePool(classRows),
     conModifier: abilityModifier(constitution),
+    // Strength of the Grave.
+    chaModifier: abilityModifier(abilityScore(sheetData, 'cha')),
     slots: spellSlots.slots,
     pact: spellSlots.pact,
     resourceful,
@@ -468,8 +536,10 @@ const ACTIONS = {
   revertWildShape: vitals => revertWildShape(vitals),
   starryForm: (vitals, params, context) => takeStarryForm(vitals, String(params.constellation || ''), Boolean(params.switch), context),
   dismissStarryForm: vitals => dismissStarryForm(vitals),
-  startEffect: (vitals, params, context) => startEffect(vitals, String(params.effect || ''), context),
-  endEffect: (vitals, params) => endEffect(vitals, String(params.effect || ''))
+  startEffect: (vitals, params, context) => startEffect(vitals, String(params.effect || ''), context, Boolean(params.withPoints)),
+  endEffect: (vitals, params) => endEffect(vitals, String(params.effect || '')),
+  fontOfMagic: (vitals, params, context) => fontOfMagic(vitals, params, context),
+  graveSave: (vitals, params, context) => resolveGraveSave(vitals, Boolean(params.passed), context)
 };
 const VITALS_ACTIONS = Object.keys(ACTIONS);
 
@@ -484,20 +554,32 @@ function applyVitalsAction(vitals, action, params, context) {
   const handler = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   if (!handler) throw new Error(`Unknown action "${action}".`);
   let result = handler(vitals, params || {}, context);
+  // Strength of the Grave: dropping to 0 HP (not killed outright) waits on a
+  // Charisma save, DC 5 + the damage; until then nothing that 0 HP ends ends.
+  if (action === 'damage' && (result.events || []).includes('droppedToZero') && graveAvailable(result.vitals, context)) {
+    result = { ...result, vitals: { ...result.vitals, graveSave: { dc: 5 + Number(params.amount) } }, events: [...result.events, 'graveSave'] };
+  }
+  if (result.vitals.hpCurrent > 0 && result.vitals.graveSave) result = { ...result, vitals: { ...result.vitals, graveSave: null } };
+  const waiting = Boolean(result.vitals.graveSave);
   // Dropping to 0 HP (Unconscious, so Incapacitated) ends Wild Shape and Starry Form.
-  if (result.vitals.wildShapeForm && result.vitals.hpCurrent === 0) {
+  if (result.vitals.wildShapeForm && result.vitals.hpCurrent === 0 && !waiting) {
     result = { ...result, vitals: { ...result.vitals, wildShapeForm: null }, events: [...(result.events || []), 'wildShapeEnded'] };
   }
-  if (result.vitals.starryForm && result.vitals.hpCurrent === 0) {
+  if (result.vitals.starryForm && result.vitals.hpCurrent === 0 && !waiting) {
     result = { ...result, vitals: { ...result.vitals, starryForm: null }, events: [...(result.events || []), 'starryFormEnded'] };
   }
-  if (result.vitals.hpCurrent === 0) result = endAllEffects(result);
+  if (result.vitals.hpCurrent === 0 && !waiting) result = endAllEffects(result);
   const hpMax = Math.max(1, context.baseHpMax + result.vitals.hpMaxBonus);
   return {
     ...result,
     vitals: { ...result.vitals, hpCurrent: Math.min(result.vitals.hpCurrent, hpMax) },
     hpMax
   };
+}
+
+function graveAvailable(vitals, context) {
+  const grave = (context.resources || []).find(item => item.key === 'strengthOfTheGrave');
+  return Boolean(grave && (vitals.resourcesUsed.strengthOfTheGrave || 0) < grave.max);
 }
 
 // Read-only view for the sheet.
@@ -519,11 +601,16 @@ function buildVitalsView(vitals, context, hpMax = context.hpMax) {
     exhaustion: vitals.exhaustion,
     heroicInspiration: vitals.heroicInspiration,
     resourceful: Boolean(context.resourceful),
-    spellSlots: context.slots.map((total, index) => ({
-      level: index + 1,
-      total,
-      spent: Math.min(total, vitals.spellSlotsSpent[index] || 0)
-    })),
+    spellSlots: Array.from({ length: Math.max(context.slots.length, (vitals.createdSlots || []).length) }, (_, index) => {
+      const created = (vitals.createdSlots || [])[index] || 0;
+      const total = (context.slots[index] || 0) + created;
+      return { level: index + 1, total, created, spent: Math.min(total, vitals.spellSlotsSpent[index] || 0) };
+    }).filter(slot => slot.total > 0 || slot.level <= context.slots.length),
+    // Font of Magic: what each created slot costs, and which this sorcerer can make.
+    fontOfMagic: (context.classLevels || {}).Sorcerer >= 2
+      ? FONT_OF_MAGIC.map(row => ({ ...row, available: context.classLevels.Sorcerer >= row.minLevel }))
+      : null,
+    graveSave: vitals.graveSave || null,
     pact: context.pact ? { ...context.pact, spent: Math.min(context.pact.count, vitals.pactSlotsSpent) } : null,
     resources: (context.resources || []).map(resource => ({ ...resource, used: Math.min(resource.max, vitals.resourcesUsed[resource.key] || 0) })),
     wildShapeForm: vitals.wildShapeForm,
@@ -532,6 +619,9 @@ function buildVitalsView(vitals, context, hpMax = context.hpMax) {
     // Rage, Sacred Weapon: which can be started, and which are on.
     effects: (context.effects || []).map(key => ({
       key, name: EFFECTS[key].name, resource: EFFECTS[key].resource, text: EFFECTS[key].text,
+      started: EFFECTS[key].started || null,
+      // Innate Sorcery from Sorcerer 7: started with Sorcery Points when its uses are gone.
+      fallback: EFFECTS[key].fallback ? EFFECTS[key].fallback(context.classRows || []) : null,
       active: (vitals.activeEffects || []).includes(key)
     }))
   };

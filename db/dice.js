@@ -188,7 +188,8 @@ function rollOptions(character) {
     const advantage = [
       ...(con.advantage || []),
       rules.collectCharacterFeats(sheetData).some(feat => rules.featName(feat) === 'War Caster') ? 'War Caster' : null,
-      Array.isArray(sheetData.invocations) && sheetData.invocations.some(entry => entry && entry.name === 'Eldritch Mind') ? 'Eldritch Mind' : null
+      Array.isArray(sheetData.invocations) && sheetData.invocations.some(entry => entry && entry.name === 'Eldritch Mind') ? 'Eldritch Mind' : null,
+      (concentrating.metamagic || []).includes('Extended Spell') ? 'Extended Spell' : null
     ].filter(Boolean);
     add('concentration', `Concentration save (${concentrating.spell}${waiting.length ? `, DC ${waiting[0]}` : ''})`, con.formula, 'save',
       { ...(advantage.length ? { advantage } : {}), ...(con.disadvantage ? { disadvantage: con.disadvantage } : {}), parts: con.parts, extraDice: con.extraDice });
@@ -274,13 +275,18 @@ function rollOptions(character) {
     // Characters without valid class levels have no feature dice.
   }
   const sources = rules.getSpellSources({ classes, species: character.race, sheetData });
+  const lastCast = recentCast(sheetData);
   for (const source of sources) {
     if (options.has(`spell:${source.key}`)) continue;
     const spellMod = source.ability ? mod(source.ability) : 0;
     const rest = source.attackBonus - spellMod;
-    add(`spell:${source.key}`, `${source.label} spell attack`, d20(source.attackBonus) + attackDice, 'attack', {
+    // The spell just cast with Metamagic, so the table sees it ("— Fire Bolt (Quickened Spell)").
+    const cast = lastCast && lastCast.source === source.key && lastCast.metamagic.length && /spell attack/i.test((rules.findSpell(lastCast.spell) || {}).description || '') ? ` — ${lastCast.spell} (${lastCast.metamagic.join(', ')})` : '';
+    add(`spell:${source.key}`, `${source.label} spell attack${cast}`.slice(0, MAX_LABEL), d20(source.attackBonus) + attackDice, 'attack', {
       parts: parts(source.ability ? { label: source.ability.toUpperCase(), value: spellMod, keep: true } : null, { label: rest === pb ? 'Proficiency' : 'Proficiency and bonuses', value: rest }),
-      extraDice: attackDice.replace(/^\+/, '') || null
+      extraDice: attackDice.replace(/^\+/, '') || null,
+      // Innate Sorcery: Advantage on Sorcerer spell attacks.
+      ...(source.innateSorcery ? { advantage: ['Innate Sorcery'] } : {})
     });
   }
   return options;
@@ -303,8 +309,22 @@ function spellDiceOption(character, spec) {
     ? rules.abilityModifier(rules.effectiveAbilityScore(sheetData, 'cha')) : 0;
   const dice = rules.spellDice(spell, { slotLevel, characterLevel, modifier, damageBonus })[Number(index)];
   if (!dice) throw new Error('That roll is not on this character sheet.');
-  const label = `${spell.name}${spell.level ? ` (level ${slotLevel})` : ''}${dice.type ? ` — ${dice.type}` : ''}`;
+  // Cast with Metamagic a moment ago: say so; Transmuted Spell changes the type.
+  const lastCast = recentCast(sheetData);
+  const metamagic = lastCast && lastCast.source === source.key && lastCast.spell === spell.name ? lastCast : null;
+  const type = dice.type && metamagic && metamagic.transmuteTo && rules.TRANSMUTED_TYPES.includes(dice.type) ? metamagic.transmuteTo : dice.type;
+  const label = `${spell.name}${spell.level ? ` (level ${slotLevel})` : ''}${type ? ` — ${type}` : ''}` +
+    (metamagic && metamagic.metamagic.length ? ` (${metamagic.metamagic.join(', ')})` : '');
   return { id: 'spelldice', label: label.slice(0, MAX_LABEL), formula: dice.formula, kind: 'damage' };
+}
+
+// The last spell cast, if within the last 10 minutes (spellcasting.lastCast,
+// db/spells.js): its Metamagic names the rolls that follow it.
+const RECENT_CAST_MS = 10 * 60 * 1000;
+function recentCast(sheetData) {
+  const last = rules.readSpellcasting(sheetData).lastCast;
+  if (!last || !last.spell || !(Date.now() - Number(last.at) < RECENT_CAST_MS)) return null;
+  return { ...last, metamagic: Array.isArray(last.metamagic) ? last.metamagic : [] };
 }
 
 // Debug mode on the sheet: every roll this character has, with its parts.

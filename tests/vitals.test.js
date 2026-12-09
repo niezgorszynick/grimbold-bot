@@ -146,7 +146,7 @@ test('spell slots can be spent and restored within limits', () => {
   assert.throws(() => act(vitals, 'spendSlot', { level: 3 }, wizard), /No level 3 spell slots/);
   vitals = act(vitals, 'restoreSlot', { level: 2 }, wizard).vitals;
   const view = rules.buildVitalsView(vitals, wizard);
-  assert.deepEqual(view.spellSlots, [{ level: 1, total: 4, spent: 0 }, { level: 2, total: 2, spent: 1 }]);
+  assert.deepEqual(view.spellSlots, [{ level: 1, total: 4, created: 0, spent: 0 }, { level: 2, total: 2, created: 0, spent: 1 }]);
 });
 
 test('lowering the max HP bonus clamps current HP', () => {

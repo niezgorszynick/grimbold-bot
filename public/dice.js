@@ -312,6 +312,10 @@
     roll(owner.dataset.rollCharacter, request);
   });
 
+  // For the sheet's own buttons that roll after doing something else
+  // (Metamagic: Seeking Spell's reroll, Empowered Spell's dice).
+  window.grimboldRoll = (characterId, request) => roll(characterId, request);
+
   // ─── Owlbear Rodeo key ────────────────────────────────────────────────────
   async function showKey() {
     const existing = document.getElementById('dice-key-dialog');
