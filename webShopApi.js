@@ -29,6 +29,7 @@ async function sendGrimboldShopEmbed({
   finalUnitPriceCp,
   totalCostCp,
   giftTo = null,
+  giftNote = '',
   npc = null
 }) {
   const token = process.env.DISCORD_TOKEN;
@@ -55,6 +56,7 @@ async function sendGrimboldShopEmbed({
           inline: false
         },
       ...(giftTo ? [{ name: '🎁 A gift for', value: `**${giftTo}**`, inline: false }] : []),
+      ...(giftTo && giftNote ? [{ name: '✉️ Note', value: `“${giftNote.slice(0, 1000)}”`, inline: false }] : []),
       ...(npc ? [] : [{ name: 'Purchased By', value: buyerTag, inline: true }]),
       {
         name: 'Discount',
@@ -1974,7 +1976,8 @@ router.post('/shop/buy-as-npc', (req, res) => {
       channelId: require('./shopAnnouncements').shopChannelId(),
       item: result.item, character: null, npc: result.npc, quantity: result.quantity, buyerTag: null,
       discountPercent: 0, finalUnitPriceCp: result.finalUnitPriceCp, totalCostCp: result.totalCostCp,
-      giftTo: result.gift.to.name
+      giftTo: result.gift.to.name,
+      giftNote: result.gift.note
     });
     return res.json({ success: true, transaction: { ...result, totalCostFormatted: formatCp(result.totalCostCp) } });
   } catch (error) {
@@ -2039,7 +2042,8 @@ router.post('/shop/buy', async (req, res) => {
       discountPercent: result.discountPercent,
       finalUnitPriceCp: result.finalUnitPriceCp,
       totalCostCp: result.totalCostCp,
-      giftTo: result.gift ? result.gift.to.name : null
+      giftTo: result.gift ? result.gift.to.name : null,
+      giftNote: result.gift ? result.gift.note : ''
     });
 
     return res.json({
