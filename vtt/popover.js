@@ -6,7 +6,7 @@
 // line that opens it.
 
 import OBR from 'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm';
-import { store, onStoreChange, matchTokens, putInTracker, tokenName, isToken, linkToken, openChallengeWindow, openWindow } from './shared.js';
+import { CHANNEL, store, onStoreChange, matchTokens, putInTracker, tokenName, isToken, linkToken, openChallengeWindow, openWindow } from './shared.js';
 import { el, rollList } from './ui.js';
 
 const app = document.getElementById('app');
@@ -193,6 +193,82 @@ function diceColorRow() {
   ]);
 }
 
+// ─── The dice tray: free rolls (no character sheet needed) ────────────────
+// One click on a die rolls it (with the modifier and Advantage set below);
+// the formula box takes anything else ("2d6+3", "4d6kh3"). The roll is made
+// by the panel and sent to everyone in the room; the GM can keep it to themself.
+const DICE = [4, 6, 8, 10, 12, 20, 100];
+const tray = { mode: 'normal', modifier: '', formula: '', label: '', secret: false, busy: false, error: '' };
+
+async function freeRoll(formula) {
+  if (tray.busy) return;
+  tray.busy = true;
+  tray.error = '';
+  render();
+  try {
+    const response = await fetch(new URL('/vtt/roll', window.location.origin), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: store.key(), formula, label: tray.label, mode: tray.mode, private: isGm && tray.secret })
+    });
+    const roll = await response.json();
+    if (!response.ok) throw new Error(roll.error || 'The panel did not roll it.');
+    if (isGm) roll.character = 'DM';
+    await OBR.broadcast.sendMessage(CHANNEL, roll, { destination: 'ALL' });
+  } catch (error) {
+    tray.error = error.message;
+  } finally {
+    tray.busy = false;
+    render();
+  }
+}
+
+function dieFormula(sides) {
+  const modifier = Number(tray.modifier) || 0;
+  return '1d' + sides + (modifier ? (modifier > 0 ? '+' : '') + modifier : '');
+}
+
+function diceTray() {
+  if (!store.key() || !(store.status() || {}).ok) return null;
+  const input = (attrs, field) => {
+    const node = el('input', attrs);
+    node.value = tray[field];
+    node.dataset.field = field;
+    node.addEventListener('input', () => { tray[field] = node.value; });
+    return node;
+  };
+  const mode = el('select', { 'aria-label': 'Advantage', title: 'For d20 rolls' }, [
+    el('option', { value: 'normal', text: 'Normal' }),
+    el('option', { value: 'advantage', text: 'Advantage' }),
+    el('option', { value: 'disadvantage', text: 'Disadvantage' })
+  ]);
+  mode.value = tray.mode;
+  mode.onchange = () => { tray.mode = mode.value; };
+  const formula = input({ type: 'text', placeholder: '2d6+3', 'aria-label': 'Dice formula', autocomplete: 'off' }, 'formula');
+  return el('section', { className: 'tray' }, [
+    el('div', { className: 'dice-buttons' }, DICE.map(sides => el('button', {
+      type: 'button', className: 'die' + (sides === 20 ? ' d20' : ''), text: 'd' + sides,
+      title: 'Roll ' + dieFormula(sides), disabled: tray.busy ? true : null,
+      onclick: () => freeRoll(dieFormula(sides))
+    }))),
+    el('div', { className: 'tray-row' }, [
+      input({ type: 'number', className: 'modifier', placeholder: '±0', 'aria-label': 'Modifier for the dice buttons', title: 'Added to the dice buttons' }, 'modifier'),
+      mode,
+      input({ type: 'text', placeholder: 'What for? (optional)', 'aria-label': 'What the roll is for', maxlength: '80', autocomplete: 'off' }, 'label')
+    ]),
+    el('form', {
+      onsubmit: event => {
+        event.preventDefault();
+        if (tray.formula.trim()) freeRoll(tray.formula.trim());
+      }
+    }, [formula, el('button', { type: 'submit', text: tray.busy ? 'Rolling…' : 'Roll', disabled: tray.busy ? true : null })]),
+    isGm ? el('label', { className: 'muted', title: 'Only you (the GM) see it' }, [
+      Object.assign(el('input', { type: 'checkbox' }), { checked: tray.secret, onchange: event => { tray.secret = event.target.checked; render(); } }),
+      ' 🔒 Secret roll (GM only)'
+    ]) : null,
+    tray.error ? el('p', { className: 'muted', text: tray.error }) : null
+  ]);
+}
+
 function render() {
   const key = store.key();
   const status = store.status();
@@ -226,6 +302,7 @@ function render() {
       ])
     ]));
     parts.push(diceColorRow());
+    parts.push(diceTray());
   }
   parts.push(challengeLine());
   parts.push(encounterSection());
@@ -239,7 +316,18 @@ function render() {
     ]));
   }
   parts.push(rollList(store.log()));
+  // The window redraws often (each poll): keep the cursor in a tray box.
+  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement : null;
+  const field = focused && focused.dataset.field;
+  const caret = field && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
   app.replaceChildren(...parts);
+  if (field) {
+    const again = app.querySelector('[data-field="' + field + '"]');
+    if (again) {
+      again.focus();
+      if (caret) try { again.setSelectionRange(caret[0], caret[1]); } catch { /* number inputs have no caret */ }
+    }
+  }
 }
 
 onStoreChange(name => {

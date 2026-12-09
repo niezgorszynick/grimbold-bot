@@ -556,7 +556,34 @@ function getVttRolls({ key, after, afterReveal }) {
   return { player: row.discord_tag, diceColor, latest, rolls, ...monsters };
 }
 
+// A free roll from the Owlbear Dice window (no character sheet behind it:
+// the DM's or a player's own dice). Rolled here, not kept: the window sends
+// it to the room. request: { formula, label, mode, private }.
+function rollFreeVtt({ key, request = {} }) {
+  const player = vttPlayerForKey(key);
+  const mode = MODES.includes(request.mode) ? request.mode : 'normal';
+  const result = rules.rollFormula(String(request.formula || ''), { mode });
+  const label = String(request.label || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL) || result.formula;
+  return {
+    id: `free-${crypto.randomBytes(8).toString('hex')}`,
+    character: player.discord_tag,
+    player: player.discord_tag,
+    label,
+    formula: result.formula,
+    mode,
+    total: result.total,
+    natural: result.natural,
+    text: rules.describeRoll(result),
+    kind: 'custom',
+    color: diceColorView(diceColorOf(player.player_id)),
+    private: Boolean(request.private),
+    free: true,
+    createdAt: new Date().toISOString()
+  };
+}
+
 module.exports = {
+  rollFreeVtt,
   DICE_COLORS,
   diceColorOf,
   setDiceColor,

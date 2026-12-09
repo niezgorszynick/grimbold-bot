@@ -11,7 +11,7 @@ const express = require('express');
 const db = require('./db');
 
 const router = express.Router();
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 
 router.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
@@ -66,6 +66,18 @@ router.post('/dice-color', express.json(), (req, res) => {
     return res.json({ color: db.setDiceColor({ playerId: player.player_id, color: body.color }), choices: db.diceColorChoices() });
   } catch (error) {
     return res.status(400).json({ error: error.message });
+  }
+});
+
+// A free roll from the Dice window's dice tray: { key, formula, label, mode,
+// private } → the roll, which the window sends to the room (db/dice.js).
+router.post('/roll', express.json(), (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  try {
+    return res.json(db.rollFreeVtt({ key: body.key, request: body }));
+  } catch (error) {
+    return res.status(/key/i.test(error.message) ? 401 : 400).json({ error: error.message });
   }
 });
 

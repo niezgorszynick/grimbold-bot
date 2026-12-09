@@ -136,6 +136,22 @@ test('the extension manifest and feed are public, with CORS', async () => {
     }
     const denied = await fetch(`${base}/vtt/rolls?key=not-a-real-key-at-all`);
     assert.equal(denied.status, 401);
+
+    // The dice tray: a free roll with the key, no character sheet behind it.
+    const key = db.getVttKey({ playerId: createPlayer() });
+    const roll = body => fetch(`${base}/vtt/roll`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d20 = await (await roll({ key, formula: '1d20+2', mode: 'advantage', label: 'Perception for the goblins', private: true })).json();
+    assert.equal(d20.formula, '2d20kh1+2');
+    assert.ok(d20.total >= 3 && d20.total <= 22);
+    assert.ok(d20.natural >= 1 && d20.natural <= 20);
+    assert.equal(d20.label, 'Perception for the goblins');
+    assert.equal(d20.private, true);
+    assert.match(d20.id, /^free-/);
+    const d100 = await (await roll({ key, formula: '1d100' })).json();
+    assert.equal(d100.label, '1d100', 'no label: the formula');
+    assert.equal(d100.natural, null);
+    assert.equal((await roll({ key, formula: 'fireball' })).status, 400);
+    assert.equal((await roll({ key: 'not-a-real-key-at-all', formula: '1d20' })).status, 401);
   } finally {
     server.close();
   }
