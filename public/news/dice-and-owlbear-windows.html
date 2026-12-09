@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="news-date" content="2026-12-09">
+<title>Dice by Hand and Owlbear Windows</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: one readable column, a shop-ledger feel; brass for the shop, slate ink for text, a DM section set apart by a tinted band. */
+  :root {
+    --bg: #f6f5f1;
+    --surface: #ffffff;
+    --ink: #22262b;
+    --muted: #5d636b;
+    --line: #dcd8cd;
+    --brass: #9a6b12;
+    --brass-soft: #f3e8cf;
+    --dm-band: #eceff3;
+    --code-bg: #efece4;
+    --font-display: "Alegreya SC", Georgia, "Times New Roman", serif;
+    --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+      --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+    --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+  .wrap { max-width: 760px; margin: 0 auto; padding-block: 40px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+  .band { background: var(--dm-band); border-block: 1px solid var(--line); }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.2; text-wrap: balance; margin: 0; }
+  h1 { font-size: 2.3rem; }
+  h2 { font-size: 1.6rem; color: var(--brass); }
+  h3 { font-size: 1.15rem; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 1.3em; display: grid; gap: 6px; }
+  section { display: grid; gap: 14px; }
+  .lede { color: var(--muted); font-size: 1.08rem; max-width: 62ch; }
+  .eyebrow { font: 600 0.78rem var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  .note { background: var(--brass-soft); border-left: 3px solid var(--brass); padding: 12px 14px; border-radius: 0 6px 6px 0; }
+  .cmds { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: baseline; }
+  .cmds dt { margin: 0; } .cmds dd { margin: 0; color: var(--muted); min-width: 0; }
+  .kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .kind { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+  .kind strong { font-family: var(--font-display); font-size: 1.05rem; }
+  .kind span { color: var(--muted); font-size: 0.92rem; }
+  .ask { font-size: 1.05rem; }
+  figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
+  figure img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #111214; }
+  figcaption { color: var(--muted); font-size: 0.9rem; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 480px) { h1 { font-size: 1.8rem; } .cmds { grid-template-columns: 1fr; } }
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:grid;gap:10px">
+    <span class="eyebrow">Grimbold's Emporium · 9 December 2026</span>
+    <h1>Dice by Hand and Owlbear Windows</h1>
+    <p class="lede">Dice buttons from d4 to d100 in the panel and in Owlbear, so anyone (the DM most of all) can roll by hand without a sheet, an encounter or a statblock; the dice tray and the encounter in windows of their own in Owlbear; and a gift's note in Grimbold's Emporium.</p>
+  </header>
+
+  <section>
+    <h2>For everyone: dice by hand</h2>
+    <h3>🎲 In the panel's dice bar</h3>
+    <figure>
+      <img src="/news/images/panel-dice-bar.png" alt="The panel's dice bar: Dis, Normal, Adv, Crit and GM toggles, then buttons d4, d6, d8, d10, d12, d20 and d100 with a ±0 modifier box, and a formula box with a Roll button." width="357" height="231" loading="lazy">
+      <figcaption>The dice bar, with the new dice buttons and the modifier box.</figcaption>
+    </figure>
+    <ul>
+      <li>The dice bar has buttons for <strong>d4, d6, d8, d10, d12, d20 and d100</strong>. One click rolls the die.</li>
+      <li>The <strong>±0</strong> box next to them adds a modifier to every button: type <code>3</code> and the d20 button rolls <code>1d20+3</code>.</li>
+      <li><strong>Shift-click</strong> a die for Advantage, <strong>Ctrl-click</strong> for Disadvantage, or set <strong>Dis / Normal / Adv</strong> on the bar. <strong>🔒 GM</strong> still keeps a roll to the GM.</li>
+      <li>The formula box below takes anything else: <code>2d6+3</code>, <code>4d6kh3</code>.</li>
+      <li>On a character sheet, the buttons roll for that character, so the roll is in their roll log and goes to Owlbear like any other.</li>
+    </ul>
+
+    <h3>🎲 In Owlbear: the dice tray</h3>
+    <figure>
+      <img src="/news/images/owlbear-dice-tray.png" alt="The Dice tray window in Owlbear: buttons d4 to d100, a modifier box set to 12, a Normal / Advantage / Disadvantage choice, a 'What for?' box, a formula box with a Roll button and a Secret roll (GM only) checkbox." width="332" height="249" loading="lazy">
+      <figcaption>The dice tray in its own window in Owlbear.</figcaption>
+    </figure>
+    <ul>
+      <li>The <strong>Grimbold's Dice</strong> window in Owlbear has the same dice tray once your key is connected: the dice buttons, a modifier, <strong>Normal / Advantage / Disadvantage</strong> for d20s, and a formula box.</li>
+      <li>Write what the roll is for in <strong>What for?</strong> (optional), and it shows with the roll.</li>
+      <li>The panel makes the roll, and everyone in the room sees it in the roll log and as a pop-up, in your dice colour.</li>
+    </ul>
+
+    <h3>⧉ Windows of their own</h3>
+    <ul>
+      <li>Like the rolls, the dice tray now has <strong>⧉ Pop out</strong>: it opens in its own window that you can move, resize, shrink to its title bar and close.</li>
+      <li>While it is out, the Dice window shows a line with <strong>Show</strong> (open the window again) and <strong>↩ Bring back</strong> (close it and show it in the Dice window again). The rolls have <strong>↩ Bring back</strong> too.</li>
+      <li>A popped-out window comes back where you left it the next time you open the room.</li>
+    </ul>
+    <p class="note">Rolls made with the dice buttons outside a character sheet are not in the panel's Rolls History or the dice statistics.</p>
+
+    <h3>🎁 A gift's note in Grimbold's Emporium</h3>
+    <ul>
+      <li>When you buy something at the counter as a gift and write a note, Grimbold's post about the sale in the Emporium channel now shows the note under <strong>🎁 A gift for</strong>, not only in the character threads.</li>
+    </ul>
+  </section>
+</div>
+
+<div class="band">
+  <div class="wrap">
+    <section>
+      <span class="eyebrow">For DMs</span>
+
+      <h2>🎲 Rolling as the DM</h2>
+      <ul>
+        <li>Until now a DM's rolls came from an encounter or an NPC's statblock. Now the dice buttons and the formula box roll your own dice anywhere.</li>
+        <li>On the <strong>adventure table</strong> in the panel they are your free rolls, shown as <strong>DM</strong>. They reach Owlbear through your key within a couple of seconds, like your other rolls.</li>
+        <li>In Owlbear the GM's tray rolls show as <strong>DM</strong> too, and the GM gets <strong>🔒 Secret roll (GM only)</strong>: only you see that roll.</li>
+      </ul>
+
+      <h2>⚔ The encounter in its own window</h2>
+      <figure>
+        <img src="/news/images/owlbear-encounter.png" alt="The Encounter window in Owlbear: the adventure and encounter name, an Adult White Dragon with a token picker, buttons to add selected tokens and to put initiatives into the tracker, and a Refresh button." width="378" height="421" loading="lazy">
+        <figcaption>The running encounter, popped out next to the map.</figcaption>
+      </figure>
+      <ul>
+        <li>The running encounter in the Dice window (GM only) has <strong>⧉ Pop out</strong> as well: the turn order, each creature's token, <strong>+ Add selected tokens</strong> and the initiative tracker buttons, in a window you can keep beside the map.</li>
+        <li>It stays up to date as initiative is rolled, and comes back with the room like the other windows.</li>
+      </ul>
+      <p class="note">After the update, reopen your Owlbear room once so it loads the new version of Grimbold's Dice (1.9.0).</p>
+    </section>
+  </div>
+</div>
+</body>
+</html>
