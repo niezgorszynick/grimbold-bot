@@ -154,15 +154,16 @@ function characterSpeaker(character) {
 }
 
 // Who speaks: Grimbrandt (nothing chosen), one of the Notable NPCs (the DM),
-// or a character in the party (its player, or the DM). Portraits go through
-// their public addresses (see index.js, /avatars/...).
-function speakerFor({ adventure, user, npcId, characterId }) {
+// or a character in the party (its player, or the DM). anyAdventure (the
+// character sheet): the character need not be in the party. Portraits go
+// through their public addresses (see index.js, /avatars/...).
+function speakerFor({ adventure, user, npcId, characterId, anyAdventure = false }) {
   const manage = db.canManageAdventure(adventure, user);
   if (characterId) {
     const character = db.prepare('SELECT id, name, player_id, portrait_file FROM characters WHERE id = ?').get(Number(characterId));
     if (!character) throw new Error('Character not found.');
     const inParty = db.prepare('SELECT 1 FROM adventure_party WHERE adventure_id = ? AND character_id = ?').get(adventure.id, character.id);
-    if (!inParty) throw new Error('That character is not in this adventure.');
+    if (!inParty && !anyAdventure) throw new Error('That character is not in this adventure.');
     if (!manage && character.player_id !== Number(user && user.id)) throw new Error('Forbidden.');
     return characterSpeaker(character);
   }
@@ -190,11 +191,11 @@ async function speakChannelInfo() {
 // (the speak channel). The message goes out under the speaker's name and
 // portrait (a webhook on the channel); without one, the bot posts it with the
 // name on top.
-async function sayInAdventureThread({ adventureId, user, npcId, characterId, target, text }) {
+async function sayInAdventureThread({ adventureId, user, npcId, characterId, target, text, anyAdventure = false }) {
   const adventure = db.getAdventureById(Number(adventureId));
   if (!adventure) throw new Error('Adventure not found.');
   const toChannel = target === 'channel';
-  const { name: speaker, avatarURL } = speakerFor({ adventure, user, npcId, characterId });
+  const { name: speaker, avatarURL } = speakerFor({ adventure, user, npcId, characterId, anyAdventure });
   if (!db.canManageAdventure(adventure, user) && adventure.status !== 'active') throw new Error('This adventure is no longer running.');
   if (!toChannel && !adventure.discord_thread_id) throw new Error('This adventure has no Discord thread.');
   const content = checkMessage(text);
@@ -244,22 +245,24 @@ function speakingCharacter(characterId, user) {
   return character;
 }
 
-// Where the sheet can speak: the speak channel, and the threads of running
-// adventures the character is in.
+// Where the sheet can speak: the speak channel, and the threads of all
+// running adventures, those the character is in first (inParty).
 async function characterSpeakPlaces({ characterId, user }) {
   const character = speakingCharacter(characterId, user);
   const adventures = db.prepare(`
-    SELECT a.id, a.title FROM adventures a JOIN adventure_party ap ON ap.adventure_id = a.id
-    WHERE ap.character_id = ? AND a.status = 'active' AND a.discord_thread_id IS NOT NULL
-    ORDER BY a.created_at DESC, a.id DESC
-  `).all(character.id);
+    SELECT a.id, a.title,
+      EXISTS (SELECT 1 FROM adventure_party ap WHERE ap.adventure_id = a.id AND ap.character_id = ?) AS inParty
+    FROM adventures a
+    WHERE a.status = 'active' AND a.discord_thread_id IS NOT NULL
+    ORDER BY inParty DESC, a.created_at DESC, a.id DESC
+  `).all(character.id).map(row => ({ ...row, inParty: Boolean(row.inParty) }));
   return { channel: await speakChannelInfo(), adventures };
 }
 
 // { characterId, user, adventureId, text }: without an adventure, to the speak channel.
 async function sayAsCharacter({ characterId, user, adventureId, text }) {
   const character = speakingCharacter(characterId, user);
-  if (adventureId) return sayInAdventureThread({ adventureId, user, characterId: character.id, target: 'thread', text });
+  if (adventureId) return sayInAdventureThread({ adventureId, user, characterId: character.id, target: 'thread', text, anyAdventure: true });
   const content = checkMessage(text);
   const { name: speaker, avatarURL } = characterSpeaker(character);
   return postInDiscord({ placeId: speakChannelId(), toChannel: true, speaker, avatarURL, content });

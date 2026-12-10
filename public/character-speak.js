@@ -1,6 +1,6 @@
 // public/character-speak.js — "Speak in Discord" on the character sheet: the
 // player says something as their character (name and portrait), in the speak
-// channel or the thread of a running adventure the character is in. The same
+// channel or the thread of any running adventure (the character's own first). The same
 // posting as the adventure table's (adventureThreads.js). The last place is
 // remembered per character in this browser.
 
@@ -56,9 +56,11 @@
       const chosen = place.value || remember();
       place.replaceChildren(
         el('option', { value: '', text: result.channel && result.channel.name ? '#' + result.channel.name : 'The roleplay channel' }),
-        ...(result.adventures.length
-          ? [el('optgroup', { label: 'Adventure threads' }, result.adventures.map(adventure => el('option', { value: String(adventure.id), text: adventure.title })))]
-          : [])
+        ...[
+          ['Your adventures', result.adventures.filter(adventure => adventure.inParty)],
+          ['Other adventures', result.adventures.filter(adventure => !adventure.inParty)]
+        ].filter(([, list]) => list.length).map(([label, list]) =>
+          el('optgroup', { label }, list.map(adventure => el('option', { value: String(adventure.id), text: adventure.title }))))
       );
       place.value = [...place.options].some(option => option.value === chosen) ? chosen : '';
     } catch (error) {

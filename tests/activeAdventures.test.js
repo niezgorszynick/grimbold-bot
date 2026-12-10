@@ -297,13 +297,16 @@ test('a character speaks from the sheet, with or without an adventure', async ()
   const fallen = addCharacter(alice, 'Gone', { status: 'dead' });
 
   let places = await threads.characterSpeakPlaces({ characterId: hero, user: userOf(alice) });
-  assert.deepEqual(places, { channel: { id: 'chan-tawerna', name: 'tawerna' }, adventures: [] }, 'no adventure: only the channel');
+  assert.deepEqual(places.channel, { id: 'chan-tawerna', name: 'tawerna' });
+  assert.deepEqual(places.adventures.find(row => row.id === adventure.id), { id: adventure.id, title: adventure.title, inParty: false }, 'every running adventure, party or not');
+  await threads.sayAsCharacter({ characterId: hero, user: userOf(alice), adventureId: adventure.id, text: 'May I join?' });
+  assert.equal(posts.at(-1).threadId, thread.id, 'not in the party: the sheet still speaks there');
   assert.deepEqual(await threads.sayAsCharacter({ characterId: hero, user: userOf(alice), text: 'Good evening.' }), { sent: true, as: 'Idril', webhook: true });
   assert.equal(posts.at(-1).on, 'chan-tawerna');
 
   db.setPartyMember({ adventureId: adventure.id, user: userOf(dm), characterId: hero, inParty: true });
   places = await threads.characterSpeakPlaces({ characterId: hero, user: userOf(alice) });
-  assert.deepEqual(places.adventures.map(row => row.id), [adventure.id]);
+  assert.deepEqual([places.adventures[0].id, places.adventures[0].inParty], [adventure.id, true], 'the party\'s own adventures first');
   await threads.sayAsCharacter({ characterId: hero, user: userOf(alice), adventureId: adventure.id, text: 'Onward.' });
   assert.equal(posts.at(-1).threadId, thread.id);
 
