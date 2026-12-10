@@ -950,7 +950,7 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .pf-remove { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: #da373c; color: #fff; cursor: pointer; font-size: 12px; line-height: 22px; }
 .pf-note { display: block; color: #f0b232; }
 .pf-note:empty { display: none; }
-.dp-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dp-files { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; margin-top: 6px; }
 .dp-file-image { max-width: 260px; max-height: 200px; border-radius: 6px; object-fit: contain; }
 .dp-embed .dp-file-image { max-width: 100%; max-height: 260px; }
 .dp-file { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #2b2d31; border: 1px solid #3f4147; border-radius: 6px; color: #00a8fc; font-size: 14px; }
