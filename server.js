@@ -739,6 +739,10 @@ router.get('/npcs/:id/voice/messages', npcVoiceRoute(req => {
   db.requireVisibleNpc(req.params.id, req.session.user);
   return { messages: db.getNpcVoiceMessages(req.params.id, { afterId: req.query.after }) };
 }));
+router.post('/npcs/:id/voice/clear', npcVoiceRoute(req => {
+  db.requireVisibleNpc(req.params.id, req.session.user);
+  return { cleared: db.clearNpcVoiceMessages(req.params.id, { thread: req.body.thread }) };
+}));
 router.post('/npcs/:id/voice', npcVoiceRoute(req => require('./npcVoice').sendNpcVoice({
   npcId: req.params.id,
   user: req.session.user,

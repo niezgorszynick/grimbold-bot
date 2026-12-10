@@ -1526,6 +1526,8 @@ button.sheet-hud-tile { cursor: pointer; }
 .voice-preview h4 { margin: 0 0 6px; }
 .voice-thread summary { cursor: pointer; }
 .voice-messages { display: grid; gap: 8px; margin: 12px 0; }
+.voice-thread-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-history-actions { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .voice-message { max-width: 80%; padding: 8px 12px; border-radius: 6px; overflow-wrap: anywhere; }
 .voice-message.is-out { justify-self: end; background: #313338; border-left: 4px solid #d4af37; }
 .voice-message.is-in { justify-self: start; background: #383a40; }

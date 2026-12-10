@@ -328,10 +328,28 @@
       editor.focus();
     }
 
+    const threadKey = message => message.target === 'dm' ? 'dm:' + message.discord_id : 'place:' + message.place_label;
+
+    // Clears the history shown here: one conversation (key) or all of it. The
+    // messages are only hidden: replies still reach this NPC.
+    async function clearHistory(key, what) {
+      if (!window.confirm('Clear ' + what + ' from this page? Nothing is deleted in Discord.')) return;
+      try {
+        const response = await fetch(base + '/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(key ? { thread: key } : {}) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not clear it.');
+        const kept = messages.filter(message => key && threadKey(message) !== key);
+        messages.splice(0, messages.length, ...kept);
+        renderHistory();
+      } catch (error) {
+        window.alert(error.message);
+      }
+    }
+
     function renderHistory() {
       const groups = new Map();
       messages.forEach(message => {
-        const key = message.target === 'dm' ? 'dm:' + message.discord_id : 'place:' + message.place_label;
+        const key = threadKey(message);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(message);
       });
@@ -340,7 +358,9 @@
         historyRoot.replaceChildren(el('p', { className: 'muted', text: npc.name + ' has not said anything through the panel yet.' }));
         return;
       }
-      historyRoot.replaceChildren(...list.map(([key, thread]) => {
+      const clearAll = el('button', { type: 'button', className: 'btn btn-small btn-secondary', text: 'Clear all history' });
+      clearAll.addEventListener('click', () => clearHistory(null, 'all of ' + npc.name + "'s history"));
+      historyRoot.replaceChildren(el('div', { className: 'voice-history-actions' }, [clearAll]), ...list.map(([key, thread]) => {
         const isDm = key.startsWith('dm:');
         const first = thread[0];
         const player = isDm ? recipients.find(entry => entry.id === first.player_id) : null;
@@ -353,7 +373,8 @@
             player && player.characters.length ? el('span', { className: 'muted', text: ' (' + player.characters.join(', ') + ')' }) : null,
             el('span', { className: 'muted small', text: ' · ' + thread.length + ' message' + (thread.length === 1 ? '' : 's') + (replies ? ', ' + replies + ' from them' : '') })
           ]),
-          el('div', { className: 'voice-messages' }, thread.map(message => el('div', { className: 'voice-message ' + (message.direction === 'out' ? 'is-out' : 'is-in') + (message.status === 'failed' ? ' is-failed' : '') }, [
+          // Newest first.
+          el('div', { className: 'voice-messages' }, thread.slice().reverse().map(message => el('div', { className: 'voice-message ' + (message.direction === 'out' ? 'is-out' : 'is-in') + (message.status === 'failed' ? ' is-failed' : '') }, [
             el('div', { className: 'voice-meta small' }, [
               el('strong', { text: message.direction === 'out' ? npc.name : who }),
               ' · ' + when(message.created_at),
@@ -361,11 +382,18 @@
             ]),
             el('div', { className: 'voice-text', html: window.DiscordPreview.render(message.text) })
           ]))),
-          player ? (() => {
-            const button = el('button', { type: 'button', className: 'btn btn-small btn-secondary', text: 'Write to only them' });
-            button.addEventListener('click', () => writeOnlyTo(player.id));
-            return button;
-          })() : null
+          el('div', { className: 'voice-thread-actions' }, [
+            player ? (() => {
+              const button = el('button', { type: 'button', className: 'btn btn-small btn-secondary', text: 'Write to only them' });
+              button.addEventListener('click', () => writeOnlyTo(player.id));
+              return button;
+            })() : null,
+            (() => {
+              const button = el('button', { type: 'button', className: 'btn btn-small btn-secondary', text: 'Clear this conversation' });
+              button.addEventListener('click', () => clearHistory(key, 'this conversation (' + title + ')'));
+              return button;
+            })()
+          ])
         ]);
       }));
     }

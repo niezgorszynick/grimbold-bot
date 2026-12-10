@@ -29,14 +29,27 @@ function recordNpcVoice({ npcId, direction, target = 'dm', via = 'grimbold', pla
   `).run(Number(npcId), direction, target, via === 'bot' ? 'bot' : 'grimbold', playerId, discordId === null ? null : String(discordId), placeLabel, String(text), status, error, discordMessageId, sentBy).lastInsertRowid);
 }
 
-// One NPC's messages after an id, oldest first.
+// One NPC's messages after an id, oldest first; cleared ones left out.
 function getNpcVoiceMessages(npcId, { afterId = 0 } = {}) {
   return db.prepare(`
     SELECT m.id, m.direction, m.target, m.via, m.player_id, m.discord_id, m.place_label, m.text, m.status, m.error, m.created_at,
            p.discord_tag
     FROM npc_voice_messages m LEFT JOIN players p ON p.id = m.player_id
-    WHERE m.npc_id = ? AND m.id > ? ORDER BY m.id
+    WHERE m.npc_id = ? AND m.id > ? AND m.hidden = 0 ORDER BY m.id
   `).all(Number(npcId), Number(afterId) || 0);
+}
+
+// Clears an NPC's history on its voice page: all of it, or one conversation
+// (thread: 'dm:<discordId>' or 'place:<place label>'). The messages are only
+// hidden, so replies keep reaching the NPC (lastNpcToDm). → number cleared.
+function clearNpcVoiceMessages(npcId, { thread = null } = {}) {
+  const key = String(thread || '');
+  if (!key) return db.prepare('UPDATE npc_voice_messages SET hidden = 1 WHERE npc_id = ? AND hidden = 0').run(Number(npcId)).changes;
+  const [, kind, value] = key.match(/^(dm|place):(.+)$/s) || [];
+  if (!kind) throw new Error('Unknown conversation.');
+  return kind === 'dm'
+    ? db.prepare("UPDATE npc_voice_messages SET hidden = 1 WHERE npc_id = ? AND hidden = 0 AND target = 'dm' AND discord_id = ?").run(Number(npcId), value).changes
+    : db.prepare("UPDATE npc_voice_messages SET hidden = 1 WHERE npc_id = ? AND hidden = 0 AND target != 'dm' AND place_label = ?").run(Number(npcId), value).changes;
 }
 
 // The NPC whose DM a player's reply answers: the last one that reached them
@@ -71,4 +84,4 @@ function setVoiceBotSettings(changes) {
   return getVoiceBotSettings();
 }
 
-module.exports = { getVoiceRecipients, recordNpcVoice, getNpcVoiceMessages, lastNpcToDm, setNpcVoiceColor, getVoiceBotSettings, setVoiceBotSettings };
+module.exports = { getVoiceRecipients, recordNpcVoice, getNpcVoiceMessages, clearNpcVoiceMessages, lastNpcToDm, setNpcVoiceColor, getVoiceBotSettings, setVoiceBotSettings };

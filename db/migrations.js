@@ -1749,6 +1749,15 @@ const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS free_rolls_player ON free_rolls (player_id, id);
       `);
     }
+  },
+  {
+    // An NPC's voice history can be cleared from its page (db/npcVoice.js):
+    // cleared messages are hidden, not deleted, so a player's reply still finds
+    // the NPC that last wrote to them (lastNpcToDm).
+    version: 66,
+    up(db) {
+      addColumn(db, 'npc_voice_messages', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
+    }
   }
 ];
 

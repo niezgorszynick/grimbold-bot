@@ -117,6 +117,28 @@ test('a player\'s DM reply goes to the last NPC that wrote to them; others are i
   await assert.rejects(voice.voicePage({ npcId: glos, user: users.other }), /NPC not found/);
 });
 
+test('clearing the history hides one conversation or all of it, and replies still reach the NPC', () => {
+  const npc = db.saveNpc({ name: 'Mirela', affiliation: '' });
+  const listenerId = discordOf(listener);
+  db.recordNpcVoice({ npcId: npc, direction: 'out', target: 'dm', playerId: listener, discordId: listenerId, text: 'Meet me at dusk.' });
+  db.recordNpcVoice({ npcId: npc, direction: 'out', target: 'channel', placeLabel: 'speak channel', text: 'Hear ye.' });
+  db.recordNpcVoice({ npcId: npc, direction: 'out', target: 'thread', placeLabel: 'The Sunken Tower', text: 'Down here.' });
+  const texts = () => db.getNpcVoiceMessages(npc).map(message => message.text);
+
+  assert.equal(db.clearNpcVoiceMessages(npc, { thread: 'place:speak channel' }), 1);
+  assert.deepEqual(texts(), ['Meet me at dusk.', 'Down here.']);
+  assert.equal(db.clearNpcVoiceMessages(npc, { thread: `dm:${listenerId}` }), 1);
+  assert.deepEqual(texts(), ['Down here.']);
+  assert.throws(() => db.clearNpcVoiceMessages(npc, { thread: 'nonsense' }), /Unknown conversation/);
+
+  // A reply after clearing still goes to this NPC, and shows up on its own.
+  assert.equal(db.lastNpcToDm(listenerId), npc);
+  assert.equal(voice.handleDirectMessage({ id: 'r2', guild: null, guildId: null, author: { id: listenerId, bot: false }, content: 'At dusk, then.' }), true);
+  assert.deepEqual(texts(), ['Down here.', 'At dusk, then.']);
+  assert.equal(db.clearNpcVoiceMessages(npc), 2);
+  assert.deepEqual(texts(), []);
+});
+
 test('the preview shows Discord Markdown and escapes everything else', () => {
   const html = preview.render('**bold** *it* __under__ ~~gone~~ ||secret|| `x<y`\n> quoted\n-# small\n# Big\n- one\n- two\n<script>alert(1)</script>');
   assert.match(html, /<strong>bold<\/strong>/);
