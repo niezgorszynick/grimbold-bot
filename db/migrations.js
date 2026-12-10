@@ -4,9 +4,16 @@
 // Versions 1–3 describe the schema as it grew before migrations were tracked,
 // so they check what already exists; a database created by any earlier version
 // of the bot starts at user_version 0 and runs them safely. New migrations
-// can assume the previous version and simply append to the list.
+// append to the list; they add columns with addColumn, so running the whole
+// list again over a newer schema (tests/goldMigration.test.js) still works.
 
 'use strict';
+
+// ALTER TABLE … ADD COLUMN, unless the column is there already.
+function addColumn(db, table, column, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
+  if (!columns.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
 
 const MIGRATIONS = [
   {
@@ -1570,8 +1577,8 @@ const MIGRATIONS = [
     // the most) to 4. Everyone on the tab sees everyone's picks.
     version: 56,
     up(db) {
+      addColumn(db, 'legend_images', 'uploaded_by_player_id', 'INTEGER');
       db.exec(`
-        ALTER TABLE legend_images ADD COLUMN uploaded_by_player_id INTEGER;
         CREATE TABLE IF NOT EXISTS legend_picks (
           player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
           image_id INTEGER NOT NULL REFERENCES legend_images(id) ON DELETE CASCADE,
@@ -1586,7 +1593,7 @@ const MIGRATIONS = [
     // Legends: a few sentences with each top 4 pick (why this one).
     version: 57,
     up(db) {
-      db.exec('ALTER TABLE legend_picks ADD COLUMN note TEXT');
+      addColumn(db, 'legend_picks', 'note', 'TEXT');
     }
   },
   {
@@ -1622,7 +1629,7 @@ const MIGRATIONS = [
     // token's whole subject; '' = worked out from the statblock or species.
     version: 59,
     up(db) {
-      db.exec("ALTER TABLE tokens ADD COLUMN group_name TEXT NOT NULL DEFAULT ''");
+      addColumn(db, 'tokens', 'group_name', "TEXT NOT NULL DEFAULT ''");
     }
   },
   {
@@ -1656,7 +1663,7 @@ const MIGRATIONS = [
     // also_art = 1): in the gallery and under Reference.
     version: 61,
     up(db) {
-      db.exec('ALTER TABLE art_images ADD COLUMN also_art INTEGER NOT NULL DEFAULT 0');
+      addColumn(db, 'art_images', 'also_art', 'INTEGER NOT NULL DEFAULT 0');
     }
   },
   {
@@ -1665,13 +1672,8 @@ const MIGRATIONS = [
     // held at once. Their shelf rows (source 'artisan_magic') say whose they are.
     version: 62,
     up(db) {
-      db.exec(`
-        ALTER TABLE artisans ADD COLUMN magic_common INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE artisans ADD COLUMN magic_uncommon INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE artisans ADD COLUMN magic_rare INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE artisans ADD COLUMN magic_cap INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE items ADD COLUMN artisan_id INTEGER;
-      `);
+      for (const column of ['magic_common', 'magic_uncommon', 'magic_rare', 'magic_cap']) addColumn(db, 'artisans', column, 'INTEGER NOT NULL DEFAULT 0');
+      addColumn(db, 'items', 'artisan_id', 'INTEGER');
     }
   },
   {

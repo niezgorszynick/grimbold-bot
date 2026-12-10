@@ -253,7 +253,8 @@ test('book, move and cancel straight away (Discord or panel); calendars follow w
   }
 });
 
-test('in Discord: date and time pickers, set and move, and the calendar button', async () => {
+test('in Discord: date and time pickers, set and move, and the calendar button', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW }); // its dates (22.11) are upcoming only as of NOW
   const { dm, ola, first } = setUp();
   const [dmId, olaId] = [dm, ola].map(discordIdOf);
   process.env.PANEL_URL = 'https://panel.example/';
@@ -299,7 +300,8 @@ test('in Discord: date and time pickers, set and move, and the calendar button',
   assert.ok(fake.calls.replies[0].content.includes(`webcal://panel.example/calendar/${db.calendarTokenFor(olaId)}.ics`), 'Apple opens the webcal link');
 });
 
-test('campaigns: sessions outside adventure threads, in the same calendar (clashes, feeds, /sessions)', async () => {
+test('campaigns: sessions outside adventure threads, in the same calendar (clashes, feeds, /sessions)', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW }); // the Sunday it books (22.11) is upcoming only as of NOW
   const { dm, ola, tom, kael, first } = setUp();
   const [dmId, olaId, tomId] = [dm, ola, tom].map(discordIdOf);
   db.setPartyMember({ adventureId: first.id, user: { id: 0, role: 'admin' }, characterId: kael, inParty: true });
