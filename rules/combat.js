@@ -5,6 +5,7 @@
 const { ARMOR, SHIELD_BONUS } = require('./armor');
 const { WEAPONS } = require('./weapons');
 const { customWeaponGear } = require('./customWeapons');
+const { customArmorGear } = require('./customArmor');
 const { abilityModifier, proficiencyBonus, atLevel } = require('./util');
 const { getClass } = require('./classes');
 const { collectCharacterFeats, featName } = require('./feats');
@@ -70,10 +71,10 @@ function identifyGear(rawName) {
   return best ? best.gear : null;
 }
 
-// The armor, shield or weapon an equipment row is: a custom weapon's own
-// stats, or the item its name names.
+// The armor, shield or weapon an equipment row is: a custom weapon's, armor's
+// or shield's own stats, or the item its name names.
 function inventoryGear(row) {
-  return customWeaponGear(row) || identifyGear(row && row.name);
+  return customWeaponGear(row) || customArmorGear(row) || identifyGear(row && row.name);
 }
 
 // The armor, shield or weapon a magic item is: from the name it was given
@@ -353,8 +354,10 @@ function calculateArmor(ctx) {
 
   if (shield) {
     if (training.armor.includes('Shields')) {
-      let bonus = SHIELD_BONUS;
-      parts.push({ label: 'Shield', value: SHIELD_BONUS });
+      // A custom shield's own bonus (rules/customArmor.js).
+      const own = shield.gear.custom ? shield.gear.bonus : SHIELD_BONUS;
+      let bonus = own;
+      parts.push({ label: shield.gear.custom ? shield.name : 'Shield', value: own });
       const magic = shield.magic && shield.magic.effects && shield.magic.effects.ac;
       if (magic && shield.magic.active) {
         parts.push({ label: shield.name, value: magic });
@@ -377,6 +380,12 @@ function calculateArmor(ctx) {
     }
     parts.push({ label: info.name, value: info.effects.ac });
     total += info.effects.ac;
+  }
+
+  // Custom items in use: "+1 AC" (rules/itemBonuses.js).
+  for (const part of itemBonusTotals(sheetData).acParts) {
+    parts.push(part);
+    total += part.value;
   }
 
   // Shield of Faith, Haste, Warding Bond.
@@ -728,7 +737,7 @@ function eldritchBlast(ctx) {
 // One line of rules text for an armor, shield or weapon.
 function describeGear(gear) {
   if (!gear || gear.unknown) return '';
-  if (gear.type === 'shield') return 'Shield · +2 AC (needs Shield training)';
+  if (gear.type === 'shield') return `Shield · +${gear.custom ? gear.bonus : SHIELD_BONUS} AC (needs Shield training)`;
   if (gear.type === 'armor') {
     const dex = gear.dexCap === null ? ' + DEX' : gear.dexCap ? ` + DEX (max ${gear.dexCap})` : '';
     return [`${gear.category} · AC ${gear.base}${dex}`, gear.strength ? `Strength ${gear.strength}` : null,

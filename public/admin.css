@@ -920,6 +920,8 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 @media (max-width: 600px) { .sheet-portrait-image { width: 64px; height: 64px; font-size: 22px; } }
 .sheet-portrait-remove { color: #949ba4; text-decoration: none; }
 .sheet-portrait-remove:hover { color: #f23f43; }
+/* The equipment list's editors toggle parts with [hidden]; flex rows would show them anyway. */
+.inventory-list [hidden] { display: none !important; }
 .speak-box summary { cursor: pointer; color: #f1c40f; font-weight: 600; }
 .speak-box[open] summary { margin-bottom: 8px; }
 /* The message box: formatting buttons over a rich-text field (public/discord-editor.js). */

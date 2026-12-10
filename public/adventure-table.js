@@ -198,9 +198,9 @@
   // Resistances (and immunities), creature type and senses, in one short line.
   // A conditional one shows its condition, faded unless it's on now.
   function defensesLine(defenses) {
-    const shown = (defenses || []).filter(item => ['type', 'resistance', 'immunity', 'condition', 'sense'].includes(item.kind));
+    const shown = (defenses || []).filter(item => ['type', 'resistance', 'immunity', 'vulnerability', 'condition', 'sense'].includes(item.kind));
     if (!shown.length) return null;
-    const prefix = { type: '', resistance: 'Resist ', immunity: 'Immune ', condition: 'Immune ', sense: '' };
+    const prefix = { type: '', resistance: 'Resist ', immunity: 'Immune ', vulnerability: 'Vulnerable ', condition: 'Immune ', sense: '' };
     return el('p', { className: 'small party-defenses', title: 'Defenses' }, ['🛡 ', ...shown.flatMap((item, index) => [
       index ? ' · ' : '',
       el('span', {

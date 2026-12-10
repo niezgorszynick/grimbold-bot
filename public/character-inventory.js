@@ -131,8 +131,11 @@
       if (window.applyItemBonuses) window.applyItemBonuses(view.itemBonuses);
       // Coins from Grimbold go into the purse.
       if (body.action === 'sell' && window.refreshCharacterPurse) window.refreshCharacterPurse();
-      // Properties with uses are on the Resources card; a removed item takes its own away.
-      if (['setProperties', 'remove', 'rename'].includes(body.action) && window.refreshCharacterVitals) window.refreshCharacterVitals();
+      // Properties with uses, charges and spells' uses are on the Resources card;
+      // a removed item takes its own away. Bonuses can change scores, spell DCs and defenses.
+      if (['setProperties', 'setSpells', 'setBonuses', 'useBonuses', 'remove', 'rename'].includes(body.action) && window.refreshCharacterVitals) window.refreshCharacterVitals();
+      // An item's spells are on the Spells tab; its bonuses change spell DCs and attacks.
+      if (['setSpells', 'setBonuses', 'useBonuses', 'remove', 'rename'].includes(body.action) && window.refreshCharacterSpells) window.refreshCharacterSpells();
       return true;
     } catch (error) {
       message = error.message;
@@ -158,8 +161,87 @@
   // has uses (those are on the Resources card too). Editing one fills the form.
   const RECOVERY = { dawn: 'at dawn', long: 'on a Long Rest', short: 'on a Short Rest' };
   const editingProperty = new Map();
+
+  // What a property rolls: an attack, a save DC (the character's own, worked
+  // out from an ability or their spellcasting, or a fixed one), damage, healing.
+  const FROM = [['spell', 'spellcasting'], ['str', 'STR'], ['dex', 'DEX'], ['con', 'CON'], ['int', 'INT'], ['wis', 'WIS'], ['cha', 'CHA']];
+  function rollFields(start) {
+    const roll = start || {};
+    const select = (pairs, value, label) => {
+      const node = el('select', { 'aria-label': label });
+      pairs.forEach(([key, text]) => node.add(new Option(text, key)));
+      node.value = value;
+      return node;
+    };
+    const attackMode = select([['', 'No attack roll'], ['own', 'Attack: 🎲 PB + '], ['fixed', 'Attack: fixed +']], roll.attack ? roll.attack.mode : '', 'Attack roll');
+    const attackFrom = select(FROM, roll.attack && roll.attack.from ? roll.attack.from : 'spell', 'Attack ability');
+    const attackBonus = el('input', { type: 'number', min: '-5', max: '20', value: String(roll.attack && roll.attack.bonus !== undefined ? roll.attack.bonus : 5), className: 'inventory-qty', 'aria-label': 'Attack bonus' });
+    const saveAbility = select([['', 'No saving throw']].concat(Object.entries(ABILITY_NAME).map(([key, name]) => [key, name + ' save'])), roll.save ? roll.save.ability : '', 'Saving throw');
+    const saveMode = select([['own', 'DC 8 + PB + '], ['fixed', 'fixed DC']], roll.save ? roll.save.mode : 'own', 'Save DC');
+    const saveFrom = select(FROM, roll.save && roll.save.from ? roll.save.from : 'spell', 'DC ability');
+    const saveDc = el('input', { type: 'number', min: '5', max: '30', value: String(roll.save && roll.save.dc ? roll.save.dc : 13), className: 'inventory-qty', 'aria-label': 'Save DC' });
+    const damageTypes = (view.weaponOptions && view.weaponOptions.damageTypes) || [];
+    const damageRow = part => {
+      const dice = el('input', { type: 'text', maxlength: '8', placeholder: '2d6', value: (part && part.dice) || '', className: 'inventory-qty', 'aria-label': 'Damage dice' });
+      const type = select([['', 'Damage type']].concat(damageTypes.map(type => [type, type])), (part && part.type) || '', 'Damage type');
+      const row = el('span', { className: 'vitals-actions' }, [dice, type]);
+      row.value = () => ({ dice: dice.value.trim(), type: type.value });
+      return row;
+    };
+    const damage = [0, 1, 2].map(index => damageRow((roll.damage || [])[index]));
+    const healing = el('input', { type: 'text', maxlength: '8', placeholder: '2d4+2', value: roll.healing || '', className: 'inventory-qty', 'aria-label': 'Healing dice' });
+    const sync = () => {
+      attackFrom.hidden = attackMode.value !== 'own';
+      attackBonus.hidden = attackMode.value !== 'fixed';
+      saveMode.hidden = !saveAbility.value;
+      saveFrom.hidden = !saveAbility.value || saveMode.value !== 'own';
+      saveDc.hidden = !saveAbility.value || saveMode.value !== 'fixed';
+      // Show one more empty damage row than filled ones.
+      const filled = damage.filter(row => row.value().dice || row.value().type).length;
+      damage.forEach((row, index) => { row.hidden = index > filled; });
+    };
+    const element = el('div', { className: 'item-roll-fields' }, [
+      el('div', { className: 'vitals-actions' }, [attackMode, attackFrom, attackBonus]),
+      el('div', { className: 'vitals-actions' }, [saveAbility, saveMode, saveFrom, saveDc]),
+      el('div', { className: 'vitals-actions' }, [el('span', { className: 'muted small', text: 'Damage' }), ...damage]),
+      el('div', { className: 'vitals-actions' }, [el('label', { className: 'muted small' }, ['Healing ', healing])])
+    ]);
+    element.addEventListener('change', sync);
+    element.addEventListener('input', sync);
+    sync();
+    return {
+      element,
+      value: () => {
+        const value = {
+          attack: attackMode.value === 'own' ? { mode: 'own', from: attackFrom.value } : attackMode.value === 'fixed' ? { mode: 'fixed', bonus: Number(attackBonus.value) || 0 } : null,
+          save: saveAbility.value ? (saveMode.value === 'fixed' ? { ability: saveAbility.value, mode: 'fixed', dc: Number(saveDc.value) } : { ability: saveAbility.value, mode: 'own', from: saveFrom.value }) : null,
+          damage: damage.map(row => row.value()).filter(part => part.dice || part.type),
+          healing: healing.value.trim() || null
+        };
+        return value.attack || value.save || value.damage.length || value.healing ? value : null;
+      }
+    };
+  }
+
+  // Roll buttons for a property's attack, damage and healing (db/dice.js itemProp:<id>:…).
+  function propertyRollLinks(property) {
+    if (!property.roll) return null;
+    const links = [];
+    if (property.numbers && property.numbers.attackBonus !== null) {
+      links.push(el('button', { type: 'button', className: 'roll-link', 'data-roll': 'itemProp:' + property.id + ':attack', text: '🎯 ' + (property.numbers.attackBonus >= 0 ? '+' : '') + property.numbers.attackBonus }));
+    }
+    if (property.numbers && property.numbers.saveDc !== null) {
+      links.push(el('span', { className: 'spell-quick-save', text: 'DC ' + property.numbers.saveDc + ' ' + (property.numbers.saveAbility || '').toUpperCase() }));
+    }
+    if (property.roll.damage.length) {
+      links.push(el('button', { type: 'button', className: 'roll-link', 'data-roll': 'itemProp:' + property.id + ':damage', text: '🎲 ' + property.roll.damage.map(part => part.dice + ' ' + part.type).join(' + ') }));
+    }
+    if (property.roll.healing) links.push(el('button', { type: 'button', className: 'roll-link', 'data-roll': 'itemProp:' + property.id + ':heal', text: '💚 ' + property.roll.healing }));
+    return links.length ? el('p', { className: 'small vitals-resource-rolls' }, links.flatMap((link, index) => (index ? [' ', link] : [link]))) : null;
+  }
+
   function propertyEditor(item, key) {
-    const current = item.properties.map(({ id, name, text, uses }) => ({ id, name, text, uses }));
+    const current = item.properties.map(({ id, name, text, uses, roll }) => ({ id, name, text, uses, roll }));
     const save = list => act({ action: 'setProperties', index: item.index, name: item.name, properties: list });
     const editing = editingProperty.get(key);
     const start = editing ? current.find(property => property.id === editing) || {} : {};
@@ -175,9 +257,16 @@
     const sync = () => { max.disabled = recovery.disabled = !limited.checked; };
     limited.addEventListener('change', sync);
     sync();
+    // "It rolls": an attack, a DC, damage or healing.
+    const rolls = el('input', { type: 'checkbox' });
+    rolls.checked = Boolean(start.roll);
+    const rollForm = rollFields(start.roll);
+    rollForm.element.hidden = !rolls.checked;
+    rolls.addEventListener('change', () => { rollForm.element.hidden = !rolls.checked; });
     const submit = () => {
-      if (!name.value.trim() && !text.value.trim()) return;
-      const property = { id: start.id, name: name.value.trim(), text: text.value.trim(), uses: limited.checked ? { max: Number(max.value) || 1, recovery: recovery.value } : null };
+      const roll = rolls.checked ? rollForm.value() : null;
+      if (!name.value.trim() && !text.value.trim() && !roll) return;
+      const property = { id: start.id, name: name.value.trim(), text: text.value.trim(), uses: limited.checked ? { max: Number(max.value) || 1, recovery: recovery.value } : null, roll };
       editingProperty.delete(key);
       save(start.id ? current.map(entry => (entry.id === start.id ? property : entry)) : [...current, property]);
     };
@@ -185,6 +274,7 @@
       el('h5', { text: 'Properties' }),
       item.properties.length ? el('ul', { className: 'item-property-list' }, item.properties.map(property => el('li', {}, [
         el('p', {}, [el('strong', { text: property.name + '. ' }), property.text]),
+        propertyRollLinks(property),
         property.uses ? el('p', { className: 'muted small', text: property.usesText + ' · ' + (property.uses.max - property.used) + ' left (tick them off on the Resources card)' }) : null,
         el('span', { className: 'vitals-actions' }, [
           button('Edit', () => { editingProperty.set(key, property.id); render(); }, 'btn btn-small btn-secondary'),
@@ -194,6 +284,8 @@
       el('div', { className: 'item-property-form' }, [
         name, text,
         el('label', { className: 'creator-check' }, [limited, ' Limited uses: ', max, recovery]),
+        el('label', { className: 'creator-check' }, [rolls, ' It rolls (an attack, a saving throw, damage or healing)']),
+        rollForm.element,
         el('span', { className: 'vitals-actions' }, [
           button(start.id ? 'Save property' : '+ Add property', submit),
           start.id ? button('Cancel', () => { editingProperty.delete(key); render(); }, 'btn btn-small btn-secondary') : null
@@ -267,6 +359,12 @@
           title: item.bonuses.map(bonus => bonus.text).join('; ') + (item.bonusesActive ? '' : ' (not in use)'),
           text: item.bonuses[0].text + (item.bonuses.length > 1 ? ' +' + (item.bonuses.length - 1) : '')
         }) : null,
+        // Its spells at a glance.
+        item.spells.length ? el('span', {
+          className: 'tag item-property-tag',
+          title: item.spells.map(spell => spell.name).join(', ') + ' (cast from the Spells tab)',
+          text: '🪄 ' + item.spells[0].name + (item.spells.length > 1 ? ' +' + (item.spells.length - 1) : '')
+        }) : null,
         // Its properties at a glance.
         item.properties.length ? el('span', {
           className: 'tag item-property-tag',
@@ -286,8 +384,10 @@
           : (stats ? null : el('p', { className: 'muted small', text: 'No description. Custom items can have one when you add them.' })),
         item.sale && !canSell && item.sale.reason ? el('p', { className: 'muted small', text: '🪙 ' + item.sale.reason }) : null,
         saleSwitch,
-        item.source === 'custom' ? weaponEditor(item) : null,
+        item.source === 'custom' && !item.armor ? weaponEditor(item) : null,
+        item.source === 'custom' && !item.weapon ? armorEditor(item) : null,
         propertyEditor(item, key),
+        spellsEditor(item, key),
         bonusEditor(item),
         nicknameField(item.nickname, nickname => act({ action: 'rename', index: item.index, name: item.name, nickname }))])
         : null
@@ -465,10 +565,20 @@
     return { element: editor, value, refreshPreview };
   }
 
-  // One custom bonus: what it applies to, and +N, Advantage or Disadvantage.
+  // One custom bonus: what it applies to, and what it does there (the server
+  // checks the same pairs, rules/itemBonuses.js).
+  const ABILITY_NAME = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+  const KIND_LABELS = { bonus: 'Bonus', advantage: 'Advantage', disadvantage: 'Disadvantage', set: 'Becomes', resistance: 'Resistance', immunity: 'Immunity', vulnerability: 'Vulnerability' };
+  function kindsFor(target) {
+    const type = target.split(':')[0];
+    if (['ac', 'spellAttack', 'spellDc'].includes(target)) return ['bonus'];
+    if (type === 'score') return ['bonus', 'set'];
+    if (type === 'damage') return ['resistance', 'immunity', 'vulnerability'];
+    if (type === 'condition') return ['immunity'];
+    return ['bonus', 'advantage', 'disadvantage'];
+  }
   function bonusFields() {
-    const targets = (view && view.bonusTargets) || { skills: [], abilities: [] };
-    const abilityName = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+    const targets = (view && view.bonusTargets) || { skills: [], abilities: [], damageTypes: [], conditions: [] };
     const target = el('select', { 'aria-label': 'Applies to' });
     const group = (label, entries) => {
       const node = el('optgroup', { label });
@@ -476,15 +586,32 @@
       target.append(node);
     };
     group('Skills', targets.skills.map(skill => ['skill:' + skill, skill + ' checks']));
-    group('Ability checks', targets.abilities.map(ability => ['check:' + ability, abilityName[ability] + ' checks']));
-    group('Saving throws', targets.abilities.map(ability => ['save:' + ability, abilityName[ability] + ' saves']));
-    group('Other', [['checks', 'All ability checks'], ['saves', 'All saving throws'], ['initiative', 'Initiative']]);
+    group('Ability checks', targets.abilities.map(ability => ['check:' + ability, ABILITY_NAME[ability] + ' checks']));
+    group('Saving throws', targets.abilities.map(ability => ['save:' + ability, ABILITY_NAME[ability] + ' saves']));
+    group('Other rolls', [['checks', 'All ability checks'], ['saves', 'All saving throws'], ['initiative', 'Initiative']]);
+    group('Armor Class and spells', [['ac', 'Armor Class'], ['spellAttack', 'Spell attacks'], ['spellDc', 'Spell save DC']]);
+    group('Ability scores', targets.abilities.map(ability => ['score:' + ability, ABILITY_NAME[ability] + ' score']));
+    group('Damage', (targets.damageTypes || []).map(type => ['damage:' + type, type + ' damage']));
+    group('Conditions', (targets.conditions || []).map(condition => ['condition:' + condition, condition]));
     const kind = el('select', { 'aria-label': 'Effect' });
-    [['bonus', 'Bonus'], ['advantage', 'Advantage'], ['disadvantage', 'Disadvantage']].forEach(([value, text]) => kind.add(new Option(text, value)));
     const amount = el('input', { type: 'number', min: '-10', max: '10', value: '1', className: 'inventory-qty', 'aria-label': 'Bonus amount' });
-    const sync = () => { amount.hidden = kind.value !== 'bonus'; };
+    const syncKinds = () => {
+      const kept = kind.value;
+      kind.replaceChildren(...kindsFor(target.value).map(value => new Option(KIND_LABELS[value], value)));
+      if ([...kind.options].some(option => option.value === kept)) kind.value = kept;
+      sync();
+    };
+    // "Becomes" a score: 1–30 (Gauntlets of Ogre Power: 19); bonuses -10…10.
+    const sync = () => {
+      amount.hidden = !['bonus', 'set'].includes(kind.value);
+      amount.min = kind.value === 'set' ? '1' : '-10';
+      amount.max = kind.value === 'set' ? '30' : '10';
+      if (kind.value === 'set' && Number(amount.value) < 3) amount.value = '19';
+      if (kind.value === 'bonus' && Number(amount.value) > 10) amount.value = '1';
+    };
+    target.addEventListener('change', syncKinds);
     kind.addEventListener('change', sync);
-    sync();
+    syncKinds();
     return {
       element: el('div', { className: 'vitals-actions item-bonus-fields' }, [target, kind, amount]),
       value: () => ({ target: target.value, kind: kind.value, value: Number(amount.value) || 0 })
@@ -505,7 +632,7 @@
       item.bonuses.length ? el('ul', { className: 'item-bonus-list' }, item.bonuses.map((bonus, index) => el('li', {}, [
         bonus.text, ' ',
         button('✕', () => save(current.filter((_, other) => other !== index)), 'btn btn-small btn-secondary', { 'aria-label': 'Remove ' + bonus.text, title: 'Remove' })
-      ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, Advantage on Religion checks while held close…' }),
+      ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, +1 AC, +1 to spell attacks, Strength 19, Resistance to Fire damage…' }),
       item.bonuses.length ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
       el('div', { className: 'vitals-actions' }, [fields.element, button('+ Add bonus', () => save([...current, fields.value()]))])
     ]);
@@ -528,6 +655,172 @@
       }, 'btn btn-small btn-secondary')
       : button('Cancel', () => { editingWeapons.delete(item.index); render(); }, 'btn btn-small btn-secondary');
     return el('div', { className: 'weapon-editor-wrap' }, [el('h5', { text: 'Weapon stats' }), fields.element, el('div', { className: 'vitals-actions' }, [save, off])]);
+  }
+
+  // Custom items: armor or a shield of their own (rules/customArmor.js). The
+  // type sets how much Dexterity counts; worn, it sets the Armor Class.
+  const editingArmor = new Set();
+  const ARMOR_TYPES = { light: 'Light armor (+ DEX)', medium: 'Medium armor (+ DEX, max 2)', heavy: 'Heavy armor (no DEX)', shield: 'Shield' };
+  function armorEditor(item) {
+    if (!item.armor && !editingArmor.has(item.index)) {
+      return el('div', { className: 'vitals-actions' }, [button('Give it armor stats', () => { editingArmor.add(item.index); render(); })]);
+    }
+    const start = item.armor || { type: 'light' };
+    const defaults = view.armorTypes || { light: 11, medium: 14, heavy: 16, shield: 2 };
+    const field = (label, control) => el('label', { className: 'weapon-field' }, [el('span', { className: 'muted small', text: label }), control]);
+    const type = el('select', { 'aria-label': 'Armor type' });
+    Object.entries(ARMOR_TYPES).forEach(([value, label]) => type.add(new Option(label, value)));
+    type.value = start.type;
+    const base = el('input', { type: 'number', min: '1', max: '25', value: String(start.base || defaults[start.type]) });
+    const strength = el('input', { type: 'number', min: '0', max: '30', value: String(start.strength || 0) });
+    const stealth = el('input', { type: 'checkbox' });
+    stealth.checked = Boolean(start.stealthDisadvantage);
+    const baseLabel = el('span', { className: 'muted small' });
+    const armorOnly = el('div', { className: 'weapon-fields' }, [
+      field('Strength needed (0: none)', strength),
+      el('label', { className: 'weapon-field weapon-check' }, [stealth, ' Disadvantage on Stealth'])
+    ]);
+    const sync = changed => {
+      const shield = type.value === 'shield';
+      baseLabel.textContent = shield ? 'Adds to AC' : 'AC (before DEX)';
+      armorOnly.hidden = shield;
+      if (changed) base.value = String(defaults[type.value]);
+    };
+    type.addEventListener('change', () => sync(true));
+    sync(false);
+    const save = button('Save armor stats', async () => {
+      const ok = await act({ action: 'setArmor', index: item.index, name: item.name, armor: { type: type.value, base: Number(base.value), strength: Number(strength.value) || 0, stealthDisadvantage: stealth.checked } });
+      if (ok) editingArmor.delete(item.index);
+    }, 'btn btn-small btn-green');
+    const off = item.armor
+      ? button('Not armor', () => { if (window.confirm('Remove the armor stats from ' + item.name + '?')) act({ action: 'setArmor', index: item.index, name: item.name, armor: null }); }, 'btn btn-small btn-secondary')
+      : button('Cancel', () => { editingArmor.delete(item.index); render(); }, 'btn btn-small btn-secondary');
+    return el('div', { className: 'weapon-editor-wrap' }, [
+      el('h5', { text: 'Armor stats' }),
+      el('div', { className: 'weapon-editor' }, [
+        el('div', { className: 'weapon-fields' }, [field('Type', type), el('label', { className: 'weapon-field' }, [baseLabel, base])]),
+        armorOnly,
+        el('p', { className: 'muted small', text: 'Magic on top (+1 AC) is a bonus below. Put it on with Wear; only one armor and one shield count.' })
+      ]),
+      el('div', { className: 'vitals-actions' }, [save, off])
+    ]);
+  }
+
+  // The spell list, for picking an item's spells (loaded once).
+  let spellList = null;
+  function loadSpellList() {
+    if (spellList) return Promise.resolve(spellList);
+    return fetch('/api/rules/spells').then(response => (response.ok ? response.json() : { spells: [] }))
+      .then(result => { spellList = (result.spells || []).map(spell => ({ name: spell.name, level: spell.level })).sort((a, b) => a.name.localeCompare(b.name)); return spellList; })
+      .catch(() => { spellList = []; return spellList; });
+  }
+
+  // Charges and spells cast from the item: each spell has its own uses, costs
+  // charges or is at will, and uses the character's DC or the item's own.
+  const editingSpell = new Map();
+  const openSpells = new Set();
+  const RECOVERY_SHORT = { dawn: 'at dawn', long: 'on a Long Rest', short: 'on a Short Rest' };
+  function spellsEditor(item, key) {
+    if (!item.spells.length && !item.charges && !openSpells.has(key)) {
+      return el('div', { className: 'vitals-actions' }, [button('Give it spells or charges', () => { openSpells.add(key); render(); })]);
+    }
+    const current = item.spells.map(({ id, name, level, use, uses, cost, numbers, saveDc, attackBonus }) => ({ id, name, level, use, uses, cost, numbers, saveDc, attackBonus }));
+    const charges = item.charges ? { max: item.charges.max, recovery: item.charges.recovery } : null;
+    const save = (list, nextCharges) => act({ action: 'setSpells', index: item.index, name: item.name, charges: nextCharges === undefined ? charges : nextCharges, spells: list });
+
+    // The item's charges.
+    const hasCharges = el('input', { type: 'checkbox' });
+    hasCharges.checked = Boolean(charges);
+    const chargeMax = el('input', { type: 'number', min: '1', max: '50', value: String(charges ? charges.max : 7), className: 'inventory-qty', 'aria-label': 'Charges' });
+    const chargeBack = el('select', { 'aria-label': 'Charges come back' });
+    Object.entries(RECOVERY_SHORT).forEach(([value, label]) => chargeBack.add(new Option('back ' + label, value)));
+    chargeBack.value = charges ? charges.recovery : 'dawn';
+    const syncCharges = () => { chargeMax.disabled = chargeBack.disabled = !hasCharges.checked; };
+    hasCharges.addEventListener('change', syncCharges);
+    syncCharges();
+    const saveCharges = button('Save charges', () => {
+      const next = hasCharges.checked ? { max: Number(chargeMax.value) || 1, recovery: chargeBack.value } : null;
+      const list = next ? current : current.map(spell => (spell.use === 'charges' ? Object.assign({}, spell, { use: 'uses', uses: { max: 1, recovery: 'dawn' } }) : spell));
+      save(list, next);
+    }, 'btn btn-small btn-secondary');
+
+    // One spell: add or edit.
+    const editing = editingSpell.get(key);
+    const start = editing ? current.find(spell => spell.id === editing) || {} : {};
+    const listId = 'item-spells-' + item.index;
+    const datalist = el('datalist', { id: listId });
+    loadSpellList().then(list => datalist.replaceChildren(...list.map(spell => new Option(spell.name + (spell.level ? ' (level ' + spell.level + ')' : ' (cantrip)'), spell.name))));
+    const spellName = el('input', { type: 'text', list: listId, value: start.name || '', placeholder: 'Spell, e.g. Fireball', 'aria-label': 'Spell' });
+    const level = el('input', { type: 'number', min: '0', max: '9', value: String(start.level || ''), className: 'inventory-qty', 'aria-label': 'Cast at level', placeholder: 'lvl' });
+    spellName.addEventListener('change', () => {
+      const found = (spellList || []).find(spell => spell.name.toLowerCase() === spellName.value.trim().toLowerCase());
+      if (found && (!level.value || Number(level.value) < found.level)) level.value = String(found.level);
+    });
+    const use = el('select', { 'aria-label': 'How often' });
+    [['uses', 'Its own uses'], ['charges', 'Costs charges'], ['atWill', 'At will']].forEach(([value, label]) => use.add(new Option(label, value)));
+    use.value = start.use || (charges ? 'charges' : 'uses');
+    const usesMax = el('input', { type: 'number', min: '1', max: '20', value: String(start.uses ? start.uses.max : 1), className: 'inventory-qty', 'aria-label': 'Uses' });
+    const usesBack = el('select', { 'aria-label': 'Uses come back' });
+    Object.entries(RECOVERY_SHORT).forEach(([value, label]) => usesBack.add(new Option('back ' + label, value)));
+    usesBack.value = start.uses ? start.uses.recovery : 'dawn';
+    const cost = el('input', { type: 'number', min: '1', max: '50', value: String(start.cost || 1), className: 'inventory-qty', 'aria-label': 'Charges per cast' });
+    const usesPart = el('span', { className: 'vitals-actions' }, [usesMax, ' ', usesBack]);
+    const costPart = el('span', { className: 'vitals-actions' }, [cost, ' charge(s) a cast']);
+    const numbers = el('select', { 'aria-label': 'Save DC and attack' });
+    [['own', "Character's spell DC and attack"], ['fixed', "The item's own DC and attack"]].forEach(([value, label]) => numbers.add(new Option(label, value)));
+    numbers.value = start.numbers || 'own';
+    const dc = el('input', { type: 'number', min: '5', max: '30', value: String(start.saveDc || 15), className: 'inventory-qty', 'aria-label': 'Save DC' });
+    const attack = el('input', { type: 'number', min: '-5', max: '20', value: String(start.attackBonus || 7), className: 'inventory-qty', 'aria-label': 'Spell attack bonus' });
+    const fixedPart = el('span', { className: 'vitals-actions' }, ['DC ', dc, ' attack +', attack]);
+    const sync = () => {
+      usesPart.hidden = use.value !== 'uses';
+      costPart.hidden = use.value !== 'charges';
+      fixedPart.hidden = numbers.value !== 'fixed';
+    };
+    [use, numbers].forEach(node => node.addEventListener('change', sync));
+    sync();
+    const submit = () => {
+      if (!spellName.value.trim()) { spellName.focus(); return; }
+      const spell = {
+        id: start.id, name: spellName.value.trim(), level: level.value === '' ? undefined : Number(level.value), use: use.value,
+        uses: { max: Number(usesMax.value) || 1, recovery: usesBack.value }, cost: Number(cost.value) || 1,
+        numbers: numbers.value, saveDc: Number(dc.value), attackBonus: Number(attack.value) || 0
+      };
+      editingSpell.delete(key);
+      save(start.id ? current.map(entry => (entry.id === start.id ? spell : entry)) : [...current, spell]);
+    };
+    const howText = spell => (spell.use === 'atWill' ? 'at will'
+      : spell.use === 'charges' ? spell.cost + ' charge' + (spell.cost === 1 ? '' : 's')
+        : (spell.uses.max - spell.used) + ' of ' + spell.uses.max + ' left, back ' + RECOVERY_SHORT[spell.uses.recovery]);
+    return el('div', { className: 'item-properties item-spells' }, [
+      el('h5', { text: 'Spells and charges' }),
+      el('div', { className: 'vitals-actions' }, [
+        el('label', { className: 'creator-check' }, [hasCharges, ' Charges: ', chargeMax, ' ', chargeBack]),
+        saveCharges,
+        item.charges ? el('span', { className: 'muted small', text: (item.charges.max - item.charges.used) + ' of ' + item.charges.max + ' left (Resources card)' }) : null
+      ]),
+      item.spells.length ? el('ul', { className: 'item-property-list' }, item.spells.map(spell => el('li', {}, [
+        el('p', {}, [
+          el('strong', { text: spell.name }),
+          spell.level ? ' at level ' + spell.level : ' (cantrip)',
+          ' · ' + howText(spell),
+          ' · ' + (spell.numbers === 'fixed' ? 'DC ' + spell.saveDc + ', attack ' + (spell.attackBonus >= 0 ? '+' : '') + spell.attackBonus : "character's DC")
+        ]),
+        el('span', { className: 'vitals-actions' }, [
+          button('Edit', () => { editingSpell.set(key, spell.id); render(); }, 'btn btn-small btn-secondary'),
+          button('Remove', () => { if (window.confirm('Remove ' + spell.name + ' from ' + (item.nickname || item.name) + '?')) save(current.filter(entry => entry.id !== spell.id)); }, 'btn btn-small btn-secondary')
+        ])
+      ]))) : el('p', { className: 'muted small', text: 'Spells cast from the item without a spell slot: a wand of Burning Hands, a ring of Misty Step once per dawn. They show on the Spells tab with their own Cast.' }),
+      el('div', { className: 'item-property-form' }, [
+        el('div', { className: 'vitals-actions' }, [spellName, datalist, el('label', { className: 'muted small' }, ['at level ', level])]),
+        el('div', { className: 'vitals-actions' }, [use, usesPart, costPart]),
+        el('div', { className: 'vitals-actions' }, [numbers, fixedPart]),
+        el('span', { className: 'vitals-actions' }, [
+          button(start.id ? 'Save spell' : '+ Add spell', submit),
+          start.id ? button('Cancel', () => { editingSpell.delete(key); render(); }, 'btn btn-small btn-secondary') : null
+        ])
+      ])
+    ]);
   }
 
   function renderCustomForm() {

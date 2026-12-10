@@ -156,7 +156,11 @@
     const options = [];
     const free = source.freeLeft[spell.name];
     const cost = source.resourceCosts && source.resourceCosts[spell.name];
-    if (cost) options.push({ label: 'For ' + cost.label, value: { free: true } });
+    // An item's spell: at the item's level, while its uses or charges last.
+    const itemLevel = source.castLevels && source.castLevels[spell.name];
+    if (cost && cost.left !== undefined && cost.left < cost.amount) return options;
+    if (cost) options.push({ label: (itemLevel && itemLevel > spell.level ? 'Level ' + itemLevel + ', for ' : 'For ') + cost.label, value: { free: true, level: itemLevel || undefined } });
+    else if (itemLevel && itemLevel > spell.level && free === 'atWill') options.push({ label: 'Level ' + itemLevel + ', at will', value: { free: true, level: itemLevel } });
     else if (free === 'atWill') options.push({ label: 'At will (no slot)', value: { free: true } });
     else if (free > 0) options.push({ label: 'Free (' + free + ' left until Long Rest)', value: { free: true } });
     // Invocation spells are only ever cast without a slot.
@@ -183,6 +187,7 @@
   }
 
   function slotLevelOf(spell, how) {
+    if (how.level) return how.level;
     if (how.slotLevel) return how.slotLevel;
     if (how.pact && view.pact) return view.pact.slotLevel;
     return spell.level;
@@ -312,7 +317,8 @@
           select.addEventListener('change', () => { chosenCast.set(key, Number(select.value)); render(); });
           controls.append(select, button('Cast', () => startCast(source, spell, withMeta(options[Number(select.value)].value))));
         } else {
-          controls.append(el('span', { className: 'muted small', text: source.slotless ? 'Used — returns after a Long Rest' : 'No slots left' }));
+          const itemCost = source.kind === 'item' && source.resourceCosts && source.resourceCosts[spell.name];
+          controls.append(el('span', { className: 'muted small', text: itemCost ? 'Nothing left: ' + itemCost.label : source.slotless ? 'Used — returns after a Long Rest' : 'No slots left' }));
         }
       }
     }

@@ -506,7 +506,7 @@
 
   // Resistances, immunities, senses, creature type, save Advantages.
   const DEFENSE_LABELS = [
-    ['type', 'Creature type'], ['resistance', 'Resistances'], ['immunity', 'Immunities'], ['condition', 'Condition immunities'],
+    ['type', 'Creature type'], ['resistance', 'Resistances'], ['immunity', 'Immunities'], ['vulnerability', 'Vulnerabilities'], ['condition', 'Condition immunities'],
     ['sense', 'Senses'], ['advantage', 'Advantage on'], ['note', 'Also']
   ];
   function renderDefenses() {
@@ -529,7 +529,7 @@
   function renderDefensesInline() {
     const defenses = (vitals.defenses || []).filter(item => item.kind !== 'sense');
     if (!defenses.length) return null;
-    const SHORT = { type: '', resistance: 'Resist', immunity: 'Immune', condition: 'Immune', advantage: 'Advantage on', note: '' };
+    const SHORT = { type: '', resistance: 'Resist', immunity: 'Immune', vulnerability: 'Vulnerable', condition: 'Immune', advantage: 'Advantage on', note: '' };
     return el('p', { className: 'small sheet-defenses-inline' }, DEFENSE_LABELS.filter(([kind]) => kind !== 'sense').flatMap(([kind]) => {
       const items = defenses.filter(item => item.kind === kind);
       if (!items.length) return [];

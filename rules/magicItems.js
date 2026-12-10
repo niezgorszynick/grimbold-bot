@@ -576,6 +576,17 @@ function magicItemEffects(sheetData, catalog = getMagicItemCatalog()) {
     totals.checks += effects.checks || 0;
     if (effects.condition) notes.push(`${name}: ${effects.condition}.`);
   }
+  // Custom items' score bonuses (rules/itemBonuses.js): raised by so much (to
+  // 30 at most), or set unless already higher.
+  const custom = require('./itemBonuses').itemBonusTotals(sheetData);
+  for (const ability of ABILITIES) {
+    const raised = Math.min(30, scores[ability] + (custom.scoreBonus[ability] || 0));
+    const next = Math.max(raised, custom.scoreSet[ability] || 0);
+    if (next !== scores[ability]) {
+      changes[ability] = { from: changes[ability] ? changes[ability].from : scores[ability], to: next, items: [...((changes[ability] || {}).items || []), ...custom.scoreItems[ability]] };
+      scores[ability] = next;
+    }
+  }
   return { scores, changes, ...totals, classBonuses, notes };
 }
 

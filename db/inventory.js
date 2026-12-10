@@ -7,6 +7,7 @@
 const { db } = require('./connection');
 const rules = require('../rules');
 const { combatWithArmorClass } = require('./combat');
+const { getCharacterClasses } = require('./characters');
 const { recordGoldChange } = require('./gold');
 const { formatCp } = require('../currency');
 
@@ -74,13 +75,45 @@ function saleContext(character) {
   return { roll, discountPercent: roll === null ? 0 : getDiscount(roll).percent };
 }
 
-function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }) {
+// What a property's attack and save DC work out to for this character:
+// { pb, mod(ability), spell: { saveDc, attackBonus } | null } (rules/itemSpells.js).
+function rollContext(character, sheetData) {
+  if (!character) return null;
+  try {
+    const rows = getCharacterClasses(character.id);
+    const classes = rows.length
+      ? rows.map(row => ({ className: row.class_name, subclassName: row.subclass_name, level: row.class_level }))
+      : [{ className: character.class, subclassName: character.subclass || null, level: character.level }];
+    const level = classes.reduce((sum, row) => sum + row.level, 0) || 1;
+    const main = rules.getSpellSources({ classes, species: character.race, sheetData }).find(source => source.kind === 'class');
+    return {
+      pb: rules.proficiencyBonus(level),
+      mod: ability => rules.abilityModifier(rules.effectiveAbilityScore(sheetData, ability)),
+      spell: main ? { saveDc: main.saveDc, attackBonus: main.attackBonus } : null
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }, character = null) {
   const catalog = new Map(getCatalogForSheets().map(row => [row.name.toLowerCase(), row]));
+  const context = rollContext(character, sheetData);
+  const used = sheetData.resourcesUsed || {};
   return {
     items: readInventory(sheetData).map((row, index) => {
       const known = catalog.get(row.name.toLowerCase());
       const gear = rules.inventoryGear(row);
       return {
+        // A custom armor's or shield's own stats (rules/customArmor.js).
+        armor: row.armor || null,
+        // Charges and spells (rules/itemSpells.js), with what is left.
+        uid: row.uid || null,
+        charges: row.charges ? { ...row.charges, used: Math.min(row.charges.max, Number(used[`itemCharges:${row.uid}`]) || 0) } : null,
+        spells: Array.isArray(row.spells) ? row.spells.map(spell => ({
+          ...spell,
+          used: spell.use === 'uses' && spell.uses ? Math.min(spell.uses.max, Number(used[`itemSpell:${spell.id}`]) || 0) : 0
+        })) : [],
         index,
         name: row.name,
         nickname: row.nickname || null,
@@ -90,11 +123,17 @@ function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }
         bonuses: Array.isArray(row.bonuses) ? row.bonuses.map(bonus => ({ ...bonus, text: rules.describeItemBonus(bonus) })) : [],
         bonusesActive: row.bonusesActive !== false,
         // Custom properties (rules/itemProperties.js), with the uses spent.
-        properties: Array.isArray(row.properties) ? row.properties.map(property => ({
-          ...property,
-          usesText: rules.describeItemPropertyUses(property.uses),
-          used: property.uses ? Math.min(property.uses.max, Number(((sheetData.resourcesUsed || {})[`itemProp:${property.id}`])) || 0) : 0
-        })) : [],
+        properties: Array.isArray(row.properties) ? row.properties.map(property => {
+          // What it rolls, worked out for this character (rolls: db/dice.js itemProp:<id>:…).
+          const numbers = property.roll && context ? rules.propertyRollNumbers(property.roll, context) : null;
+          return {
+            ...property,
+            usesText: rules.describeItemPropertyUses(property.uses),
+            used: property.uses ? Math.min(property.uses.max, Number(used[`itemProp:${property.id}`]) || 0) : 0,
+            rollText: property.roll ? rules.describePropertyRoll(property.roll, numbers) : '',
+            numbers
+          };
+        }) : [],
         quantity: Number.isSafeInteger(row.quantity) && row.quantity > 0 ? row.quantity : 1,
         source: row.source || '',
         category: row.category || (known ? known.category : ''),
@@ -116,19 +155,34 @@ function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }
     isAdmin: Boolean(isAdmin),
     // Choices for custom weapon stats.
     weaponOptions: { bases: Object.keys(rules.WEAPONS), damageTypes: rules.DAMAGE_TYPES, actions: rules.WEAPON_ACTIONS, maxExtraDamage: rules.MAX_EXTRA_DAMAGE },
+    // Choices for custom armor (type: default base AC).
+    armorTypes: Object.fromEntries(Object.entries(rules.CUSTOM_ARMOR_TYPES).map(([type, data]) => [type, data.base])),
     // What item bonuses add up to now, for the skill and save numbers.
     itemBonuses: rules.itemBonusTotals(sheetData),
     // Choices for a custom bonus.
     bonusTargets: {
       skills: Object.keys(rules.SKILLS).sort(),
-      abilities: ['str', 'dex', 'con', 'int', 'wis', 'cha']
+      abilities: ['str', 'dex', 'con', 'int', 'wis', 'cha'],
+      damageTypes: rules.DAMAGE_TYPES,
+      conditions: rules.ITEM_BONUS_CONDITIONS
     }
   };
 }
 
 function getCharacterInventory({ id, player_id, is_admin }) {
   const character = loadCharacter(id, player_id, is_admin);
-  return buildView(readSheet(character.sheet_data), is_admin, saleContext(character));
+  return buildView(readSheet(character.sheet_data), is_admin, saleContext(character), character);
+}
+
+// Uses and charges of things no longer on any item are forgotten.
+function withoutStaleUses(sheetData, inventory) {
+  const kept = new Set(inventory.flatMap(row => [
+    ...(row.properties || []).map(property => `itemProp:${property.id}`),
+    ...(row.spells || []).map(spell => `itemSpell:${spell.id}`),
+    ...(row.uid && row.charges ? [`itemCharges:${row.uid}`] : [])
+  ]));
+  return Object.fromEntries(Object.entries(sheetData.resourcesUsed || {})
+    .filter(([key]) => !/^item(Prop|Spell|Charges):/.test(key) || kept.has(key)));
 }
 
 // action: add { catalogId | name, quantity, description }
@@ -137,6 +191,8 @@ function getCharacterInventory({ id, player_id, is_admin }) {
 //       | rename { index, name, nickname } | setWeapon { index, name, weapon | null } (custom items)
 //       | setBonuses { index, name, bonuses } | useBonuses { index, name, active }
 //       | setProperties { index, name, properties } (custom properties, rules/itemProperties.js)
+//       | setArmor { index, name, armor | null } (custom items, rules/customArmor.js)
+//       | setSpells { index, name, charges, spells } (rules/itemSpells.js)
 //       | sell { index, name, quantity } (to Grimbold, see rules/gearSales.js)
 //       | allowSale { index, name, allowed } | allowSaleAll (DMs: the player may sell it)
 // add with weapon stats (custom items): see rules/customWeapons.js.
@@ -182,7 +238,8 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
         // The DM's additions (loot) can be sold; a player's own can't.
         if (source === 'catalog' && is_admin) added.addedBy = 'dm';
         // Not onto an item made special by hand (bonuses, properties: a Rapier with a Sylvan Talon).
-        const existing = customWeapon || bonuses.length ? null : inventory.find(row => !row.nickname && !row.weapon &&
+        const existing = customWeapon || bonuses.length ? null : inventory.find(row => !row.nickname && !row.weapon && !row.armor &&
+          !(Array.isArray(row.spells) && row.spells.length) && !row.charges &&
           !(Array.isArray(row.bonuses) && row.bonuses.length) && !(Array.isArray(row.properties) && row.properties.length) &&
           row.name.toLowerCase() === name.toLowerCase() &&
           (row.description || '') === description && rules.sameSaleStatus(row, added));
@@ -209,6 +266,8 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       if (action === 'remove') {
         inventory.splice(index, 1);
         message = `Removed ${row.name}.`;
+        // Its uses and charges go with it.
+        sheetData.resourcesUsed = withoutStaleUses(sheetData, inventory);
       } else {
         const quantity = cleanQuantity(params.quantity);
         // More than the list had: the extra wasn't paid for, so only the DM sells the stack.
@@ -224,6 +283,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
       if (row.source !== 'custom') throw new Error('Only custom items get their own weapon stats; give a catalog weapon a nickname instead.');
       if (params.weapon) {
+        if (row.armor) throw new Error(`${row.name} is armor; take its armor stats off first.`);
         row.weapon = rules.validateCustomWeapon(params.weapon);
         if (typeof row.equipped !== 'boolean') row.equipped = true;
       } else {
@@ -260,11 +320,42 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       if (properties.length) row.properties = properties;
       else delete row.properties;
       // Uses of a property taken away are forgotten.
-      const kept = new Set(inventory.flatMap(other => (other.properties || []).map(property => `itemProp:${property.id}`)));
-      const resourcesUsed = Object.fromEntries(Object.entries(sheetData.resourcesUsed || {})
-        .filter(([key]) => !key.startsWith('itemProp:') || kept.has(key)));
-      nextSheet = { ...sheetData, inventory, resourcesUsed };
+      nextSheet = { ...sheetData, inventory, resourcesUsed: withoutStaleUses(sheetData, inventory) };
       message = properties.length ? `${row.nickname || row.name}: properties saved.` : `${row.nickname || row.name} has no properties now.`;
+    } else if (action === 'setArmor') {
+      // Armor or shield stats for a custom item (null makes it a plain item again).
+      const index = Number(params.index);
+      const row = Number.isSafeInteger(index) ? inventory[index] : null;
+      if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
+      if (row.source !== 'custom') throw new Error('Only custom items get their own armor stats.');
+      if (params.armor) {
+        if (row.weapon) throw new Error(`${row.name} is a weapon; take its weapon stats off first.`);
+        row.armor = rules.validateCustomArmor(params.armor);
+        // New armor waits until it is put on.
+        if (typeof row.equipped !== 'boolean') row.equipped = false;
+      } else {
+        delete row.armor;
+        delete row.equipped;
+      }
+      nextSheet = { ...sheetData, inventory };
+      message = row.armor ? `${row.name}: ${row.armor.type === 'shield' ? 'shield' : 'armor'} stats saved${row.equipped ? '' : '; put it on with Wear'}.` : `${row.name} is no longer armor.`;
+    } else if (action === 'setSpells') {
+      // Charges and the spells cast from the item (a wand, a staff, a ring).
+      const index = Number(params.index);
+      const row = Number.isSafeInteger(index) ? inventory[index] : null;
+      if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
+      const charges = rules.validateItemCharges(params.charges);
+      const spells = rules.validateItemSpells(params.spells, charges);
+      if (charges) row.charges = charges;
+      else delete row.charges;
+      if (spells.length) row.spells = spells;
+      else delete row.spells;
+      if ((charges || spells.length) && !row.uid) row.uid = rules.newItemUid();
+      if (!charges && !spells.length) delete row.uid;
+      nextSheet = { ...sheetData, inventory, resourcesUsed: withoutStaleUses(sheetData, inventory) };
+      message = spells.length
+        ? `${row.nickname || row.name}: ${spells.length} spell${spells.length === 1 ? '' : 's'} saved; cast ${spells.length === 1 ? 'it' : 'them'} from the Spells tab.`
+        : charges ? `${row.nickname || row.name}: ${charges.max} charges saved.` : `${row.nickname || row.name} holds no spells now.`;
     } else if (action === 'rename') {
       // A nickname ("Ambassador") for the sheet only; the item stays what it is. Empty clears it.
       const index = Number(params.index);
@@ -335,7 +426,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
     // Armor and shields change the Armor Class shown elsewhere.
     nextSheet = combatWithArmorClass(character, nextSheet);
     db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?').run(JSON.stringify(nextSheet), character.id);
-    return { message, inventory: buildView(nextSheet, is_admin, saleContext(character)), ...(sold ? { sold } : {}) };
+    return { message, inventory: buildView(nextSheet, is_admin, saleContext(character), character), ...(sold ? { sold } : {}) };
   })();
 }
 

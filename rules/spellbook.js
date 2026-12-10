@@ -38,6 +38,8 @@ const {
   invocationIneligibility, validateInvocations
 } = require('./invocations');
 const { METAMAGIC_CHANGE_KEY } = require('./metamagic');
+const { itemBonusTotals } = require('./itemBonuses');
+const { itemSpellSources } = require('./itemSpells');
 
 // Key in spellcasting.changes for the Warlock's invocation replacements.
 const INVOCATION_CHANGE_KEY = 'Eldritch Invocations';
@@ -378,17 +380,28 @@ function getSpellSources(character) {
       freeUsesBySpell
     });
   }
+  // Items with spells (rules/itemSpells.js): cast without a slot, paid with a
+  // use or the item's charges. "Own" numbers: the character's main spellcasting
+  // ability (or their best mental one).
+  {
+    const classAbility = (sources.find(source => source.kind === 'class') || {}).ability;
+    const ability = classAbility || ['int', 'wis', 'cha'].reduce((best, key) => (scoreOf(sheetData, key) > scoreOf(sheetData, best) ? key : best), 'int');
+    sources.push(...itemSpellSources(sheetData, castingNumbers(ability)));
+  }
   // Spells of the Mark (Dragonmark feats) join every class spell list.
   const markSpells = [...new Set(sources.flatMap(source => source.markList || []))];
   if (markSpells.length) {
     for (const source of sources) if (source.kind === 'class') source.extraSpells = markSpells;
   }
   // Magic items: e.g. Robe of the Archmagi for every source, Rod of the Pact
-  // Keeper for Warlock spells only.
+  // Keeper for Warlock spells only; custom items' bonuses too. Not for an
+  // item's spells with its own fixed DC and attack (rules/itemSpells.js).
+  const customBonus = itemBonusTotals(sheetData);
   for (const source of sources) {
+    if (source.fixedNumbers) continue;
     const own = (source.kind === 'class' && itemEffects.classBonuses[source.key]) || { spellAttack: 0, spellDc: 0 };
-    source.saveDc += itemEffects.spellDc + own.spellDc;
-    source.attackBonus += itemEffects.spellAttack + own.spellAttack;
+    source.saveDc += itemEffects.spellDc + own.spellDc + customBonus.spellDc;
+    source.attackBonus += itemEffects.spellAttack + own.spellAttack + customBonus.spellAttack;
   }
   // Innate Sorcery while it is on: Sorcerer spells get +1 to their save DC
   // and Advantage on their attack rolls (db/dice.js rolls them so).
@@ -642,7 +655,7 @@ function onLevelUp(state, sources, className) {
 function fitToLimits(state, sources, catalog = getSpellCatalog()) {
   const next = { ...state, classes: { ...state.classes }, feats: { ...state.feats } };
   for (const source of sources) {
-    if (source.kind === 'species' || source.kind === 'invocation') continue;
+    if (source.kind === 'species' || source.kind === 'invocation' || source.kind === 'item') continue;
     const current = chosenOf(next, source);
     const cantrips = current.cantrips.slice(0, source.cantripLimit);
     const prepared = current.prepared
@@ -672,6 +685,8 @@ function castSpell(state, sources, { source: sourceKey, spell: spellName, slotLe
 
   if (spell.level === 0) {
     if (!lists.cantrips.includes(spell.name)) throw new Error(`${spell.name} is not one of your ${source.label} cantrips.`);
+    // An item's cantrip with uses or charges spends them.
+    if (source.kind === 'item' && source.resourceCosts && source.resourceCosts[spell.name]) resourceCost = source.resourceCosts[spell.name];
   } else {
     const inBook = lists.spellbook.some(entry => entry.name === spell.name);
     const prepared = lists.prepared.includes(spell.name);
@@ -712,7 +727,9 @@ function castSpell(state, sources, { source: sourceKey, spell: spellName, slotLe
     nextState.concentration = { spell: spell.name, source: source.key };
     events.push('concentrating');
   }
-  return { state: nextState, slotChange, resourceCost, events, spell };
+  // An item's spell is cast at the level the item gives it.
+  const castLevel = source.kind === 'item' && source.castLevels ? source.castLevels[spell.name] : undefined;
+  return { state: nextState, slotChange, resourceCost, events, spell, ...(castLevel ? { castLevel } : {}) };
 }
 
 // Concentration after taking damage: DC max(10, half the damage) up to 30;

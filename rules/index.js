@@ -20,6 +20,7 @@ module.exports = {
   ...require('./magicItems'),
   ...require('./weapons'),
   ...require('./customWeapons'),
+  ...require('./customArmor'),
   ...require('./combat'),
   ...require('./dice'),
   ...require('./spellbook'),
@@ -45,6 +46,7 @@ module.exports = {
   ...require('./gearSales'),
   ...require('./itemBonuses'),
   ...require('./itemProperties'),
+  ...require('./itemSpells'),
   ...require('./vitals'),
   ...require('./content')
 };

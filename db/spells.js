@@ -191,7 +191,7 @@ function castCharacterSpell({ id, player_id, is_admin, request }) {
     });
     const castLevel = result.slotChange && result.slotChange.level === 'pact'
       ? (rules.getSpellSlots(spellChar.classes).pact || {}).slotLevel || result.spell.level
-      : result.slotChange ? result.slotChange.level : result.spell.level;
+      : result.slotChange ? result.slotChange.level : (result.castLevel || result.spell.level);
     // Twinned Spell: the spell's effective level rises by 1.
     const slotLevel = metamagic.twinned ? Math.min(9, castLevel + 1) : castLevel;
     const lastCast = {

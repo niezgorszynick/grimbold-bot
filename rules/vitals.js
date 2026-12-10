@@ -24,6 +24,7 @@ const { collectCharacterFeats } = require('./feats');
 const { effectiveAbilityScore } = require('./magicItems');
 const { classResources, featResources, speciesResources, recoverResources } = require('./classResources');
 const { itemPropertyResources } = require('./itemProperties');
+const { itemSpellResources } = require('./itemSpells');
 const { characterDefenses } = require('./defenses');
 const { wildShapeRules, knownForms, starryFormRules, CONSTELLATIONS, titanFormRules, TITAN_FORMS } = require('./wildShape');
 const { EFFECTS, EFFECT_KEYS, availableEffects } = require('./effects');
@@ -486,7 +487,9 @@ function deriveVitalsContext({ species, sheetData, classRows }) {
       ...featResources(feats, classRows, ability => abilityScore(sheetData, ability)),
       ...speciesResources(species, (sheetData || {}).speciesOption, classRows, ability => abilityScore(sheetData, ability)),
       // Custom item properties with uses (a Sylvan Talon's Secret Message, once per dawn).
-      ...itemPropertyResources(sheetData)
+      ...itemPropertyResources(sheetData),
+      // An item's charges and its spells' own uses (rules/itemSpells.js).
+      ...itemSpellResources(sheetData)
     ],
     // Wild Shape: limits by druid level, and the forms learned.
     wildShape: (() => {

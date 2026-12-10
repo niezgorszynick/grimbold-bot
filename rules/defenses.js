@@ -11,6 +11,7 @@
 
 const { featName, featGrants } = require('./feats');
 const { chosenLand } = require('./subclassSpells');
+const { itemBonusTotals } = require('./itemBonuses');
 
 const entry = (kind, text, source, extra = {}) => ({ kind, text, source, when: null, ...extra });
 
@@ -185,7 +186,9 @@ function featDefenses(feats) {
 // { classes: [{ className, subclassName, level }], species, sheetData, feats }
 // → entries, with duplicates (same kind, text and condition) merged.
 function characterDefenses({ classes, species, sheetData, feats = [] }) {
-  const all = [...speciesDefenses(species, sheetData), ...subclassDefenses(classes, sheetData), ...featDefenses(feats)];
+  // Custom items in use: "Resistance to Fire damage" (rules/itemBonuses.js).
+  const items = itemBonusTotals(sheetData).defenses;
+  const all = [...speciesDefenses(species, sheetData), ...subclassDefenses(classes, sheetData), ...featDefenses(feats), ...items];
   const merged = new Map();
   for (const item of all) {
     const key = `${item.kind}|${item.text}|${item.when || ''}`;

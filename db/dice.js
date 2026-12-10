@@ -275,6 +275,23 @@ function rollOptions(character) {
     // Characters without valid class levels have no feature dice.
   }
   const sources = rules.getSpellSources({ classes, species: character.race, sheetData });
+  // Custom item properties that roll (rules/itemSpells.js): "itemProp:<id>:attack",
+  // ":damage", ":heal". Their own attack and DC, or the character's.
+  const mainSource = sources.find(source => source.kind === 'class');
+  const rollContext = { pb, mod, spell: mainSource ? { saveDc: mainSource.saveDc, attackBonus: mainSource.attackBonus } : null };
+  for (const row of Array.isArray(sheetData.inventory) ? sheetData.inventory : []) {
+    for (const property of (row && Array.isArray(row.properties) ? row.properties : [])) {
+      if (!property || !property.roll || !property.id) continue;
+      const roll = property.roll;
+      const numbers = rules.propertyRollNumbers(roll, rollContext);
+      const name = `${property.name} (${row.nickname || row.name})`;
+      if (numbers.attackBonus !== null) add(`itemProp:${property.id}:attack`, `${name} attack`.slice(0, MAX_LABEL), d20(numbers.attackBonus) + attackDice, 'attack');
+      if (roll.damage && roll.damage.length) {
+        add(`itemProp:${property.id}:damage`, `${name} — ${roll.damage.map(part => part.type).join(' + ')}`.slice(0, MAX_LABEL), roll.damage.map(part => part.dice).join('+').replace(/\+-/g, '-'), 'damage');
+      }
+      if (roll.healing) add(`itemProp:${property.id}:heal`, `${name} — healing`.slice(0, MAX_LABEL), roll.healing, 'damage');
+    }
+  }
   const lastCast = recentCast(sheetData);
   for (const source of sources) {
     if (options.has(`spell:${source.key}`)) continue;

@@ -4,16 +4,19 @@
 // the nonwritten communication of all Fey" (always on), and "Secret Message:
 // cast Message, once per dawn" (a use that comes back).
 //
-// Stored on the inventory row: properties: [{ id, name, text, uses }]
+// Stored on the inventory row: properties: [{ id, name, text, uses, roll }]
 //   id:   a short random key, so its uses are tracked whatever the item's place
 //   uses: null (always on) | { max: 1…20, recovery: 'dawn' | 'long' | 'short' }
 // A property with uses is a resource on the Resources card too (key
 // 'itemProp:<id>', counted in the vitals' resourcesUsed): a Long Rest counts as
 // the dawn, as for magic item charges.
+//   roll: what it rolls, if anything (an attack, a save DC, damage or healing
+//         dice: rules/itemSpells.js validatePropertyRoll), or null
 
 'use strict';
 
 const crypto = require('crypto');
+const { validatePropertyRoll } = require('./itemSpells');
 
 const RECOVERY = { dawn: 'at dawn', long: 'on a Long Rest', short: 'on a Short or Long Rest' };
 const MAX_PROPERTIES = 8;
@@ -29,7 +32,7 @@ function validateItemProperties(list) {
   return list.map(entry => {
     const name = clean(entry && entry.name, MAX_NAME);
     const text = clean(entry && entry.text, MAX_TEXT);
-    if (!name && !text) throw new Error('A property needs a name or a description.');
+    if (!name && !text && !(entry && entry.roll)) throw new Error('A property needs a name or a description.');
     let uses = null;
     if (entry && entry.uses && Number(entry.uses.max) > 0) {
       const max = Number(entry.uses.max);
@@ -38,7 +41,8 @@ function validateItemProperties(list) {
       uses = { max, recovery };
     }
     const id = /^[a-f0-9]{8,16}$/.test(String(entry && entry.id || '')) ? entry.id : crypto.randomBytes(5).toString('hex');
-    return { id, name: name || 'Property', text, uses };
+    const roll = validatePropertyRoll(entry && entry.roll);
+    return { id, name: name || 'Property', text, uses, ...(roll ? { roll } : {}) };
   });
 }
 
