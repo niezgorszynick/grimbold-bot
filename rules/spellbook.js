@@ -52,6 +52,37 @@ const CHANGE_RULES = {
 };
 const WIZARD_STARTING_SPELLBOOK = 6;
 const WIZARD_SPELLS_PER_LEVEL = 2;
+// The school subclasses' Savant feature (2024 PHB, Arcana Unleashed): at
+// Wizard level 3, two free spells of the school (each level 2 at most), then
+// one more whenever the Wizard gains a new level of spell slots (5, 7 … 17).
+const SAVANT_SCHOOLS = {
+  Abjurer: 'Abjuration', Conjurer: 'Conjuration', Diviner: 'Divination', Enchanter: 'Enchantment',
+  Evoker: 'Evocation', Illusionist: 'Illusion', Necromancer: 'Necromancy', Transmuter: 'Transmutation'
+};
+const SAVANT_FIRST_PICKS = 2;
+const SAVANT_FIRST_MAX_LEVEL = 2;
+
+// { school, limit } for a Wizard row with a school subclass, else null. The
+// limit equals the highest slot level from level 3 on (2 at levels 3-4, 3 at 5-6 … 9 at 17+).
+function savantFor(row, maxSpellLevel) {
+  const school = row.className === 'Wizard' && SAVANT_SCHOOLS[row.subclassName];
+  if (!school || row.level < 3) return null;
+  return { school, limit: Math.max(SAVANT_FIRST_PICKS, maxSpellLevel) };
+}
+
+// Which spells in a spellbook are free school picks left: { left, highLeft }
+// (highLeft: picks still allowed above level 2; the first two must be level 2 at most).
+function savantLeft(savant, spellbook, catalog) {
+  if (!savant) return null;
+  const picks = spellbook.filter(entry => entry.source === 'school');
+  const high = picks.filter(entry => ((findSpell(entry.name, catalog) || {}).level || 0) > SAVANT_FIRST_MAX_LEVEL).length;
+  return {
+    school: savant.school,
+    limit: savant.limit,
+    left: Math.max(0, savant.limit - picks.length),
+    highLeft: Math.max(0, savant.limit - SAVANT_FIRST_PICKS - high)
+  };
+}
 const COPY_COST_GP_PER_LEVEL = 50;
 
 // Species spells: [character level, spell]; level 1 entries are cantrips.
@@ -137,7 +168,10 @@ function getSpellSources(character) {
       maxSpellLevel: maxSpellLevelFor(spellcasting, row.level),
       changeRule: CHANGE_RULES[ruleKey] || 'longRestAll',
       spellbook: row.className === 'Wizard'
-        ? { freeLimit: WIZARD_STARTING_SPELLBOOK + WIZARD_SPELLS_PER_LEVEL * (row.level - 1) }
+        ? {
+          freeLimit: WIZARD_STARTING_SPELLBOOK + WIZARD_SPELLS_PER_LEVEL * (row.level - 1),
+          savant: savantFor(row, maxSpellLevelFor(spellcasting, row.level))
+        }
         : null,
       classLevel: row.level,
       // Domain, oath, circle, patron and origin spells.
@@ -537,8 +571,17 @@ function chooseSpells(state, source, request, catalog = getSpellCatalog()) {
     unique([...spellbook.map(entry => entry.name), ...additions], 'Spellbook');
     const freeUsed = spellbook.filter(entry => entry.source === 'level').length;
     let freeLeft = Math.max(0, source.spellbook.freeLimit - freeUsed);
+    // A spell of the Savant's school takes a free school pick first, keeping the Wizard's own picks.
+    const school = savantLeft(source.spellbook.savant, spellbook, catalog);
     const copy = Boolean(body.copyAddedSpells);
     spellbook = [...spellbook, ...additions.map(name => {
+      const spell = findSpell(name, catalog);
+      const high = spell.level > SAVANT_FIRST_MAX_LEVEL;
+      if (school && school.left > 0 && spell.school === school.school && (!high || school.highLeft > 0)) {
+        school.left -= 1;
+        if (high) school.highLeft -= 1;
+        return { name, source: 'school' };
+      }
       if (freeLeft > 0) {
         freeLeft -= 1;
         return { name, source: 'level' };
@@ -812,6 +855,7 @@ function buildSpellsView(character, state) {
         spellbookFreeLeft: source.spellbook
           ? Math.max(0, source.spellbook.freeLimit - lists.spellbook.filter(entry => entry.source === 'level').length)
           : 0,
+        spellbookSchool: source.spellbook ? savantLeft(source.spellbook.savant, lists.spellbook, getSpellCatalog()) : null,
         allowance: allowanceFor(state, source),
         freeLeft
       };

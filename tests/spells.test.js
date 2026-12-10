@@ -73,7 +73,8 @@ test('class sources follow the 2024 tables', () => {
 });
 
 test('wizards fill their spellbook, then prepare from it', () => {
-  const sources = sourcesFor([{ className: 'Wizard', subclassName: 'Evoker', level: 3 }]);
+  // No school subclass, so no Savant picks (see the next test).
+  const sources = sourcesFor([{ className: 'Wizard', subclassName: null, level: 3 }]);
   const wizard = sourceOf(sources, 'Wizard');
   const book1 = ['Magic Missile', 'Shield', 'Detect Magic', 'Find Familiar', 'Sleep', 'Burning Hands', 'Thunderwave', 'Charm Person', 'Misty Step', 'Web'];
   let { state, copyCostGp } = book.chooseSpells(book.readSpellcasting({}), wizard, {
@@ -91,6 +92,37 @@ test('wizards fill their spellbook, then prepare from it', () => {
   assert.throws(() => book.chooseSpells(state, wizard, { prepared: ['Hold Person'] }), /not in your spellbook/);
   assert.throws(() => book.chooseSpells(state, wizard, { cantrips: ['Fire Bolt', 'Light', 'Mage Hand', 'Minor Illusion'] }), /at most 3 cantrips/);
   assert.throws(() => book.chooseSpells(state, wizard, { prepared: ['Cure Wounds'] }), /not on the Wizard spell list/);
+});
+
+test('school Savants add free spells of their school: two at level 3, one per new slot level', () => {
+  const savantAt = (level, subclassName = 'Evoker') => sourceOf(sourcesFor([{ className: 'Wizard', subclassName, level }]), 'Wizard').spellbook.savant;
+  assert.equal(savantAt(2), null);
+  assert.equal(savantAt(5, null), null);
+  assert.deepEqual(savantAt(3), { school: 'Evocation', limit: 2 });
+  assert.deepEqual([savantAt(4), savantAt(5), savantAt(7), savantAt(17), savantAt(20)].map(entry => entry.limit), [2, 3, 4, 9, 9]);
+  assert.deepEqual(savantAt(9, 'Illusionist'), { school: 'Illusion', limit: 5 });
+
+  // A level 3 Evoker: 10 of their own picks plus 2 Evocation spells, so 12 free.
+  const sources = sourcesFor([{ className: 'Wizard', subclassName: 'Evoker', level: 3 }]);
+  const wizard = sourceOf(sources, 'Wizard');
+  let { state, copyCostGp } = book.chooseSpells(book.readSpellcasting({}), wizard, {
+    addToSpellbook: ['Magic Missile', 'Shield', 'Detect Magic', 'Find Familiar', 'Sleep', 'Burning Hands', 'Thunderwave', 'Charm Person', 'Misty Step', 'Web']
+  });
+  assert.equal(copyCostGp, 0);
+  assert.deepEqual(state.classes.Wizard.spellbook.filter(entry => entry.source === 'school').map(entry => entry.name), ['Magic Missile', 'Burning Hands']);
+  ({ state, copyCostGp } = book.chooseSpells(state, wizard, { addToSpellbook: ['Scorching Ray', 'Hold Person'] }));
+  assert.equal(copyCostGp, 0);
+  assert.equal(state.classes.Wizard.spellbook.length, 12);
+  assert.throws(() => book.chooseSpells(state, wizard, { addToSpellbook: ['Invisibility'] }), /must be copied/);
+  const view = book.buildSpellsView({ classes: [{ className: 'Wizard', subclassName: 'Evoker', level: 3 }], species: 'Human', sheetData: { abilities: abilities({ int: 16 }) } }, state);
+  assert.deepEqual(sourceOf(view.sources, 'Wizard').spellbookSchool, { school: 'Evocation', limit: 2, left: 0, highLeft: 0 });
+
+  // At level 5 the third pick may be level 3; only one of the picks may be above level 2.
+  const level5 = sourceOf(sourcesFor([{ className: 'Wizard', subclassName: 'Evoker', level: 5 }]), 'Wizard');
+  ({ state } = book.chooseSpells(book.readSpellcasting({}), level5, { addToSpellbook: ['Fireball', 'Shield', 'Magic Missile'] }));
+  assert.deepEqual(state.classes.Wizard.spellbook.map(entry => entry.source), ['school', 'level', 'school']);
+  const view5 = book.buildSpellsView({ classes: [{ className: 'Wizard', subclassName: 'Evoker', level: 5 }], species: 'Human', sheetData: { abilities: abilities({ int: 16 }) } }, state);
+  assert.deepEqual(sourceOf(view5.sources, 'Wizard').spellbookSchool, { school: 'Evocation', limit: 3, left: 1, highLeft: 0 });
 });
 
 test('strict changes: Wizards rework after a Long Rest until they cast', () => {

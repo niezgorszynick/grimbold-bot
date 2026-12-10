@@ -398,7 +398,8 @@
     if (source.spellbook) {
       const notPrepared = source.spellbook.map(entry => entry.name).filter(name => !source.prepared.includes(name));
       body.push(el('details', { className: 'spellbook' }, [
-        el('summary', { text: 'Spellbook (' + source.spellbook.length + ' spells, ' + source.spellbookFreeLeft + ' free additions left)' }),
+        el('summary', { text: 'Spellbook (' + source.spellbook.length + ' spells, ' + source.spellbookFreeLeft + ' free additions left' +
+          (source.spellbookSchool ? ', ' + source.spellbookSchool.left + ' free ' + source.spellbookSchool.school + ' spells' : '') + ')' }),
         notPrepared.length
           ? el('div', {}, notPrepared.sort().map(name => spellRow(source, name, {
             canCast: Boolean(catalog[name] && catalog[name].ritual), extraTag: 'not prepared'
@@ -537,6 +538,41 @@
       ? group('Add to spellbook', all.filter(spell => spell.level >= 1 && spell.level <= source.maxSpellLevel && !bookNames.includes(spell.name)), [], null)
       : null;
 
+    // What the ticked spellbook additions cost: as rules/spellbook.js chooseSpells
+    // counts them (a Savant's school picks first, then the Wizard's own, then copied).
+    const bookPlan = names => {
+      const school = source.spellbookSchool ? { ...source.spellbookSchool } : null;
+      let freeLeft = source.spellbookFreeLeft;
+      const plan = { school: [], free: [], copy: [] };
+      names.forEach(name => {
+        const spell = catalog[name] || { level: 1 };
+        const high = spell.level > 2;
+        if (school && school.left > 0 && spell.school === school.school && (!high || school.highLeft > 0)) {
+          school.left -= 1;
+          if (high) school.highLeft -= 1;
+          plan.school.push(name);
+        } else if (freeLeft > 0) {
+          freeLeft -= 1;
+          plan.free.push(name);
+        } else plan.copy.push(name);
+      });
+      return plan;
+    };
+    const bookStatus = el('p', { className: 'muted small' });
+    if (book) {
+      const showPlan = () => {
+        const plan = bookPlan(book.value());
+        const cost = plan.copy.reduce((sum, name) => sum + 50 * catalog[name].level, 0);
+        bookStatus.textContent = !book.value().length ? '' : [
+          plan.free.length ? plan.free.length + ' free' : null,
+          plan.school.length ? plan.school.length + ' free ' + source.spellbookSchool.school : null,
+          plan.copy.length ? plan.copy.length + ' to copy (' + cost + ' GP)' : null
+        ].filter(Boolean).join(' · ');
+      };
+      book.element.addEventListener('change', showPlan);
+      book.element.append(bookStatus);
+    }
+
     search.addEventListener('input', () => {
       const query = search.value.trim().toLowerCase();
       groups.forEach(body => {
@@ -558,7 +594,7 @@
       if (prepared) body.prepared = prepared.value();
       if (book) {
         body.addToSpellbook = book.value();
-        const toCopy = body.addToSpellbook.slice(source.spellbookFreeLeft);
+        const toCopy = bookPlan(body.addToSpellbook).copy;
         if (toCopy.length) {
           const cost = toCopy.reduce((sum, name) => sum + 50 * catalog[name].level, 0);
           if (!window.confirm('Copying ' + toCopy.join(', ') + ' into your spellbook costs ' + cost + ' GP. Pay it?')) return;
@@ -573,7 +609,10 @@
 
     return el('div', { className: 'spell-picker' }, [
       el('p', { className: 'muted small', text: book
-        ? 'Prepared spells come from your spellbook. New spellbook spells are free up to your Wizard level allowance; more must be copied for 50 GP per spell level.'
+        ? 'Prepared spells come from your spellbook. New spellbook spells are free up to your Wizard level allowance; more must be copied for 50 GP per spell level.' +
+          (source.spellbookSchool ? ' Your ' + source.spellbookSchool.school + ' Savant adds free ' + source.spellbookSchool.school + ' spells (' +
+            source.spellbookSchool.left + ' of ' + source.spellbookSchool.limit + ' left): ' + source.spellbookSchool.school +
+            ' spells you add take these first. The first two must be level 2 at most.' : '')
         : source.list === 'any'
           ? 'Spells from any class spell list (' + filterText(source) + '). Replacing existing choices follows the rule above.'
           : 'Spells from the ' + source.list + ' list. Replacing existing choices follows the rule above.' }),
