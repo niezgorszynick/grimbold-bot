@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="news-date" content="2026-12-10">
-<title>Stats for Custom Items</title>
+<title>Pictures in Posts, Custom Item Stats and Wizard School Spells</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -66,18 +66,58 @@
   .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
   @media (max-width: 480px) { h1 { font-size: 1.8rem; } .cmds { grid-template-columns: 1fr; } }
 </style>
-<style>body{margin:0}</style>
+<style>body{margin:0} section[id]{border-top:1px solid var(--line);padding-top:24px} header ul{padding-left:1.1em;gap:2px}</style>
 </head>
 <body>
 <div class="wrap">
   <header style="display:grid;gap:10px">
     <span class="eyebrow">Grimbold's Emporium · 10 December 2026</span>
-    <h1>Stats for Custom Items</h1>
-    <p class="lede">A player asked for damage dice, DCs and other rules on custom items, so the sheet can now roll and count them. A homebrew wand can cast Fireball from its charges. A cursed ring can grant Fire resistance. A dragon-scale coat can be real armor. Before, all of this was only text.</p>
+    <h1>Pictures in Posts, Custom Item Stats and Wizard School Spells</h1>
+    <p class="lede">Three updates today. You can send pictures and files when you speak in Discord, and speak in any running adventure. Custom items can now have spells, charges, rolls, armor and bonuses. And wizards of a school get their free school spells.</p>
+    <ul>
+      <li><a href="#pictures">Pictures and files in Discord posts</a></li>
+      <li><a href="#items">Stats for custom items</a></li>
+      <li><a href="#wizards">Free school spells for wizards</a></li>
+    </ul>
   </header>
 
+  <section id="pictures">
+    <h2>Pictures and Files in Discord Posts</h2>
+    <p>When you speak as your character, or a DM speaks as an NPC, you can now send pictures and files with the message: a map you found, a portrait, a letter, a sound. And your character can now speak in any running adventure's thread, not only the ones they're in.</p>
+  </section>
+
   <section>
-    <h2>What a custom item can have</h2>
+    <h3>Attaching files</h3>
+    <figure>
+      <img src="/news/images/post-files-card.png" alt="The Speak in Discord card on a character sheet: a message 'I found this in the vault. Look at the mark in the corner.', a paperclip button at the end of the formatting buttons, and three attached files under the box (two pictures and a PDF), each with a red ✕, above the Send button and 'Uploading… 64%'." width="960" height="585" loading="lazy">
+      <figcaption>Two pictures and a PDF attached in Speak in Discord on the character sheet.</figcaption>
+    </figure>
+    <ul>
+      <li>Click <strong>📎</strong> at the end of the formatting buttons, <strong>drop</strong> files on the message box, or <strong>paste</strong> a picture into it (Ctrl+V).</li>
+      <li>Each file shows under the box: pictures as a small preview, other files with their name and size. <strong>✕</strong> takes one off.</li>
+      <li>You can send <strong>pictures</strong> (PNG, JPG, GIF, WebP), <strong>PDFs</strong>, <strong>text files</strong> and <strong>audio</strong> (MP3, OGG, WAV and others). Up to <strong>4 files</strong> in one post, <strong>10 MB</strong> each.</li>
+      <li>A post can be <strong>only files</strong>, with no text.</li>
+      <li>On <strong>Send</strong> the files upload first (you see the percentage), then the post goes out. If it fails, press Send again: what's already uploaded isn't sent again.</li>
+    </ul>
+    <p class="note">It works in all three places you speak from: <strong>Speak in Discord</strong> on the character sheet, the <strong>💬 Speak in Discord</strong> box on the adventure table, and an NPC's <strong>🗣 Voice</strong> page. Reload the page once to see the 📎 button.</p>
+  </section>
+
+  <section>
+    <h3>Speaking in any adventure</h3>
+    <ul>
+      <li><strong>Speak in Discord</strong> on the character sheet now lists the thread of <strong>every running adventure</strong>, not only the ones your character is in.</li>
+      <li>Your character's own adventures come first, under <strong>Your adventures</strong>; the rest are under <strong>Other adventures</strong>.</li>
+      <li>Finished and cancelled adventures still aren't on the list.</li>
+    </ul>
+  </section>
+
+  <section id="items">
+    <h2>Stats for Custom Items</h2>
+    <p>A player asked for damage dice, DCs and other rules on custom items, so the sheet can now roll and count them. A homebrew wand can cast Fireball from its charges. A cursed ring can grant Fire resistance. A dragon-scale coat can be real armor. Before, all of this was only text.</p>
+  </section>
+
+  <section>
+    <h3>What a custom item can have</h3>
     <p>Open a custom item in your inventory (the ones marked <strong>Custom</strong>). You edit it yourself, as you already do with weapon stats and bonuses. Your DM can edit it too.</p>
     <figure>
       <img src="/news/images/custom-item-stats-wand.png" alt="A custom item, Wand of Embers, open in the inventory. Its tags read Custom, +1 to spell attacks, Fireball and Ember Burst. The property Ember Burst shows DC 14 DEX and a 2d6 Fire roll link, with 1 use back at dawn. Under Spells and charges the wand has 7 charges back at dawn. Fireball is cast at level 4 for 3 charges, with DC 15 and attack +7. Burning Hands is cast at level 1, 2 of 2 left, back on a Short Rest, with the character's DC. The bonuses are +1 to spell attacks and Resistance to Fire damage." width="960" height="1354" loading="lazy">
@@ -93,7 +133,7 @@
   </section>
 
   <section>
-    <h2>Spells and charges</h2>
+    <h3>Spells and charges</h3>
     <ul>
       <li>Under <strong>Give it spells or charges</strong>, pick a spell from the list and the level it's cast at. You can give an item up to 8 spells.</li>
       <li>Each spell is paid for in one of three ways:
@@ -110,7 +150,7 @@
   </section>
 
   <section>
-    <h2>Properties that roll</h2>
+    <h3>Properties that roll</h3>
     <ul>
       <li>When you add or edit a property, tick <strong>It rolls</strong>. Then choose an <strong>attack</strong>, a <strong>saving throw</strong> (which save and what DC), up to 3 <strong>damage</strong> dice with their types, or <strong>healing</strong> dice.</li>
       <li>The attack and the DC can use your <strong>proficiency bonus with an ability</strong> (for example your spellcasting ability), or <strong>fixed numbers</strong>.</li>
@@ -119,7 +159,7 @@
   </section>
 
   <section>
-    <h2>Armor, AC and other bonuses</h2>
+    <h3>Armor, AC and other bonuses</h3>
     <ul>
       <li>Use <strong>Give it armor stats</strong> to make an item light armor (base 11, + DEX), medium armor (base 14, + DEX up to 2), heavy armor (base 16) or a shield (+2). You can change the numbers, add a Strength requirement, and give it Disadvantage on Stealth.</li>
       <li>Press <strong>Wear</strong> to put it on. Your AC counts it like shop armor: only one armor and one shield at a time. Give magic armor its +1 as an AC bonus.</li>
@@ -128,6 +168,63 @@
     </ul>
     <p class="note">Two things the sheet can't do yet: a spell can't be cast at a higher level by spending more charges, and charges come back in full rather than by a roll such as 1d6+1. If your item works that way, keep track of it by hand for now.</p>
   </section>
+
+  <section id="wizards">
+    <h2>Free School Spells for Wizards</h2>
+    <p>A player noticed that the sheet gave their wizard too few free spellbook spells. Wizards of a school, such as an Evoker or an Illusionist, get extra free spells of that school, and the sheet now counts them. A level 3 Evoker has 12 free spells, not 10.</p>
+  </section>
+
+  <section>
+    <h3>The rule</h3>
+    <p>Every school subclass has a <strong>Savant</strong> feature (2024 Player's Handbook, and Arcana Unleashed for the other four schools):</p>
+    <ul>
+      <li>At <strong>Wizard level 3</strong>, you add <strong>two</strong> spells of your school to your spellbook for free. Each must be <strong>level 2 or lower</strong>.</li>
+      <li>After that, you add <strong>one more</strong> each time you get a new level of spell slots: at Wizard levels <strong>5, 7, 9, 11, 13, 15 and 17</strong>.</li>
+      <li>These come on top of the six spells you start with and the two you add at each Wizard level.</li>
+    </ul>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Wizard level</th><th>Your own</th><th>School</th><th>Free in all</th></tr></thead>
+        <tbody>
+          <tr><td>3</td><td>10</td><td>2</td><td>12</td></tr>
+          <tr><td>5</td><td>14</td><td>3</td><td>17</td></tr>
+          <tr><td>7</td><td>18</td><td>4</td><td>22</td></tr>
+          <tr><td>9</td><td>22</td><td>5</td><td>27</td></tr>
+          <tr><td>17</td><td>38</td><td>9</td><td>47</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>It applies to the Abjurer, Conjurer, Diviner, Enchanter, Evoker, Illusionist, Necromancer and Transmuter.</p>
+  </section>
+
+  <section>
+    <h3>On the Spells tab</h3>
+    <ul>
+      <li>The spellbook line shows the free spells of your school next to your other free spells, for example <em>2 free Evocation spells</em>.</li>
+      <li>When you choose spells, those of your school use the free school spells first, so your other free spells stay for any spell you like.</li>
+      <li>A line under the spell list shows what the spells you ticked cost, for example <em>1 free · 2 free Evocation · 1 to copy (100 GP)</em>. Gold is asked only for spells that really have to be copied.</li>
+    </ul>
+    <p class="note">The spells in your book stay as they are. If you already paid gold for spells that should have been free, tell your DM and they'll give the gold back.</p>
+  </section>
+</div>
+
+<div class="band">
+    <div class="wrap">
+      <section>
+        <span class="eyebrow">For DMs</span>
+        <h2>NPCs with pictures</h2>
+        <figure>
+          <img src="/news/images/post-files-dm-card.png" alt="The Voice page's preview of a DM in Idril's messages from Grimbold: Vexa's card in purple with the text 'You were right to come. Burn this after reading.' and a map picture inside the card, then a portrait picture and a PDF file under the card." width="960" height="968" loading="lazy">
+          <figcaption>A private message as an NPC: the first picture inside Grimbold's card, the other files under it.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>In a channel or an adventure thread</strong>, the files come under the NPC's name and portrait, like a character's.</li>
+          <li><strong>In players' private messages</strong>, Grimbold's card shows the <strong>first picture inside the card</strong>, and the other files come under it. Each chosen player gets their own copy.</li>
+          <li>An NPC with <strong>its own bot</strong> sends the files as ordinary attachments.</li>
+          <li>The Voice page's <strong>preview</strong> shows the files where Discord will put them, and the NPC's history below keeps links to what was sent.</li>
+        </ul>
+      </section>
+    </div>
 </div>
 </body>
 </html>

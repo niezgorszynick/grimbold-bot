@@ -97,6 +97,16 @@ app.get('/logout', (req, res) => {
 
 // News pages for players (public/news/*.html, e.g. /news/shop-update): public,
 // so a Discord link works without a panel login.
+// Posts later merged into one page keep their old links.
+const MERGED_NEWS = {
+  'pictures-in-discord-posts': 'december-10-update#pictures',
+  'custom-item-stats': 'december-10-update#items',
+  'wizard-school-spells': 'december-10-update#wizards'
+};
+app.get('/news/:page', (req, res, next) => {
+  const target = MERGED_NEWS[String(req.params.page).replace(/\.html$/, '')];
+  return target ? res.redirect(301, `/news/${target}`) : next();
+});
 app.use('/news', express.static(require('path').join(__dirname, 'public', 'news'), { extensions: ['html'], index: false }));
 
 // NPC portraits as webhook avatars: Discord fetches these without a login
