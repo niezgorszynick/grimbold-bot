@@ -26,6 +26,20 @@ test('artisan goods pile up to their cap and leave when no longer made', () => {
   assert.equal(result.update[0].stock, 3, 'never above the cap');
 });
 
+test('a reserved artisan good still gets its batch, and stays while reserved when no longer made', () => {
+  const shelf = [{ id: 7, name: 'Treated Leather Armor', source: 'artisan', stock: 1 }, { id: 8, name: 'Old Boots', source: 'artisan', stock: 1 }];
+  const result = plan({ shelf, artisanGoods: [leather], heldIds: [7, 8] });
+  assert.deepEqual(result.update, [{ id: 7, stock: 2, price: 2500, source: 'artisan' }]);
+  assert.ok(!result.insert.some(row => row.name === 'Treated Leather Armor'), 'no second row');
+  assert.ok(!result.remove.includes(8), 'reserved: stays though no longer made');
+  assert.deepEqual(result.held, [7, 8]);
+});
+
+test('artisans\' goods and pawned magic items can be reserved', () => {
+  assert.ok(db.RESERVABLE_SOURCES.includes('artisan'));
+  assert.ok(db.RESERVABLE_SOURCES.includes('artisan_magic'));
+});
+
 test('weekly events: a merchant visits, a shortage empties the scroll case, a sale cuts prices', () => {
   const merchant = { kind: 'merchant', params: { min: 2, max: 2, goods: [{ name: 'Dwarven Whetstone', price_cp: 500, category: 'Gear', description: '' }, { name: 'Ale Keg', price_cp: 1000, category: 'Food', description: '' }, { name: 'Lantern', price_cp: 700, category: 'Gear', description: '' }] } };
   let result = plan({ event: merchant, shelf: [{ id: 3, name: 'Last Week Thing', source: 'event', stock: 1 }] });

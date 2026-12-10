@@ -5,7 +5,9 @@
 // someone else buys the last one (or a DM takes the item off the shelf).
 // Others may still buy a reserved item. One reservation per character, one
 // reserver per item. Only rotating stock can be reserved (magic items, the
-// scroll case, a visiting merchant's goods): the rest is always there.
+// scroll case, a visiting merchant's goods, artisans' goods and their pawned
+// magic items): the rest is always there. A reserved artisan good still gets
+// its batches (db/restock.js, db/deliveries.js).
 //
 // Reserving and buying are in shop.js (they need the buyer's price); the
 // weekly restock (db/restock.js) asks heldItemIds() and calls afterRestock().
@@ -15,7 +17,7 @@
 const { db } = require('./connection');
 const { recordGoldChange } = require('./gold');
 
-const RESERVABLE_SOURCES = ['magic', 'scroll', 'event'];
+const RESERVABLE_SOURCES = ['magic', 'scroll', 'event', 'artisan', 'artisan_magic'];
 const DEPOSIT_PERCENT = 10;
 const HOLD_RESTOCKS = 2;
 

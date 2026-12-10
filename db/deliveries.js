@@ -24,12 +24,11 @@ function thisWeeksEvent(now) {
   }
 }
 
-// What one artisan's goods do to the shelf. shelf: items rows; heldIds: reserved
-// item ids; event: this week's event or null. Returns [{ good, existing, stock,
+// What one artisan's goods do to the shelf. shelf: items rows; event: this
+// week's event or null. A reserved good gets its batch like any other. Returns [{ good, existing, stock,
 // added, price }] — existing null means a new shelf row. Pure, for tests.
-function planDelivery({ goods, shelf, heldIds = [], event = null }) {
+function planDelivery({ goods, shelf, event = null }) {
   const byName = new Map(shelf.map(item => [item.name.toLowerCase(), item]));
-  const held = new Set(heldIds.map(Number));
   const params = (event && event.params) || {};
   const shortCategory = event && event.kind === 'shortage' && String(params.target || '').startsWith('category:')
     ? params.target.slice('category:'.length).toLowerCase() : null;
@@ -37,8 +36,8 @@ function planDelivery({ goods, shelf, heldIds = [], event = null }) {
   const changes = [];
   for (const good of goods) {
     const existing = byName.get(good.name.toLowerCase());
-    // Someone else's item by that name, or one reserved: left alone.
-    if (existing && (existing.source !== 'artisan' || held.has(existing.id))) continue;
+    // Someone else's item by that name: left alone.
+    if (existing && existing.source !== 'artisan') continue;
     if (existing) {
       const stock = Math.min(good.cap, (existing.stock || 0) + good.per_week);
       changes.push({ good, existing, stock, added: Math.max(0, stock - (existing.stock || 0)), price: existing.price });
@@ -105,7 +104,6 @@ function deliverDueArtisans({ now = new Date(), random = Math.random } = {}) {
       const changes = planDelivery({
         goods,
         shelf: db.prepare('SELECT * FROM items').all(),
-        heldIds: require('./reservations').heldItemIds(),
         event: thisWeeksEvent(now)
       });
       const restock = db.prepare('UPDATE items SET stock = ?, is_active = 1 WHERE id = ?');

@@ -216,11 +216,13 @@ function planRestock({ shelf: wholeShelf, catalog, spells, config, level, artisa
   // (artisan away or the good removed) leave the shelf. An artisan with their
   // own delivery window brings nothing now: their stock stays, at full price
   // again (a new sale may cut it below).
-  const artisanRows = new Map(shelf.filter(item => item.source === 'artisan').map(item => [item.name.toLowerCase(), item]));
+  // A reserved good gets its batch too; it only stays on the shelf while
+  // reserved, even when no longer made.
+  const artisanRows = new Map(wholeShelf.filter(item => item.source === 'artisan').map(item => [item.name.toLowerCase(), item]));
   for (const good of artisanGoods) {
     const key = good.name.toLowerCase();
-    if (taken.has(key)) continue;
     const existing = artisanRows.get(key);
+    if (taken.has(key) && !(existing && held.has(existing.id))) continue;
     if (good.scheduled) {
       if (existing) plan.update.push({ id: existing.id, stock: existing.stock, price: good.price_cp, source: 'artisan' });
       artisanRows.delete(key);
@@ -232,7 +234,7 @@ function planRestock({ shelf: wholeShelf, catalog, spells, config, level, artisa
     }
     take(good);
   }
-  artisanRows.forEach(item => plan.remove.push(item.id));
+  artisanRows.forEach(item => { if (!held.has(item.id)) plan.remove.push(item.id); });
 
   // Artisans' random magic: unsold ones stay (and count toward the cap) for
   // their 7 days; those whose time is up by tomorrow, sold-out ones and those

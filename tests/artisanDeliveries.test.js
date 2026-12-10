@@ -88,15 +88,15 @@ test('a due artisan delivers up to the cap, once, follows the week\'s sale, and 
   assert.equal(deliveryEmbed({ artisan: 'Nobody', note: '', delivered: [], full: [] }), null);
 });
 
-test('a delivery skips reserved items, other sources\' names, and a short category', () => {
+test('a delivery tops up reserved goods too, but skips other sources\' names and a short category', () => {
   const goods = [
     { name: 'Rope', category: 'Gear', price_cp: 100, per_week: 1, cap: 2 },
     { name: 'Held Boots', category: 'Gear', price_cp: 100, per_week: 1, cap: 2 },
     { name: 'Iron Helm', category: 'Armor', price_cp: 1000, per_week: 1, cap: 2 }
   ];
   const shelf = [{ id: 1, name: 'Rope', source: 'mundane', stock: null }, { id: 2, name: 'Held Boots', source: 'artisan', stock: 0, price: 100 }];
-  const changes = db.planArtisanDelivery({ goods, shelf, heldIds: [2], event: { kind: 'shortage', params: { target: 'category:Armor' } } });
-  assert.deepEqual(changes, []);
+  const changes = db.planArtisanDelivery({ goods, shelf, event: { kind: 'shortage', params: { target: 'category:Armor' } } });
+  assert.deepEqual(changes.map(change => [change.good.name, change.stock]), [['Held Boots', 1]]);
 });
 
 test('a scheduled pawn shop brings its random magic items on delivery', () => {
