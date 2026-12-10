@@ -14,6 +14,7 @@ function renderAdventureTable(adventureId, isAdmin, currentUser) {
       ${require('./art').artStripHtml({ adventureId, title: '🎨 Art from this adventure' })}
       ${require('./battleMaps').battleMapStripHtml(currentUser, adventureId)}
       <script src="/admin/assets/discord-editor.js" defer></script>
+      <script src="/admin/assets/post-files.js" defer></script>
       <script src="/admin/assets/adventure-table.js" defer></script>
       <script src="/admin/assets/dice.js" defer></script>
     </div>`;

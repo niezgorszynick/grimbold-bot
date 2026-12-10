@@ -23,8 +23,11 @@ function setNpcVoiceClient(discordClient) {
 
 const colorOf = value => (/^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : DEFAULT_COLOR);
 
-function dmEmbed(npc, text, color) {
-  const embed = { author: { name: String(npc.name).slice(0, 256) }, description: text, color: parseInt(colorOf(color).slice(1), 16) };
+// image: an attached picture's file name, shown inside the card.
+function dmEmbed(npc, text, color, image = null) {
+  const embed = { author: { name: String(npc.name).slice(0, 256) }, color: parseInt(colorOf(color).slice(1), 16) };
+  if (text) embed.description = text;
+  if (image) embed.image = { url: `attachment://${image}` };
   const icon = threads.npcPortraitUrl(npc);
   if (icon) embed.author.icon_url = icon;
   return embed;
@@ -41,12 +44,17 @@ function voiceNpc(npcId, user) {
   return db.requireVisibleNpc(npcId, user);
 }
 
-// { npcId, user, target: 'dm' | 'channel', adventureId, playerIds, text, color }
-// → { results: [{ label, ok, error }] }.
-async function sendNpcVoice({ npcId, user, target, adventureId, playerIds, text, color }) {
+// The log keeps the text and the attached files' links.
+const withLinks = (text, links) => [text, ...(links || [])].filter(Boolean).join('\n');
+
+// { npcId, user, target: 'dm' | 'channel', adventureId, playerIds, text, color,
+// fileIds } → { results: [{ label, ok, error }] }. fileIds: files attached
+// (postFiles.js), up to 4; a post may be only files.
+async function sendNpcVoice({ npcId, user, target, adventureId, playerIds, text, color, fileIds }) {
   const npc = voiceNpc(npcId, user);
   const body = String(text || '').trim();
-  if (!body) throw new Error('Write something first.');
+  const attached = [].concat(fileIds || []).filter(Boolean);
+  if (!body && !attached.length) throw new Error('Write something first.');
   const sentBy = Number(user.id);
 
   if (target !== 'dm') {
@@ -55,11 +63,11 @@ async function sendNpcVoice({ npcId, user, target, adventureId, playerIds, text,
     if (adventureId && !adventure) throw new Error('Adventure not found.');
     const placeLabel = adventure ? adventure.title : 'speak channel';
     try {
-      const result = await threads.sayAsNpc({ npcId: npc.id, user, adventureId: adventure ? adventure.id : null, text: body });
-      db.recordNpcVoice({ npcId: npc.id, direction: 'out', target: adventure ? 'thread' : 'channel', placeLabel, text: body, sentBy });
+      const result = await threads.sayAsNpc({ npcId: npc.id, user, adventureId: adventure ? adventure.id : null, text: body, fileIds: attached });
+      db.recordNpcVoice({ npcId: npc.id, direction: 'out', target: adventure ? 'thread' : 'channel', placeLabel, text: withLinks(body, result.files), sentBy });
       return { results: [{ label: placeLabel, ok: true, webhook: result.webhook }] };
     } catch (error) {
-      db.recordNpcVoice({ npcId: npc.id, direction: 'out', target: adventure ? 'thread' : 'channel', placeLabel, text: body, status: 'failed', error: error.message, sentBy });
+      db.recordNpcVoice({ npcId: npc.id, direction: 'out', target: adventure ? 'thread' : 'channel', placeLabel, text: withLinks(body, attached.length ? [`📎 ${attached.length} file(s)`] : []), status: 'failed', error: error.message, sentBy });
       throw error;
     }
   }
@@ -75,8 +83,13 @@ async function sendNpcVoice({ npcId, user, target, adventureId, playerIds, text,
   } else if (!client || !client.isReady || !client.isReady()) {
     throw new Error('Grimbold is not connected to Discord right now.');
   }
+  // The files go to each player; Grimbold's card shows the first picture inside it.
+  const postFiles = require('./postFiles');
+  const taken = postFiles.takeFiles(user, attached);
+  const files = postFiles.forDiscord(taken.files);
+  const cardImage = viaBot ? null : taken.files.find(file => file.kind === 'image');
   if (!viaBot) db.setNpcVoiceColor(npc.id, color);
-  const embed = viaBot ? null : dmEmbed(npc, body, color);
+  const embed = viaBot ? null : dmEmbed(npc, body, color, cardImage ? cardImage.name : null);
   const recipients = db.getVoiceRecipients();
   const results = [];
   for (const id of ids) {
@@ -88,16 +101,17 @@ async function sendNpcVoice({ npcId, user, target, adventureId, playerIds, text,
     const record = extra => db.recordNpcVoice({ npcId: npc.id, direction: 'out', target: 'dm', via: viaBot ? 'bot' : 'grimbold', playerId: player.id, discordId: player.discord_id, text: body, sentBy, ...extra });
     try {
       const sent = viaBot
-        ? await voiceBot.sendAsVoiceBot(player.discord_id, body)
-        : await (await client.users.fetch(player.discord_id)).send({ embeds: [embed], allowedMentions: { parse: [] } });
-      record({ discordMessageId: sent && sent.id ? String(sent.id) : null });
+        ? await voiceBot.sendAsVoiceBot(player.discord_id, body, files)
+        : await (await client.users.fetch(player.discord_id)).send({ embeds: [embed], ...(files.length ? { files } : {}), allowedMentions: { parse: [] } });
+      record({ discordMessageId: sent && sent.id ? String(sent.id) : null, ...(files.length ? { text: withLinks(body, postFiles.fileLinks(sent, taken.files)) } : {}) });
       results.push({ label: player.discord_tag, ok: true });
     } catch (error) {
       const reason = failureReason(error);
-      record({ status: 'failed', error: reason });
+      record({ status: 'failed', error: reason, ...(files.length ? { text: withLinks(body, taken.files.map(file => `📎 ${file.name}`)) } : {}) });
       results.push({ label: player.discord_tag, ok: false, error: reason });
     }
   }
+  if (results.some(entry => entry.ok)) taken.done();
   return { results };
 }
 

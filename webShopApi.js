@@ -1507,7 +1507,7 @@ router.post('/adventures/:id/message', async (req, res) => {
   const body = req.body || {};
   try {
     return res.json(await require('./adventureThreads').sayInAdventureThread({
-      adventureId: req.params.id, user, npcId: body.npcId, characterId: body.characterId, target: body.target, text: body.text
+      adventureId: req.params.id, user, npcId: body.npcId, characterId: body.characterId, target: body.target, text: body.text, fileIds: body.fileIds
     }));
   } catch (error) {
     return res.status(adventureErrorStatus(error.message)).json({ error: error.message });
@@ -1533,7 +1533,25 @@ function characterSpeakRoute(handler) {
 router.get('/characters/:id/speak', characterSpeakRoute(({ characterId, user }) =>
   require('./adventureThreads').characterSpeakPlaces({ characterId, user })));
 router.post('/characters/:id/speak', characterSpeakRoute(({ characterId, user, body }) =>
-  require('./adventureThreads').sayAsCharacter({ characterId, user, adventureId: body.adventureId ? Number(body.adventureId) : null, text: body.text })));
+  require('./adventureThreads').sayAsCharacter({ characterId, user, adventureId: body.adventureId ? Number(body.adventureId) : null, text: body.text, fileIds: body.fileIds })));
+
+// Files for a post in Discord (postFiles.js), in pieces: start { name, size,
+// type } → { fileId, pieceBytes }; each piece as the raw body at ?offset=.
+// The post then names them in fileIds.
+function postFileRoute(action) {
+  return (req, res) => {
+    const user = getSessionApiUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      return res.json(action(user, req));
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+  };
+}
+router.post('/post-files', postFileRoute((user, req) => require('./postFiles').startPostFile({ user, ...(req.body || {}) })));
+router.post('/post-files/:id/pieces', express.raw({ type: () => true, limit: 600 * 1024 }),
+  postFileRoute((user, req) => require('./postFiles').addPostFilePiece({ user, fileId: req.params.id, offset: req.query.offset, buffer: req.body })));
 
 // The speak channel's id and name, for the table's "Send to" choice.
 router.get('/speak-channel', async (req, res) => {

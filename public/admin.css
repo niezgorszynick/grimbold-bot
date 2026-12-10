@@ -939,6 +939,22 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .dc-editor-box blockquote { margin: 2px 0; padding-left: 10px; border-left: 4px solid #4e5058; }
 .dc-editor-box .dc-spoiler { background: #1e1f22; border-radius: 3px; padding: 0 2px; outline: 1px dashed #6d6f78; }
 .dc-editor-box .dc-code { font-family: Consolas, monospace; font-size: 0.9em; background: #1e1f22; border-radius: 3px; padding: 1px 3px; }
+/* Files attached to a post (public/post-files.js): previews under the box. */
+.dc-editor.pf-over { border-color: #f1c40f; border-style: dashed; }
+.pf-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pf-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 104px; min-height: 92px; padding: 6px; background: #2b2d31; border: 1px solid #3f4147; border-radius: 6px; color: #dbdee1; font-size: 12px; }
+.pf-item img { width: 92px; height: 62px; object-fit: cover; border-radius: 4px; }
+.pf-icon { font-size: 28px; line-height: 1.2; }
+.pf-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-size { color: #949ba4; font-size: 11px; }
+.pf-remove { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: #da373c; color: #fff; cursor: pointer; font-size: 12px; line-height: 22px; }
+.pf-note { display: block; color: #f0b232; }
+.pf-note:empty { display: none; }
+.dp-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dp-file-image { max-width: 260px; max-height: 200px; border-radius: 6px; object-fit: contain; }
+.dp-embed .dp-file-image { max-width: 100%; max-height: 260px; }
+.dp-file { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #2b2d31; border: 1px solid #3f4147; border-radius: 6px; color: #00a8fc; font-size: 14px; }
+.dp-file small { color: #949ba4; }
 .speak-box select { min-width: 240px; max-width: 100%; padding: 6px; background: #1e1f22; border: 1px solid #3f4147; border-radius: 4px; color: #dbdee1; }
 
 .npc-table-card.is-hidden { border-style: dashed; opacity: 0.8; }

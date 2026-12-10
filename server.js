@@ -96,7 +96,8 @@ const ADMIN_ASSETS = {
   'character-speak.js': path.join(__dirname, 'public', 'character-speak.js'),
   'discord-editor.js': path.join(__dirname, 'public', 'discord-editor.js'),
   'discord-preview.js': path.join(__dirname, 'public', 'discord-preview.js'),
-  'npc-voice.js': path.join(__dirname, 'public', 'npc-voice.js')
+  'npc-voice.js': path.join(__dirname, 'public', 'npc-voice.js'),
+  'post-files.js': path.join(__dirname, 'public', 'post-files.js')
 };
 router.get('/assets/:file', (req, res) => {
   const file = Object.hasOwn(ADMIN_ASSETS, req.params.file) ? ADMIN_ASSETS[req.params.file] : null;
@@ -745,7 +746,8 @@ router.post('/npcs/:id/voice', npcVoiceRoute(req => require('./npcVoice').sendNp
   adventureId: req.body.adventureId,
   playerIds: req.body.playerIds,
   text: req.body.text,
-  color: req.body.color
+  color: req.body.color,
+  fileIds: req.body.fileIds
 })));
 
 // The voice bot (voiceBot.js) for this NPC: link, unlink, rename, avatar.

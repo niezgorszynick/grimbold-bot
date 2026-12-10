@@ -187,24 +187,25 @@ async function speakChannelInfo() {
 }
 
 // From the adventure table: { adventureId, user, npcId, characterId, target,
-// text }. target 'thread' (the adventure's thread, the default) or 'channel'
+// text, fileIds } (fileIds: files attached, postFiles.js). target 'thread' (the adventure's thread, the default) or 'channel'
 // (the speak channel). The message goes out under the speaker's name and
 // portrait (a webhook on the channel); without one, the bot posts it with the
 // name on top.
-async function sayInAdventureThread({ adventureId, user, npcId, characterId, target, text, anyAdventure = false }) {
+async function sayInAdventureThread({ adventureId, user, npcId, characterId, target, text, fileIds, anyAdventure = false }) {
   const adventure = db.getAdventureById(Number(adventureId));
   if (!adventure) throw new Error('Adventure not found.');
   const toChannel = target === 'channel';
   const { name: speaker, avatarURL } = speakerFor({ adventure, user, npcId, characterId, anyAdventure });
   if (!db.canManageAdventure(adventure, user) && adventure.status !== 'active') throw new Error('This adventure is no longer running.');
   if (!toChannel && !adventure.discord_thread_id) throw new Error('This adventure has no Discord thread.');
-  const content = checkMessage(text);
-  return postInDiscord({ placeId: toChannel ? speakChannelId() : adventure.discord_thread_id, toChannel, speaker, avatarURL, content });
+  const content = checkMessage(text, fileIds);
+  return postWithFiles(user, fileIds, { placeId: toChannel ? speakChannelId() : adventure.discord_thread_id, toChannel, speaker, avatarURL, content });
 }
 
-function checkMessage(text) {
+// A post may be only files.
+function checkMessage(text, fileIds) {
   const content = String(text || '').trim();
-  if (!content) throw new Error('Write a message first.');
+  if (!content && ![].concat(fileIds || []).length) throw new Error('Write a message first.');
   if (content.length > MESSAGE_LIMIT) throw new Error(`Discord messages can be ${MESSAGE_LIMIT} characters at most.`);
   return content;
 }
@@ -212,7 +213,8 @@ function checkMessage(text) {
 // Posts under the speaker's name and portrait (a webhook on the channel);
 // without one, the bot posts it with the name on top. toChannel: the speak
 // channel (a plain channel, or a thread), otherwise an adventure thread.
-async function postInDiscord({ placeId, toChannel, speaker, avatarURL, content }) {
+// files: [{ attachment, name }]. Returns { sent, as, webhook, message }.
+async function postInDiscord({ placeId, toChannel, speaker, avatarURL, content, files = [] }) {
   if (!client) throw new Error('The bot is not connected to Discord right now.');
   const place = await client.channels.fetch(placeId).catch(() => null);
   if (!place) throw new Error(toChannel ? 'The channel could not be found (does the bot see it?).' : 'The Discord thread could not be found (deleted?).');
@@ -223,15 +225,25 @@ async function postInDiscord({ placeId, toChannel, speaker, avatarURL, content }
   try {
     const hook = await webhookFor(isThread ? place.parent : place);
     if (hook) {
-      await hook.send({ content, ...(isThread ? { threadId: place.id } : {}), username: speaker, avatarURL, allowedMentions });
-      return { sent: true, as: speaker, webhook: true };
+      const message = await hook.send({ ...(content ? { content } : {}), ...(files.length ? { files } : {}), ...(isThread ? { threadId: place.id } : {}), username: speaker, avatarURL, allowedMentions });
+      return { sent: true, as: speaker, webhook: true, message };
     }
   } catch (error) {
     console.warn(`Could not speak through a webhook (${error.message}); posting as the bot.`);
   }
   if (typeof place.send !== 'function') throw new Error('Could not post there.');
-  await place.send({ content: `**${speaker}:** ${content}`.slice(0, MESSAGE_LIMIT), allowedMentions });
-  return { sent: true, as: speaker, webhook: false };
+  const message = await place.send({ content: `**${speaker}:** ${content}`.trim().slice(0, MESSAGE_LIMIT), ...(files.length ? { files } : {}), allowedMentions });
+  return { sent: true, as: speaker, webhook: false, message };
+}
+
+// postInDiscord with the user's attached files (postFiles.js), deleted once
+// posted. The answer leaves out the Discord message, except links (fileLinks).
+async function postWithFiles(user, fileIds, post) {
+  const postFiles = require('./postFiles');
+  const taken = postFiles.takeFiles(user, fileIds);
+  const { message, ...result } = await postInDiscord({ ...post, files: postFiles.forDiscord(taken.files) });
+  taken.done();
+  return taken.files.length ? { ...result, files: postFiles.fileLinks(message, taken.files) } : result;
 }
 
 // From the character sheet: its player (or an admin) speaks as a living
@@ -259,13 +271,13 @@ async function characterSpeakPlaces({ characterId, user }) {
   return { channel: await speakChannelInfo(), adventures };
 }
 
-// { characterId, user, adventureId, text }: without an adventure, to the speak channel.
-async function sayAsCharacter({ characterId, user, adventureId, text }) {
+// { characterId, user, adventureId, text, fileIds }: without an adventure, to the speak channel.
+async function sayAsCharacter({ characterId, user, adventureId, text, fileIds }) {
   const character = speakingCharacter(characterId, user);
-  if (adventureId) return sayInAdventureThread({ adventureId, user, characterId: character.id, target: 'thread', text, anyAdventure: true });
-  const content = checkMessage(text);
+  if (adventureId) return sayInAdventureThread({ adventureId, user, characterId: character.id, target: 'thread', text, fileIds, anyAdventure: true });
+  const content = checkMessage(text, fileIds);
   const { name: speaker, avatarURL } = characterSpeaker(character);
-  return postInDiscord({ placeId: speakChannelId(), toChannel: true, speaker, avatarURL, content });
+  return postWithFiles(user, fileIds, { placeId: speakChannelId(), toChannel: true, speaker, avatarURL, content });
 }
 
 // ─── NPC voices (npcVoice.js) ───────────────────────────────────────────────
@@ -279,15 +291,15 @@ async function npcSpeakPlaces(user) {
   return { channel: await speakChannelInfo(), adventures };
 }
 
-// { npcId, user, adventureId, text }: without an adventure, to the speak channel.
-async function sayAsNpc({ npcId, user, adventureId, text }) {
-  if (adventureId) return sayInAdventureThread({ adventureId, user, npcId, target: 'thread', text });
+// { npcId, user, adventureId, text, fileIds }: without an adventure, to the speak channel.
+async function sayAsNpc({ npcId, user, adventureId, text, fileIds }) {
+  if (adventureId) return sayInAdventureThread({ adventureId, user, npcId, target: 'thread', text, fileIds });
   if (!(user && user.role === 'admin')) throw new Error('Forbidden.');
   const npc = db.prepare('SELECT id, name, portrait_file, private, owner_player_id FROM npcs WHERE id = ?').get(Number(npcId));
   if (!npc || !db.canSeeNpc(npc, user)) throw new Error('NPC not found.');
-  const content = checkMessage(text);
+  const content = checkMessage(text, fileIds);
   const { name: speaker, avatarURL } = npcSpeaker(npc);
-  return postInDiscord({ placeId: speakChannelId(), toChannel: true, speaker, avatarURL, content });
+  return postWithFiles(user, fileIds, { placeId: speakChannelId(), toChannel: true, speaker, avatarURL, content });
 }
 
 const botIdentity = () => ({

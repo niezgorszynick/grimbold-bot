@@ -1685,22 +1685,27 @@
       const place = el('select', { 'aria-label': 'Send to' });
       const text = window.DiscordEditor.create({ placeholder: 'What do they say? Format it with the buttons, or type Markdown as in Discord.' });
       const status = el('small', { className: 'muted', role: 'status' });
+      const files = window.PostFiles.attach(text);
       const send = button('Send', async () => {
-        if (text.isEmpty()) { status.textContent = 'Write a message first.'; return; }
+        if (text.isEmpty() && !files.hasFiles()) { status.textContent = 'Write a message first.'; return; }
         if (!place.value) { status.textContent = 'Choose where to send it.'; return; }
         send.disabled = true;
         status.textContent = 'Sending…';
         const [kind, id] = speaker.value.split(':');
         try {
+          const fileIds = files.hasFiles() ? await files.upload(percent => { status.textContent = 'Uploading… ' + percent + '%'; }) : [];
+          if (fileIds.length) status.textContent = 'Sending…';
           const result = await api('/message', {
             npcId: kind === 'npc' ? Number(id) : null,
             characterId: kind === 'char' ? Number(id) : null,
             target: place.value,
-            text: text.markdown()
+            text: text.markdown(),
+            fileIds
           });
           remember('speak-npc-' + adventureId, speaker.value);
           remember('speak-place-' + adventureId, place.value);
           text.clear();
+          files.clear();
           status.textContent = 'Sent as ' + result.as + (result.webhook ? '.' : ' (by the bot: it needs the Manage Webhooks permission to use the name itself).');
         } catch (error) {
           status.textContent = error.message;
@@ -1716,6 +1721,7 @@
           el('label', { className: 'table-filter-level' }, ['Send to ', place])
         ]),
         text.node,
+        files.node,
         el('div', { className: 'vitals-actions' }, [send, status])
       ]);
       speakBox.speaker = speaker;

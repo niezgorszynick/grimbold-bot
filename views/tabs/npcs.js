@@ -329,6 +329,7 @@ function voiceHtml(npc) {
     </section>
     <section id="npc-voice-history" aria-label="What ${escapeHtml(npc.name)} said"></section>
     <script src="/admin/assets/discord-editor.js" defer></script>
+    <script src="/admin/assets/post-files.js" defer></script>
     <script src="/admin/assets/discord-preview.js" defer></script>
     <script src="/admin/assets/npc-voice.js" defer></script>`;
 }

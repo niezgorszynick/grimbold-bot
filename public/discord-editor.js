@@ -5,7 +5,8 @@
 // Markdown (**like this**) passes through unchanged; pasted text is plain.
 //
 // window.DiscordEditor.create({ placeholder, label }) →
-//   { node, focus(), clear(), isEmpty(), markdown(), onSubmit(fn) }
+//   { node, focus(), clear(), isEmpty(), markdown(), onSubmit(fn), onFiles(fn) }
+// onFiles(fn): files pasted or dropped in the box go to fn([File]) (post-files.js).
 // toDiscordMarkdown(root) is also exported for tests (Node).
 
 (function (global) {
@@ -144,6 +145,7 @@
       'aria-label': label, 'data-placeholder': placeholder, spellcheck: 'true'
     });
     let submit = null;
+    let filesHandler = null; // onFiles: pasted or dropped files (post-files.js)
 
     const selectionInBox = () => {
       const selection = document.getSelection();
@@ -230,10 +232,14 @@
     // Paste and drop as plain text: the formatting is made here, not copied in.
     box.addEventListener('paste', event => {
       event.preventDefault();
+      const pasted = event.clipboardData && event.clipboardData.files ? [...event.clipboardData.files] : [];
+      if (pasted.length && filesHandler) { filesHandler(pasted); return; }
       const text = (event.clipboardData || global.clipboardData).getData('text/plain');
       document.execCommand('insertText', false, text);
     });
     box.addEventListener('drop', event => {
+      const dropped = event.dataTransfer && event.dataTransfer.files ? [...event.dataTransfer.files] : [];
+      if (dropped.length && filesHandler) { event.preventDefault(); filesHandler(dropped); return; }
       const text = event.dataTransfer && event.dataTransfer.getData('text/plain');
       if (!text) return;
       event.preventDefault();
@@ -255,7 +261,8 @@
       clear: () => { box.replaceChildren(); syncEmpty(); updateTools(); },
       isEmpty: () => !toDiscordMarkdown(box),
       markdown: () => toDiscordMarkdown(box),
-      onSubmit: fn => { submit = fn; }
+      onSubmit: fn => { submit = fn; },
+      onFiles: fn => { filesHandler = fn; }
     };
   }
 

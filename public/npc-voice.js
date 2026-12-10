@@ -118,6 +118,7 @@
       document.execCommand('insertText', false, glitch(range.toString()));
     });
     if (toolbar) toolbar.append(glitchButton);
+    const files = window.PostFiles.attach(editor, { onChange: () => updatePreview() });
     const counter = el('small', { className: 'muted voice-counter' });
 
     // ─── Preview ────────────────────────────────────────────────────────────
@@ -132,7 +133,7 @@
 
     function updatePreview() {
       const text = editor.markdown();
-      const html = text ? window.DiscordPreview.render(text) : '<div class="dp-line dp-empty">Your message shows here as Discord will show it.</div>';
+      const html = text ? window.DiscordPreview.render(text) : files.hasFiles() ? '' : '<div class="dp-line dp-empty">Your message shows here as Discord will show it.</div>';
       const limit = mode() === 'dm' ? dmLimit : limits.channel;
       counter.textContent = text.length + ' / ' + limit;
       counter.classList.toggle('is-over', text.length > limit);
@@ -143,7 +144,8 @@
           avatar(dmSender.avatarURL, dmSender.name),
           el('div', { className: 'dp-main' }, [
             el('div', { className: 'dp-head' }, [el('span', { className: 'dp-name', text: dmSender.name }), el('span', { className: 'dp-badge', text: 'APP' }), el('span', { className: 'dp-time', text: clock() })]),
-            el('div', { className: 'dp-content', html })
+            el('div', { className: 'dp-content', html }),
+            files.previewNode()
           ])
         ]));
       } else if (mode() === 'dm') {
@@ -151,14 +153,16 @@
         previewWhere.textContent = '✉️ In ' + (names.length ? names.join(', ') + (names.length === 1 ? "'s" : "'") : "a player's") + ' DMs, from ' + bot.name + (names.length > 1 ? ' (each gets their own)' : '');
         const embed = el('div', { className: 'dp-embed' }, [
           el('div', { className: 'dp-embed-author' }, [npc.portraitUrl ? el('img', { src: npc.portraitUrl, alt: '' }) : null, el('span', { text: npc.name })]),
-          el('div', { className: 'dp-embed-body', html })
+          el('div', { className: 'dp-embed-body', html }),
+          files.previewNode({ inCard: true })
         ]);
         embed.style.borderLeftColor = color.value;
         previewBody.replaceChildren(el('div', { className: 'dp-message' }, [
           avatar(bot.avatarURL, bot.name),
           el('div', { className: 'dp-main' }, [
             el('div', { className: 'dp-head' }, [el('span', { className: 'dp-name', text: bot.name }), el('span', { className: 'dp-badge', text: 'APP' }), el('span', { className: 'dp-time', text: clock() })]),
-            embed
+            embed,
+            files.previewNode({ besideCard: true })
           ])
         ]));
       } else {
@@ -167,7 +171,8 @@
           avatar(npc.portraitUrl || bot.avatarURL, npc.name),
           el('div', { className: 'dp-main' }, [
             el('div', { className: 'dp-head' }, [el('span', { className: 'dp-name', text: npc.name }), el('span', { className: 'dp-badge', text: 'APP' }), el('span', { className: 'dp-time', text: clock() })]),
-            el('div', { className: 'dp-content', html })
+            el('div', { className: 'dp-content', html }),
+            files.previewNode()
           ])
         ]));
       }
@@ -188,7 +193,7 @@
     // ─── Send ───────────────────────────────────────────────────────────────
     const send = el('button', { type: 'button', className: 'btn btn-gold', text: 'Post as ' + npc.name });
     send.addEventListener('click', async () => {
-      if (editor.isEmpty()) { status.textContent = 'Write something first.'; return; }
+      if (editor.isEmpty() && !files.hasFiles()) { status.textContent = 'Write something first.'; return; }
       const text = editor.markdown();
       const body = { target: mode(), text, color: color.value };
       if (mode() === 'dm') {
@@ -202,6 +207,8 @@
       send.disabled = true;
       status.textContent = 'Sending…';
       try {
+        body.fileIds = files.hasFiles() ? await files.upload(percent => { status.textContent = 'Uploading… ' + percent + '%'; }) : [];
+        if (body.fileIds.length) status.textContent = 'Sending…';
         const response = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not send.');
@@ -209,7 +216,7 @@
         const failed = result.results.filter(entry => !entry.ok);
         status.textContent = (ok.length ? (mode() === 'dm' ? 'Delivered to ' + ok.map(entry => entry.label).join(', ') + '.' : 'Posted' + (ok[0].webhook ? '.' : ' by Grimbold with the name on top: he needs the Manage Webhooks permission there to use ' + npc.name + "'s name and portrait.")) : '') +
           (failed.length ? ' Not delivered: ' + failed.map(entry => entry.label + ' (' + entry.error + ')').join(', ') + '.' : '');
-        if (ok.length) editor.clear();
+        if (ok.length) { editor.clear(); files.clear(); }
         updatePreview();
         await refresh();
       } catch (error) {
@@ -304,6 +311,7 @@
         channelOptions,
         dmOptions,
         editor.node,
+        files.node,
         el('div', { className: 'vitals-actions' }, [send, counter, status])
       ]),
       el('div', { className: 'voice-preview' }, [el('h4', { text: 'Preview' }), previewWhere, previewBody])

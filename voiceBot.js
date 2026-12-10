@@ -59,9 +59,10 @@ function requireReady() {
 }
 
 // A DM from the bot: plain text, as the bot itself.
-async function sendAsVoiceBot(discordId, content) {
+// files: [{ attachment, name }] (postFiles.js); content may then be empty.
+async function sendAsVoiceBot(discordId, content, files = []) {
   const user = await requireReady().users.fetch(String(discordId));
-  return user.send({ content, allowedMentions: { parse: [] } });
+  return user.send({ ...(content ? { content } : {}), ...(files.length ? { files } : {}), allowedMentions: { parse: [] } });
 }
 
 async function renameVoiceBot(name) {
