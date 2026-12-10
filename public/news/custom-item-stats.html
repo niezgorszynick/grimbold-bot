@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="news-date" content="2026-12-10">
+<title>Stats for Custom Items</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: one readable column, a shop-ledger feel; brass for the shop, slate ink for text, a DM section set apart by a tinted band. */
+  :root {
+    --bg: #f6f5f1;
+    --surface: #ffffff;
+    --ink: #22262b;
+    --muted: #5d636b;
+    --line: #dcd8cd;
+    --brass: #9a6b12;
+    --brass-soft: #f3e8cf;
+    --dm-band: #eceff3;
+    --code-bg: #efece4;
+    --font-display: "Alegreya SC", Georgia, "Times New Roman", serif;
+    --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+      --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+    --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+  .wrap { max-width: 760px; margin: 0 auto; padding-block: 40px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+  .band { background: var(--dm-band); border-block: 1px solid var(--line); }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.2; text-wrap: balance; margin: 0; }
+  h1 { font-size: 2.3rem; }
+  h2 { font-size: 1.6rem; color: var(--brass); }
+  h3 { font-size: 1.15rem; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 1.3em; display: grid; gap: 6px; }
+  section { display: grid; gap: 14px; }
+  .lede { color: var(--muted); font-size: 1.08rem; max-width: 62ch; }
+  .eyebrow { font: 600 0.78rem var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  .note { background: var(--brass-soft); border-left: 3px solid var(--brass); padding: 12px 14px; border-radius: 0 6px 6px 0; }
+  .cmds { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: baseline; }
+  .cmds dt { margin: 0; } .cmds dd { margin: 0; color: var(--muted); min-width: 0; }
+  .kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .kind { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+  .kind strong { font-family: var(--font-display); font-size: 1.05rem; }
+  .kind span { color: var(--muted); font-size: 0.92rem; }
+  .ask { font-size: 1.05rem; }
+  figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
+  figure img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #111214; }
+  figcaption { color: var(--muted); font-size: 0.9rem; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 480px) { h1 { font-size: 1.8rem; } .cmds { grid-template-columns: 1fr; } }
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:grid;gap:10px">
+    <span class="eyebrow">Grimbold's Emporium · 10 December 2026</span>
+    <h1>Stats for Custom Items</h1>
+    <p class="lede">A player asked for damage dice, DCs and other rules on custom items, so the sheet can now roll and count them. A homebrew wand can cast Fireball from its charges. A cursed ring can grant Fire resistance. A dragon-scale coat can be real armor. Before, all of this was only text.</p>
+  </header>
+
+  <section>
+    <h2>What a custom item can have</h2>
+    <p>Open a custom item in your inventory (the ones marked <strong>Custom</strong>). You edit it yourself, as you already do with weapon stats and bonuses. Your DM can edit it too.</p>
+    <figure>
+      <img src="/news/images/custom-item-stats-wand.png" alt="A custom item, Wand of Embers, open in the inventory. Its tags read Custom, +1 to spell attacks, Fireball and Ember Burst. The property Ember Burst shows DC 14 DEX and a 2d6 Fire roll link, with 1 use back at dawn. Under Spells and charges the wand has 7 charges back at dawn. Fireball is cast at level 4 for 3 charges, with DC 15 and attack +7. Burning Hands is cast at level 1, 2 of 2 left, back on a Short Rest, with the character's DC. The bonuses are +1 to spell attacks and Resistance to Fire damage." width="960" height="1354" loading="lazy">
+      <figcaption>A homebrew wand with charges, two spells, a property that rolls, and bonuses.</figcaption>
+    </figure>
+    <div class="kinds" style="grid-template-columns:repeat(auto-fit,minmax(128px,1fr))">
+      <div class="kind"><strong>🪄 Spells</strong><span>Spells from the rules, each cast at a set level, with no spell slot.</span></div>
+      <div class="kind"><strong>⚡ Charges</strong><span>One pool on the item (up to 50), back at dawn or after a rest.</span></div>
+      <div class="kind"><strong>🎲 Rolls</strong><span>A property can make an attack, force a saving throw, deal damage or heal.</span></div>
+      <div class="kind"><strong>🛡 Armor</strong><span>Light, medium or heavy armor, or a shield.</span></div>
+      <div class="kind"><strong>✨ Bonuses</strong><span>AC, spell attack and DC, ability scores, resistances and immunities.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Spells and charges</h2>
+    <ul>
+      <li>Under <strong>Give it spells or charges</strong>, pick a spell from the list and the level it's cast at. You can give an item up to 8 spells.</li>
+      <li>Each spell is paid for in one of three ways:
+        <ul>
+          <li><strong>Its own uses</strong>: for example 2 uses that come back after a Short Rest.</li>
+          <li><strong>Costs charges</strong>: it takes charges from the item's pool. Fireball might cost 3 of the wand's 7.</li>
+          <li><strong>At will</strong>: it can be cast any number of times.</li>
+        </ul>
+      </li>
+      <li>A spell can use <strong>your character's</strong> spell save DC and attack bonus, or the <strong>item's own fixed numbers</strong>, as many printed items do (for example DC 15, +7).</li>
+      <li>The item shows up on your <strong>Spells</strong> tab under its own name. Press <strong>Cast</strong> as with any spell: it spends the use or the charges and uses no slot. When nothing is left, the tab tells you what is missing.</li>
+      <li>Uses and charges appear on the <strong>Resources</strong> card, and they come back with the rest or the dawn you chose.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Properties that roll</h2>
+    <ul>
+      <li>When you add or edit a property, tick <strong>It rolls</strong>. Then choose an <strong>attack</strong>, a <strong>saving throw</strong> (which save and what DC), up to 3 <strong>damage</strong> dice with their types, or <strong>healing</strong> dice.</li>
+      <li>The attack and the DC can use your <strong>proficiency bonus with an ability</strong> (for example your spellcasting ability), or <strong>fixed numbers</strong>.</li>
+      <li>The property then shows its DC and 🎲 links. Click a link to roll, as with any other roll on the sheet.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Armor, AC and other bonuses</h2>
+    <ul>
+      <li>Use <strong>Give it armor stats</strong> to make an item light armor (base 11, + DEX), medium armor (base 14, + DEX up to 2), heavy armor (base 16) or a shield (+2). You can change the numbers, add a Strength requirement, and give it Disadvantage on Stealth.</li>
+      <li>Press <strong>Wear</strong> to put it on. Your AC counts it like shop armor: only one armor and one shield at a time. Give magic armor its +1 as an AC bonus.</li>
+      <li>There are new kinds of <strong>bonus</strong>: <strong>AC</strong>, <strong>spell attacks</strong>, <strong>spell save DC</strong>, an <strong>ability score</strong> (raised, or set to a value such as Strength 19), <strong>resistance, immunity or vulnerability</strong> to a damage type, and <strong>immunity to a condition</strong>.</li>
+      <li>Resistances and immunities show up with your defenses on the sheet and at the adventure table. As with all item bonuses, they apply only while the item is <strong>in use</strong>.</li>
+    </ul>
+    <p class="note">Two things the sheet can't do yet: a spell can't be cast at a higher level by spending more charges, and charges come back in full rather than by a roll such as 1d6+1. If your item works that way, keep track of it by hand for now.</p>
+  </section>
+</div>
+</body>
+</html>
