@@ -1767,6 +1767,14 @@ const MIGRATIONS = [
       db.prepare("INSERT INTO config (key, value) VALUES ('legends_readers', ?) ON CONFLICT(key) DO NOTHING")
         .run(JSON.stringify(['280626176341442570']));
     }
+  },
+  {
+    // What a catalog item does on a sheet: weapon or armor stats, bonuses,
+    // properties, charges and spells, as JSON (rules/itemMechanics.js).
+    version: 68,
+    up(db) {
+      addColumn(db, 'catalog', 'mechanics', 'TEXT');
+    }
   }
 ];
 

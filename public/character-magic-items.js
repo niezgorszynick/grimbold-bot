@@ -276,20 +276,19 @@
     // Raised scores and save/check bonuses for the sheet's numbers (characterSheet.js).
     window.magicItemEffects = view.effects;
     if (window.applyMagicItemEffects) window.applyMagicItemEffects(view.effects);
-    root.hidden = !view.items.length && !view.canGrant;
-    if (root.hidden) return;
+    // The tab's search, filter and order (public/character-items.js).
+    const shown = window.sheetItems ? window.sheetItems.pick('magic', view.items) : view.items;
     const summary = effectsSummary(view.effects);
     root.replaceChildren(...[
       el('div', { className: 'spell-source-header' }, [
-        el('h4', { text: 'Magic Items' }),
         el('span', { className: 'muted', text: 'Attuned ' + view.attuned + '/' + view.attunementLimit })
       ]),
       summary.length ? el('p', { className: 'small' }, [el('strong', { text: 'Active effects: ' }), summary.join(' · ')]) : null,
       view.effects.notes.length ? el('p', { className: 'muted small', text: view.effects.notes.join(' ') }) : null,
       summary.length && view.effects.ac ? el('p', { className: 'muted small', text: 'AC bonuses are not added to the Armor Class field automatically; add them there if they apply.' }) : null,
-      view.items.length
-        ? el('div', {}, view.items.map(itemRow))
-        : el('p', { className: 'muted small', text: 'No magic items yet.' }),
+      shown.length
+        ? el('div', {}, shown.map(itemRow))
+        : el('p', { className: 'muted small', text: view.items.length ? 'No magic item matches.' : 'No magic items yet.' }),
       view.canGrant ? renderGrant() : null,
       el('p', { className: 'sheet-message' + (isError ? ' is-error' : ''), role: 'status', 'aria-live': 'polite', text: message })
     ].filter(Boolean));
@@ -312,11 +311,11 @@
       if (view.canGrant && !itemNames) await loadNames();
       render();
     } catch (error) {
-      root.hidden = false;
       root.replaceChildren(el('p', { className: 'alert red', text: error.message }));
     }
   }
 
+  window.drawCharacterMagicItems = render;
   window.refreshCharacterMagicItems = load;
   load();
 })();

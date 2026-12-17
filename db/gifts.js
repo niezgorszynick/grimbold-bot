@@ -117,8 +117,7 @@ function listGifts({ limit = 100 } = {}) {
 // bonuses and properties go with it).
 function receiveInventoryRow(sheetData, row, quantity) {
   const inventory = (Array.isArray(sheetData.inventory) ? sheetData.inventory : []).map(entry => ({ ...entry }));
-  const special = entry => Boolean(entry.nickname || entry.weapon || (Array.isArray(entry.bonuses) && entry.bonuses.length) ||
-    (Array.isArray(entry.properties) && entry.properties.length));
+  const special = entry => Boolean(entry.nickname || rules.mechanicsOf(entry));
   const plain = !special(row);
   const stack = plain && inventory.find(entry => entry && entry.name && !special(entry) &&
     entry.name.toLowerCase() === row.name.toLowerCase() && (entry.description || '') === (row.description || '') &&

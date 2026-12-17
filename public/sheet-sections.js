@@ -20,7 +20,7 @@
     { key: 'vitals', label: 'Hit Points, Rests & Resources', icon: '❤️', sections: ['vitals', 'resources', 'wildShape', 'familiar'] },
     { key: 'attacks', label: 'Actions & Attacks', icon: '⚔️', sections: ['attacks'] },
     { key: 'spells', label: 'Spells', icon: '✨', sections: ['spells'] },
-    { key: 'inventory', label: 'Inventory & Magic Items', icon: '🎒', sections: ['equipment', 'magicItems'] },
+    { key: 'inventory', label: 'Inventory & Magic Items', icon: '🎒', sections: ['equipment'] },
     { key: 'features', label: 'Features & Traits', icon: '📜', sections: ['features'] },
     { key: 'proficiencies', label: 'Proficiencies & Languages', icon: '🛠️', sections: ['proficiencies'] },
     { key: 'speak', label: 'Speak in Discord', icon: '💬', sections: ['speak'] },

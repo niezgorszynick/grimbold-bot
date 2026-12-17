@@ -356,13 +356,18 @@ module.exports = function renderCharacterSheetTab(ctx) {
               <div id="cs_purse" class="purse" data-character-id="${Number(characterToEdit.id)}"></div>
               <script src="/admin/assets/character-purse.js" defer></script>
               <script src="/admin/assets/gift-form.js" defer></script>
+              <!-- Two tabs (Equipment, Magic items) with one search, filter and sort bar. -->
+              <div id="cs_item_tabs"></div>
               <div id="cs_inventory" class="inventory" data-character-id="${Number(characterToEdit.id)}">Loading items...</div>
+              <div id="cs_magic_items" class="magic-items" data-character-id="${Number(characterToEdit.id)}" hidden>Loading magic items...</div>
+              <script src="/admin/assets/character-items.js" defer></script>
               <script src="/admin/assets/rules-text.js" defer></script>
               <script src="/admin/assets/character-inventory.js" defer></script>
+              <script src="/admin/assets/character-magic-items.js" defer></script>
               <label class="sheet-notes-label">Other notes (saved with the sheet)<textarea id="cs_equipment" rows="3" maxlength="10000" placeholder="Coins on the side, borrowed gear, things left at the inn..."></textarea></label>
               </section>
             </div>
-            <!-- Features, magic items and spells: a third column on wide screens, under the other two below that. -->
+            <!-- Features and spells: a third column on wide screens, under the other two below that. -->
             <div class="sheet-col sheet-col-side">
               <section class="sheet-card sheet-features-card" data-collapse="features">
               <h4>Class Features &amp; Species Traits</h4>
@@ -371,9 +376,6 @@ module.exports = function renderCharacterSheetTab(ctx) {
               <script src="/admin/assets/subclass-features.js" defer></script>
               <label class="sheet-notes-label">Additional notes<textarea id="cs_features" rows="5" maxlength="10000" placeholder="Record additional features, choices, or reminders..."></textarea></label>
               </section>
-              <!-- Magic Items right after Equipment & Items, before the (often long) spell list. -->
-              <section id="cs_magic_items" data-collapse="magicItems" class="sheet-card magic-items" data-character-id="${Number(characterToEdit.id)}" hidden></section>
-              <script src="/admin/assets/character-magic-items.js" defer></script>
               <section id="cs_spells" data-collapse="spells" class="sheet-card spells" data-character-id="${Number(characterToEdit.id)}" data-is-admin="${isAdmin ? 'true' : 'false'}" hidden></section>
               <script src="/admin/assets/character-spells.js" defer></script>
             </div>

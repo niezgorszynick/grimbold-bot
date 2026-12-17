@@ -34,7 +34,7 @@ module.exports = function renderItemsTab(ctx) {
   // What opens when someone clicks an item's name (views/shopItemDetails.js), by item id.
   const details = {};
   const shelfRow = item => {
-            const about = shopItemDetails(item);
+            const about = shopItemDetails(item, db.catalogMechanicsByName(item.name));
             if (about) details[item.id] = { name: item.name, ...about };
             const finalPrice = shopModifier ? applyModifier(item.price, shopModifier) : item.price;
             const hasPriceChange = shopModifier && shopModifier.percent !== 0 && finalPrice !== item.price;

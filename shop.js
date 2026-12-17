@@ -46,17 +46,20 @@ function addToSheet(sheetJson, itemName, quantity, source = 'shop') {
   } catch {
     sheet = {};
   }
-  const magic = rules.matchMagicItem(itemName);
-  if (magic && (magic.variant || !magic.item.variants.length)) {
+  // What the item does, set on the Catalog tab (rules/itemMechanics.js).
+  const mechanics = db.catalogMechanicsByName(itemName);
+  if (rules.goesToMagicItems(itemName, mechanics)) {
     const magicItems = rules.grantMagicItem(sheet, { name: itemName, quantity, source });
     return JSON.stringify({ ...sheet, magicItems });
   }
   const inventory = Array.isArray(sheet.inventory) ? sheet.inventory.map(row => ({ ...row })) : [];
-  const added = { name: itemName, quantity, source };
-  // Bought gear stacks only with gear that can be sold the same way.
-  const existing = inventory.find(row => row.name === itemName && !row.description && !row.nickname && rules.sameSaleStatus(row, added));
+  const rows = rules.rowsWithMechanics({ name: itemName, quantity, source }, mechanics);
+  // Bought gear stacks only with gear that does the same and can be sold the
+  // same way; items whose uses are counted stay apart.
+  const existing = rules.mechanicsAreTracked(mechanics) ? null : inventory.find(row => row.name === itemName && !row.description && !row.nickname &&
+    rules.mechanicsSignature(row) === rules.mechanicsSignature(mechanics) && rules.sameSaleStatus(row, rows[0]));
   if (existing) existing.quantity += quantity;
-  else inventory.push(added);
+  else inventory.push(...rows);
   return JSON.stringify({ ...sheet, inventory });
 }
 

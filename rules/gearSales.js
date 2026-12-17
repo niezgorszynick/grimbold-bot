@@ -20,7 +20,8 @@ const SELL_SHARE = 0.5;
 const PAID_SOURCES = ['shop', 'gift', 'class', 'background'];
 const FULL_VALUE_CATEGORY = /\b(trade goods?|gems?|gemstones?|jewel(?:ry|s)?|art objects?)\b/i;
 
-const isCustom = row => row.source === 'custom' || Boolean(row.weapon) || (Array.isArray(row.bonuses) && row.bonuses.length > 0);
+// fromCatalog: its stats came with it from the catalog, which has a price for it.
+const isCustom = row => row.source === 'custom' || (!row.fromCatalog && Boolean(row.weapon)) || (!row.fromCatalog && Array.isArray(row.bonuses) && row.bonuses.length > 0);
 
 // Paid for or given (not added by the player themselves).
 function isPaidFor(row) {

@@ -620,12 +620,33 @@ router.post('/characters/:id/magic-items', (req, res) => {
 router.get('/catalog/sheet-items', (req, res) => {
   if (!getSessionApiUser(req)) return res.status(401).json({ error: 'Unauthorized' });
   // Magic items are flagged: adding one puts it in Magic Items.
-  const items = db.getCatalogForSheets().map(item => {
-    const magic = rules.matchMagicItem(item.name);
-    return { ...item, magic: Boolean(magic && (magic.variant || !magic.item.variants.length)) };
-  });
+  const items = db.getCatalogForSheets().map(({ mechanics, ...item }) => ({ ...item, magic: rules.goesToMagicItems(item.name, rules.parseMechanics(mechanics)) }));
   return res.json({ items });
 });
+
+// What a catalog item does on a sheet (db/catalogMechanics.js), for those who
+// run the shop: the same view and actions as a sheet's equipment list.
+function catalogMechanicsRoute(action) {
+  return (req, res) => {
+    const user = getSessionApiUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    if (!db.canManageShop(user)) return res.status(403).json({ error: 'Forbidden.' });
+    try {
+      return res.json(action(req));
+    } catch (error) {
+      if (error instanceof TypeError) {
+        console.error('Catalog item stats failed:', error);
+        return res.status(500).json({ error: 'Could not update the item.' });
+      }
+      return res.status(error.message === 'Catalog item not found.' ? 404 : 400).json({ error: error.message });
+    }
+  };
+}
+router.get('/catalog/:id/mechanics', catalogMechanicsRoute(req => db.getCatalogMechanics(req.params.id)));
+router.post('/catalog/:id/mechanics', catalogMechanicsRoute(req => {
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  return db.changeCatalogMechanics({ id: req.params.id, action: body.action, params: body });
+}));
 
 router.get('/characters/:id/inventory', (req, res) => {
   const user = getSessionApiUser(req);

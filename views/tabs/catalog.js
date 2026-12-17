@@ -32,6 +32,12 @@ function shopFieldsHtml(item) {
     </div>`;
 }
 
+// ⚙️ on items that do something on a sheet, with what.
+function statsTag(item) {
+  const lines = rules.isKnownMagicItem(item.name) ? [] : rules.describeMechanics(rules.parseMechanics(item.mechanics), item.name);
+  return lines.length ? ` <span class="tag" title="${escapeHtml(lines.join('\n'))}">⚙️</span>` : '';
+}
+
 const gp = cp => formatCp(cp);
 
 // Suggested rarity, price, availability and level for catalog rows, for a DM to tick and apply.
@@ -70,6 +76,22 @@ function reviewHtml(review) {
         </table>
         <button type="submit" class="btn btn-green">Apply ticked changes</button>
       </form>
+    </div>`;
+}
+
+// What the item does on a sheet: the sheet's own editors for a custom item
+// (public/character-inventory.js), saved to the catalog through
+// /api/catalog/:id/mechanics, apart from the form above.
+function mechanicsHtml(item) {
+  const known = rules.isKnownMagicItem(item.name);
+  return `
+    <div class="card" id="catalog-mechanics">
+      <h3>⚙️ What it does on the character sheet</h3>
+      ${known
+        ? `<p class="muted small">The rules already know ${escapeHtml(item.name)}: it goes to the sheet's Magic Items with its own effects, so there is nothing to set here. A homebrew version needs a name of its own.</p>`
+        : `<p class="muted small">Weapon or armor stats, bonuses, properties, charges and spells. Whoever buys it, is given it from the shop or adds it from the catalog gets them on their sheet. Each part has its own button and saves at once (Save Changes above is for the rest). Ones already on a sheet stay as they are.</p>
+           <div id="catalog_item_stats" data-catalog-id="${Number(item.id)}">Loading…</div>
+           <script src="/admin/assets/character-inventory.js" defer></script>`}
     </div>`;
 }
 
@@ -169,6 +191,7 @@ module.exports = function renderCatalogTab(ctx) {
           <button type="submit" class="btn btn-green">Save Changes</button>
         </form>
       </div>
+      ${mechanicsHtml(itemToEdit)}
     `;
   } else {
     formSectionHtml = `
@@ -288,6 +311,7 @@ module.exports = function renderCatalogTab(ctx) {
             <textarea name="description" rows="2" placeholder="Full English lore / mechanical description..." required style="width: 100%;"></textarea>
           </div>
           <button type="submit" class="btn btn-green">Add to Catalog</button>
+          <button type="submit" name="next" value="mechanics" class="btn btn-secondary" title="Adds the item, then opens its weapon or armor stats, bonuses, properties, charges and spells">Add, then set what it does ⚙️</button>
         </form>
       </div>
     `;
@@ -318,7 +342,7 @@ module.exports = function renderCatalogTab(ctx) {
           ${catalogItems.map(c => `
             <tr data-search="${escapeHtml(`${c.name} ${c.category} ${c.description || ''}`.toLowerCase())}" data-category="${escapeHtml(c.category)}" data-tier="${escapeHtml(c.tier)}" data-rarity="${escapeHtml(c.rarity || 'Mundane')}" data-availability="${c.availability === 'adventure' ? 'Adventure only' : 'Shop'}" data-level="${Number(c.min_level)}">
               <td data-sort="${c.id}">${c.id}</td>
-              <td data-sort="${escapeHtml(c.name)}"><strong>${escapeHtml(c.name)}</strong></td>
+              <td data-sort="${escapeHtml(c.name)}"><strong>${escapeHtml(c.name)}</strong>${statsTag(c)}</td>
               <td data-sort="${escapeHtml(c.category)}">${escapeHtml(c.category)}</td>
               <td data-sort="${c.tier}"><span class="tag">${c.tier}</span></td>
               <td data-sort="${rules.SHOP_RARITIES.indexOf(c.rarity)}">${c.rarity ? escapeHtml(c.rarity) : '<span class="muted">—</span>'}</td>

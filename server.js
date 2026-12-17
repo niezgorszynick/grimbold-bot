@@ -73,6 +73,7 @@ const ADMIN_ASSETS = {
   'character-levelup.js': path.join(__dirname, 'public', 'character-levelup.js'),
   'character-spells.js': path.join(__dirname, 'public', 'character-spells.js'),
   'character-magic-items.js': path.join(__dirname, 'public', 'character-magic-items.js'),
+  'character-items.js': path.join(__dirname, 'public', 'character-items.js'),
   'character-inventory.js': path.join(__dirname, 'public', 'character-inventory.js'),
   'gift-form.js': path.join(__dirname, 'public', 'gift-form.js'),
   'character-combat.js': path.join(__dirname, 'public', 'character-combat.js'),
@@ -272,7 +273,7 @@ router.post('/catalog/add', (req, res) => {
       throw new Error('Total base price must be at least 1 copper piece (1 cp).');
     }
 
-    db.addCatalogItem({
+    const added = db.addCatalogItem({
       name,
       category,
       tier,
@@ -285,7 +286,10 @@ router.post('/catalog/add', (req, res) => {
       availability
     });
 
-    res.redirect('/admin?tab=catalog&status=catalog_added');
+    // "Add, then set what it does": on to the new item's editors.
+    res.redirect(req.body.next === 'mechanics'
+      ? `/admin?tab=catalog&edit_catalog=${Number(added.lastInsertRowid)}&status=catalog_added#catalog-mechanics`
+      : '/admin?tab=catalog&status=catalog_added');
   } catch (err) {
     res.redirect(`/admin?tab=catalog&err=${encodeURIComponent(err.message)}`);
   }

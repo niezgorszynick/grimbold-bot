@@ -358,6 +358,16 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .inventory { display: grid; gap: 8px; }
 .inventory-list, .inventory-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .inventory-list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); column-gap: 28px; align-items: start; }
+/* Equipment & Items: the tabs and the filter bar (public/character-items.js). */
+.item-tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; border-bottom: 1px solid #3b3e45; }
+.item-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: #b5bac1; cursor: pointer; font: inherit; font-weight: 600; padding: 6px 2px; }
+.item-tab:hover { color: #fff; }
+.item-tab[aria-selected="true"] { color: #fff; border-bottom-color: #5865f2; }
+.item-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.item-filters[hidden], .item-filters [hidden], .sheet-equipment > #cs_inventory[hidden], .sheet-equipment > #cs_magic_items[hidden] { display: none; }
+.item-filters input[type=search] { flex: 1 1 160px; min-width: 0; }
+.item-filters input[type=search], .item-filters select { padding: 5px 6px; background: #2b2d31; border: 1px solid #3f4147; border-radius: 4px; color: #dbdee1; }
+.item-filters select { max-width: 170px; }
 /* Notes boxes grow with their text instead of scrolling. */
 .sheet-card textarea.is-autosized { overflow: hidden; resize: none; }
 .inventory-row { border-bottom: 1px solid #2b2d31; padding: 4px 0; }
@@ -673,7 +683,6 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
   .character-sheet-full .point-buy-card { order: 10; }
   .character-sheet-full .sheet-features-card { order: 11; }
   .character-sheet-full .sheet-equipment { order: 12; }
-  .character-sheet-full #cs_magic_items { order: 13; }
   .character-sheet-full > #cs_speak { order: 14; margin: 0; }
 
   /* Dice: a slim bar along the bottom; Adv/Dis stay visible when it's folded. */

@@ -1,11 +1,15 @@
 // public/character-inventory.js — The equipment list on the character sheet:
 // items from the shop catalog or custom items, each with its description
 // (click the name; hovering shows a preview). The server checks every change.
+// On the Catalog tab (#catalog_item_stats) only the editors show, for what a
+// catalog item does; the server gives it as a list of one item.
 
 (function () {
-  const root = document.getElementById('cs_inventory');
+  const root = document.getElementById('cs_inventory') || document.getElementById('catalog_item_stats');
   if (!root) return;
   const characterId = Number(root.dataset.characterId);
+  const catalogId = Number(root.dataset.catalogId) || null;
+  const endpoint = catalogId ? '/api/catalog/' + catalogId + '/mechanics' : '/api/characters/' + characterId + '/inventory';
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -114,7 +118,7 @@
   }
 
   async function request(method, body) {
-    const response = await fetch('/api/characters/' + characterId + '/inventory', {
+    const response = await fetch(endpoint, {
       method,
       headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body ? JSON.stringify(body) : undefined
@@ -234,6 +238,17 @@
   // Roll buttons for a property's attack, damage and healing (db/dice.js itemProp:<id>:…).
   function propertyRollLinks(property) {
     if (!property.roll) return null;
+    // In the catalog there is no character to roll with: just what it rolls.
+    if (catalogId) {
+      const { attack, save, damage, healing } = property.roll;
+      const from = key => (key === 'spell' ? 'spellcasting' : key.toUpperCase());
+      return el('p', { className: 'muted small', text: [
+        attack ? 'Attack ' + (attack.mode === 'fixed' ? (attack.bonus >= 0 ? '+' : '') + attack.bonus : 'PB + ' + from(attack.from)) : '',
+        save ? ABILITY_NAME[save.ability] + ' save, DC ' + (save.mode === 'fixed' ? save.dc : '8 + PB + ' + from(save.from)) : '',
+        damage.map(part => part.dice + ' ' + part.type).join(' + '),
+        healing ? 'heals ' + healing : ''
+      ].filter(Boolean).join(' · ') });
+    }
     const links = [];
     if (property.numbers && property.numbers.attackBonus !== null) {
       links.push(el('button', { type: 'button', className: 'roll-link', 'data-roll': 'itemProp:' + property.id + ':attack', text: '🎯 ' + (property.numbers.attackBonus >= 0 ? '+' : '') + property.numbers.attackBonus }));
@@ -283,7 +298,7 @@
       item.properties.length ? el('ul', { className: 'item-property-list' }, item.properties.map(property => el('li', {}, [
         el('p', {}, [el('strong', { text: property.name + '. ' }), property.text]),
         propertyRollLinks(property),
-        property.uses ? el('p', { className: 'muted small', text: property.usesText + ' · ' + (property.uses.max - property.used) + ' left (tick them off on the Resources card)' }) : null,
+        property.uses ? el('p', { className: 'muted small', text: property.usesText + (catalogId ? '' : ' · ' + (property.uses.max - property.used) + ' left (tick them off on the Resources card)') }) : null,
         el('span', { className: 'vitals-actions' }, [
           button('Edit', () => { editingProperty.set(key, property.id); render(); }, 'btn btn-small btn-secondary'),
           button('Remove', () => { if (window.confirm('Remove ' + property.name + ' from ' + (item.nickname || item.name) + '?')) save(current.filter(entry => entry.id !== property.id)); }, 'btn btn-small btn-secondary')
@@ -539,8 +554,8 @@
     const refreshPreview = () => {
       clearTimeout(timer);
       timer = setTimeout(async () => {
-        // Not a weapon (yet): nothing to work out.
-        if (editor.hidden) return;
+        // Not a weapon (yet), or no character to work it out for.
+        if (editor.hidden || catalogId) return;
         const mine = ++sequence;
         try {
           const response = await fetch('/api/characters/' + characterId + '/inventory/preview-weapon', {
@@ -642,7 +657,7 @@
         bonus.text, ' ',
         button('✕', () => save(current.filter((_, other) => other !== index)), 'btn btn-small btn-secondary', { 'aria-label': 'Remove ' + bonus.text, title: 'Remove' })
       ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, +1 AC, +1 to spell attacks, Strength 19, Resistance to Fire damage, +1 to attacks in Wild Shape…' }),
-      item.bonuses.length ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
+      item.bonuses.length && !catalogId ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
       el('div', { className: 'vitals-actions' }, [fields.element, button('+ Add bonus', () => save([...current, fields.value()]))])
     ]);
   }
@@ -800,13 +815,14 @@
     };
     const howText = spell => (spell.use === 'atWill' ? 'at will'
       : spell.use === 'charges' ? spell.cost + ' charge' + (spell.cost === 1 ? '' : 's')
+        : catalogId ? spell.uses.max + ' use' + (spell.uses.max === 1 ? '' : 's') + ', back ' + RECOVERY_SHORT[spell.uses.recovery]
         : (spell.uses.max - spell.used) + ' of ' + spell.uses.max + ' left, back ' + RECOVERY_SHORT[spell.uses.recovery]);
     return el('div', { className: 'item-properties item-spells' }, [
       el('h5', { text: 'Spells and charges' }),
       el('div', { className: 'vitals-actions' }, [
         el('label', { className: 'creator-check' }, [hasCharges, ' Charges: ', chargeMax, ' ', chargeBack]),
         saveCharges,
-        item.charges ? el('span', { className: 'muted small', text: (item.charges.max - item.charges.used) + ' of ' + item.charges.max + ' left (Resources card)' }) : null
+        item.charges && !catalogId ? el('span', { className: 'muted small', text: (item.charges.max - item.charges.used) + ' of ' + item.charges.max + ' left (Resources card)' }) : null
       ]),
       item.spells.length ? el('ul', { className: 'item-property-list' }, item.spells.map(spell => el('li', {}, [
         el('p', {}, [
@@ -869,14 +885,34 @@
 
   const blockedCount = () => view.items.filter(item => item.playerSaleBlocked).length;
 
+  const messageLine = () => el('p', { className: 'sheet-message' + (isError ? ' is-error' : ''), role: 'status', 'aria-live': 'polite', text: message });
+
+  // The Catalog tab: the one item's editors, without a sheet around them.
+  function renderCatalogItem() {
+    const item = view.items[0];
+    const key = 'catalog';
+    root.replaceChildren(...[
+      messageLine(),
+      (item.weapon || item.armor) && item.gear ? el('p', { className: 'small gear-stats', text: item.gear.stats }) : null,
+      item.armor ? null : weaponEditor(item),
+      item.weapon ? null : armorEditor(item),
+      propertyEditor(item, key),
+      spellsEditor(item, key),
+      bonusEditor(item)
+    ].filter(Boolean));
+  }
+
   function render() {
     if (!view) return;
+    if (catalogId) { renderCatalogItem(); return; }
     const toggle = (value, text) => button(text, () => { mode = mode === value ? null : value; render(); },
       'btn btn-small' + (mode === value ? ' btn-gold' : ''), { 'aria-pressed': String(mode === value) });
+    // The tab's search, filter and order (public/character-items.js).
+    const shown = window.sheetItems ? window.sheetItems.pick('inventory', view.items) : view.items;
     root.replaceChildren(...[
-      view.items.length
-        ? el('ul', { className: 'inventory-list' }, view.items.map(itemRow))
-        : el('p', { className: 'muted small', text: 'No items yet.' }),
+      shown.length
+        ? el('ul', { className: 'inventory-list' }, shown.map(itemRow))
+        : el('p', { className: 'muted small', text: view.items.length ? 'No equipment matches.' : 'No items yet.' }),
       el('div', { className: 'vitals-actions inventory-modes' }, [toggle('catalog', '+ From catalog'), toggle('custom', '+ Custom item'),
         // DMs: every catalog item the player can't sell yet, in one go.
         view.isAdmin && blockedCount() ? button('🪙 Let the player sell all ' + blockedCount() + ' blocked', () => {
@@ -884,7 +920,7 @@
         }, 'btn btn-small btn-secondary', { title: 'Catalog items the sheet counts as not paid for (added by hand, starting gear after a rebuild, an old sheet)' }) : null]),
       mode === 'catalog' ? renderCatalogPicker() : null,
       mode === 'custom' ? renderCustomForm() : null,
-      el('p', { className: 'sheet-message' + (isError ? ' is-error' : ''), role: 'status', 'aria-live': 'polite', text: message })
+      messageLine()
     ].filter(Boolean));
   }
 
@@ -897,6 +933,7 @@
     }
   }
 
+  window.drawCharacterInventory = render;
   window.refreshCharacterInventory = load;
   load();
 })();

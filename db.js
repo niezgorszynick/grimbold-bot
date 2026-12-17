@@ -19,6 +19,7 @@ module.exports = {
   ...require('./db/spells'),
   ...require('./db/magicItems'),
   ...require('./db/inventory'),
+  ...require('./db/catalogMechanics'),
   ...require('./db/combat'),
   ...require('./db/roster'),
   ...require('./db/activeAdventures'),

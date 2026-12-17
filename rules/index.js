@@ -47,6 +47,7 @@ module.exports = {
   ...require('./itemBonuses'),
   ...require('./itemProperties'),
   ...require('./itemSpells'),
+  ...require('./itemMechanics'),
   ...require('./vitals'),
   ...require('./content')
 };

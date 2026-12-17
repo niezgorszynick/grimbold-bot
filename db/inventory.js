@@ -55,7 +55,7 @@ function cleanQuantity(value) {
 // Shop catalog items a sheet can add (services such as lodging excluded).
 function getCatalogForSheets() {
   return db.prepare(`
-    SELECT id, name, category, description, base_price_cp, rarity, tier FROM catalog WHERE tier != 'service' ORDER BY name COLLATE NOCASE
+    SELECT id, name, category, description, base_price_cp, rarity, tier, mechanics FROM catalog WHERE tier != 'service' ORDER BY name COLLATE NOCASE
   `).all();
 }
 
@@ -185,6 +185,74 @@ function withoutStaleUses(sheetData, inventory) {
     .filter(([key]) => !/^item(Prop|Spell|Charges):/.test(key) || kept.has(key)));
 }
 
+// Changes what one item does (weapon or armor stats, bonuses, properties,
+// charges and spells) in place, for a sheet's row or a catalog item
+// (db/catalogMechanics.js). Returns the message, or null for other actions.
+const STAT_ACTIONS = ['setWeapon', 'setArmor', 'setBonuses', 'useBonuses', 'setProperties', 'setSpells'];
+function editItemStats(row, action, params) {
+  if (action === 'setWeapon') {
+    // Weapon stats for a custom item (null makes it a plain item again).
+    if (row.source !== 'custom') throw new Error('Only custom items get their own weapon stats; give a catalog weapon a nickname instead.');
+    if (params.weapon) {
+      if (row.armor) throw new Error(`${row.name} is armor; take its armor stats off first.`);
+      row.weapon = rules.validateCustomWeapon(params.weapon);
+      if (typeof row.equipped !== 'boolean') row.equipped = true;
+    } else {
+      delete row.weapon;
+      delete row.equipped;
+    }
+    return row.weapon ? `${row.name}: weapon stats saved.` : `${row.name} is no longer a weapon.`;
+  } else if (action === 'setBonuses' || action === 'useBonuses') {
+    // Custom bonuses (+2 to History, Advantage on Religion) and whether the
+    // item is in use (worn, held close) so they apply.
+    if (action === 'setBonuses') {
+      const bonuses = rules.validateItemBonuses(params.bonuses);
+      if (bonuses.length) row.bonuses = bonuses;
+      else {
+        delete row.bonuses;
+        delete row.bonusesActive;
+      }
+      return bonuses.length ? `${row.name}: bonuses saved.` : `${row.name} has no bonuses now.`;
+    } else {
+      row.bonusesActive = Boolean(params.active);
+      return row.bonusesActive ? `${row.name} is in use: its bonuses apply.` : `${row.name} is put away: its bonuses don't apply.`;
+    }
+  } else if (action === 'setProperties') {
+    // What the item does, written out (a Sylvan Talon's Fey speech and Secret Message).
+    const properties = rules.validateItemProperties(params.properties);
+    if (properties.length) row.properties = properties;
+    else delete row.properties;
+    return properties.length ? `${row.nickname || row.name}: properties saved.` : `${row.nickname || row.name} has no properties now.`;
+  } else if (action === 'setArmor') {
+    // Armor or shield stats for a custom item (null makes it a plain item again).
+    if (row.source !== 'custom') throw new Error('Only custom items get their own armor stats.');
+    if (params.armor) {
+      if (row.weapon) throw new Error(`${row.name} is a weapon; take its weapon stats off first.`);
+      row.armor = rules.validateCustomArmor(params.armor);
+      // New armor waits until it is put on.
+      if (typeof row.equipped !== 'boolean') row.equipped = false;
+    } else {
+      delete row.armor;
+      delete row.equipped;
+    }
+    return row.armor ? `${row.name}: ${row.armor.type === 'shield' ? 'shield' : 'armor'} stats saved${row.equipped ? '' : '; put it on with Wear'}.` : `${row.name} is no longer armor.`;
+  } else if (action === 'setSpells') {
+    // Charges and the spells cast from the item (a wand, a staff, a ring).
+    const charges = rules.validateItemCharges(params.charges);
+    const spells = rules.validateItemSpells(params.spells, charges);
+    if (charges) row.charges = charges;
+    else delete row.charges;
+    if (spells.length) row.spells = spells;
+    else delete row.spells;
+    if ((charges || spells.length) && !row.uid) row.uid = rules.newItemUid();
+    if (!charges && !spells.length) delete row.uid;
+    return spells.length
+      ? `${row.nickname || row.name}: ${spells.length} spell${spells.length === 1 ? '' : 's'} saved; cast ${spells.length === 1 ? 'it' : 'them'} from the Spells tab.`
+      : charges ? `${row.nickname || row.name}: ${charges.max} charges saved.` : `${row.nickname || row.name} holds no spells now.`;
+  }
+  return null;
+}
+
 // action: add { catalogId | name, quantity, description }
 //       | update { index, name, quantity } | remove { index, name }
 //       | wear { index, name, worn } (armor, shields and weapons)
@@ -212,11 +280,14 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       let description = '';
       let category = '';
       let source = 'custom';
+      // What a catalog item does, set on the Catalog tab (rules/itemMechanics.js).
+      let mechanics = null;
       if (params.catalogId !== undefined && params.catalogId !== null && params.catalogId !== '') {
         const row = db.prepare("SELECT * FROM catalog WHERE id = ? AND tier != 'service'").get(Number(params.catalogId));
         if (!row) throw new Error('That item is not in the catalog.');
         ({ name, category } = row);
         source = 'catalog';
+        mechanics = rules.parseMechanics(row.mechanics);
       } else {
         name = cleanText(params.name, 100, 'Item name');
         if (!name) throw new Error('Give the item a name.');
@@ -226,8 +297,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       const customWeapon = source === 'custom' && params.weapon ? rules.validateCustomWeapon(params.weapon) : null;
       const bonuses = rules.validateItemBonuses(params.bonuses);
 
-      const magic = rules.matchMagicItem(name);
-      if (magic && (magic.variant || !magic.item.variants.length) && source === 'catalog') {
+      if (source === 'catalog' && rules.goesToMagicItems(name, mechanics)) {
         // Items a player adds are marked, so the DM can see where they came from.
         const magicItems = rules.grantMagicItem(sheetData, { name, quantity, source: is_admin ? 'dm' : 'player' });
         nextSheet = { ...sheetData, magicItems };
@@ -237,12 +307,12 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
         const added = { name, quantity, source };
         // The DM's additions (loot) can be sold; a player's own can't.
         if (source === 'catalog' && is_admin) added.addedBy = 'dm';
-        // Not onto an item made special by hand (bonuses, properties: a Rapier with a Sylvan Talon).
-        const existing = customWeapon || bonuses.length ? null : inventory.find(row => !row.nickname && !row.weapon && !row.armor &&
-          !(Array.isArray(row.spells) && row.spells.length) && !row.charges &&
-          !(Array.isArray(row.bonuses) && row.bonuses.length) && !(Array.isArray(row.properties) && row.properties.length) &&
-          row.name.toLowerCase() === name.toLowerCase() &&
-          (row.description || '') === description && rules.sameSaleStatus(row, added));
+        // Only onto a row that does the same (not a Rapier with a Sylvan Talon),
+        // and never when uses or charges are counted.
+        const same = rules.mechanicsSignature(mechanics);
+        const existing = customWeapon || bonuses.length || rules.mechanicsAreTracked(mechanics) ? null : inventory.find(row => !row.nickname &&
+          rules.mechanicsSignature(row) === same && row.name.toLowerCase() === name.toLowerCase() &&
+          (row.description || '') === description && rules.sameSaleStatus(row, mechanics ? { ...added, ...mechanics, fromCatalog: true } : added));
         if (existing) {
           existing.quantity = Math.min(MAX_QUANTITY, (Number(existing.quantity) || 1) + quantity);
         } else {
@@ -254,7 +324,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
           // New weapons are at hand; new armor waits until it is put on.
           const gear = rules.inventoryGear(row);
           if (gear) row.equipped = gear.type === 'weapon';
-          inventory.push(row);
+          inventory.push(...rules.rowsWithMechanics(row, mechanics));
         }
         nextSheet = { ...sheetData, inventory };
         message = `Added ${quantity > 1 ? `${quantity} × ` : ''}${name}.`;
@@ -276,86 +346,14 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
         message = `${row.name}: ${row.quantity}.`;
       }
       nextSheet = { ...sheetData, inventory };
-    } else if (action === 'setWeapon') {
-      // Weapon stats for a custom item (null makes it a plain item again).
+    } else if (STAT_ACTIONS.includes(action)) {
       const index = Number(params.index);
       const row = Number.isSafeInteger(index) ? inventory[index] : null;
       if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
-      if (row.source !== 'custom') throw new Error('Only custom items get their own weapon stats; give a catalog weapon a nickname instead.');
-      if (params.weapon) {
-        if (row.armor) throw new Error(`${row.name} is armor; take its armor stats off first.`);
-        row.weapon = rules.validateCustomWeapon(params.weapon);
-        if (typeof row.equipped !== 'boolean') row.equipped = true;
-      } else {
-        delete row.weapon;
-        delete row.equipped;
-      }
+      message = editItemStats(row, action, params);
       nextSheet = { ...sheetData, inventory };
-      message = row.weapon ? `${row.name}: weapon stats saved.` : `${row.name} is no longer a weapon.`;
-    } else if (action === 'setBonuses' || action === 'useBonuses') {
-      // Custom bonuses (+2 to History, Advantage on Religion) and whether the
-      // item is in use (worn, held close) so they apply.
-      const index = Number(params.index);
-      const row = Number.isSafeInteger(index) ? inventory[index] : null;
-      if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
-      if (action === 'setBonuses') {
-        const bonuses = rules.validateItemBonuses(params.bonuses);
-        if (bonuses.length) row.bonuses = bonuses;
-        else {
-          delete row.bonuses;
-          delete row.bonusesActive;
-        }
-        message = bonuses.length ? `${row.name}: bonuses saved.` : `${row.name} has no bonuses now.`;
-      } else {
-        row.bonusesActive = Boolean(params.active);
-        message = row.bonusesActive ? `${row.name} is in use: its bonuses apply.` : `${row.name} is put away: its bonuses don't apply.`;
-      }
-      nextSheet = { ...sheetData, inventory };
-    } else if (action === 'setProperties') {
-      // What the item does, written out (a Sylvan Talon's Fey speech and Secret Message).
-      const index = Number(params.index);
-      const row = Number.isSafeInteger(index) ? inventory[index] : null;
-      if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
-      const properties = rules.validateItemProperties(params.properties);
-      if (properties.length) row.properties = properties;
-      else delete row.properties;
-      // Uses of a property taken away are forgotten.
-      nextSheet = { ...sheetData, inventory, resourcesUsed: withoutStaleUses(sheetData, inventory) };
-      message = properties.length ? `${row.nickname || row.name}: properties saved.` : `${row.nickname || row.name} has no properties now.`;
-    } else if (action === 'setArmor') {
-      // Armor or shield stats for a custom item (null makes it a plain item again).
-      const index = Number(params.index);
-      const row = Number.isSafeInteger(index) ? inventory[index] : null;
-      if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
-      if (row.source !== 'custom') throw new Error('Only custom items get their own armor stats.');
-      if (params.armor) {
-        if (row.weapon) throw new Error(`${row.name} is a weapon; take its weapon stats off first.`);
-        row.armor = rules.validateCustomArmor(params.armor);
-        // New armor waits until it is put on.
-        if (typeof row.equipped !== 'boolean') row.equipped = false;
-      } else {
-        delete row.armor;
-        delete row.equipped;
-      }
-      nextSheet = { ...sheetData, inventory };
-      message = row.armor ? `${row.name}: ${row.armor.type === 'shield' ? 'shield' : 'armor'} stats saved${row.equipped ? '' : '; put it on with Wear'}.` : `${row.name} is no longer armor.`;
-    } else if (action === 'setSpells') {
-      // Charges and the spells cast from the item (a wand, a staff, a ring).
-      const index = Number(params.index);
-      const row = Number.isSafeInteger(index) ? inventory[index] : null;
-      if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
-      const charges = rules.validateItemCharges(params.charges);
-      const spells = rules.validateItemSpells(params.spells, charges);
-      if (charges) row.charges = charges;
-      else delete row.charges;
-      if (spells.length) row.spells = spells;
-      else delete row.spells;
-      if ((charges || spells.length) && !row.uid) row.uid = rules.newItemUid();
-      if (!charges && !spells.length) delete row.uid;
-      nextSheet = { ...sheetData, inventory, resourcesUsed: withoutStaleUses(sheetData, inventory) };
-      message = spells.length
-        ? `${row.nickname || row.name}: ${spells.length} spell${spells.length === 1 ? '' : 's'} saved; cast ${spells.length === 1 ? 'it' : 'them'} from the Spells tab.`
-        : charges ? `${row.nickname || row.name}: ${charges.max} charges saved.` : `${row.nickname || row.name} holds no spells now.`;
+      // Uses of a property or spell taken away are forgotten.
+      if (action === 'setProperties' || action === 'setSpells') nextSheet.resourcesUsed = withoutStaleUses(sheetData, inventory);
     } else if (action === 'rename') {
       // A nickname ("Ambassador") for the sheet only; the item stays what it is. Empty clears it.
       const index = Number(params.index);
@@ -430,4 +428,4 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
   })();
 }
 
-module.exports = { getCatalogForSheets, getCharacterInventory, changeCharacterInventory };
+module.exports = { buildInventoryView: buildView, editItemStats, getCatalogForSheets, getCharacterInventory, changeCharacterInventory };
