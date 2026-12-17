@@ -82,6 +82,63 @@ test('only the viewers and the Root DM see Legends; other DMs do not', () => {
   assert.doesNotMatch(page(users.viewer), /Who sees Legends/, 'only the Root DM changes the list');
 });
 
+test('read-only players see all of it and change nothing', async () => {
+  assert.deepEqual(db.getLegendsReaders(), ['280626176341442570'], 'the one from the request, by default');
+  const id = createPlayer();
+  db.prepare("UPDATE players SET discord_id = '280626176341442570' WHERE id = ?").run(id);
+  const reader = { id, discord_tag: 'reader', role: 'player' };
+  assert.equal(db.canSeeLegends(reader), true);
+  assert.equal(db.canEditLegends(reader), false);
+  assert.equal(db.canEditLegends(users.viewer), true);
+  assert.equal(db.canEditLegends(users.root), true);
+
+  const eris = characterId('Eris');
+  const picture = db.uploadLegendImage({ user: users.viewer, buffer: PNG, characterIds: [String(eris)] });
+  const loose = db.uploadLegendImage({ user: users.viewer, buffer: PNG });
+  const { id: doc } = db.recordLegendDoc({ key: 'reader-doc', title: 'Eris writes', messageText: '', postedAt: '2026-11-20T12:00:00Z' }) || {};
+  const docId = doc || db.prepare("SELECT id FROM legend_docs WHERE doc_key = 'reader-doc'").get().id;
+  const page = (user, query) => renderAdminPage({ session: { user }, query: { tab: 'legends', ...query } });
+  for (const query of [{}, { who: String(eris) }, { image: String(picture) }, { doc: String(docId) }, { view: 'art' }, { view: 'docs' }, { view: 'picks' }, { view: 'unsorted' }, { view: 'hidden' }]) {
+    const html = page(reader, query);
+    assert.match(html, /🏛 Legends/);
+    assert.doesNotMatch(html, /action="\/admin\/legends|id="legend-upload"|data-refresh title/, JSON.stringify(query));
+    for (const [, code] of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new vm.Script(code));
+  }
+  assert.ok(page(reader, { view: 'unsorted' }).includes(`image=${loose}#`), 'what is still to sort is shown too');
+  assert.match(page(users.viewer, { doc: String(docId) }), /data-refresh title/);
+
+  assert.throws(() => db.uploadLegendImage({ user: reader, buffer: PNG }), /Forbidden/);
+  assert.throws(() => db.setLegendPick(reader, picture, 1), /Only players/);
+  assert.ok(!db.listLegendPicks().some(entry => entry.playerId === id), 'no row of picks of their own');
+
+  const express = require('express');
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { req.session = { user: reader }; next(); });
+  app.use('/admin', require('../server'));
+  app.use('/api', require('../webShopApi'));
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    for (const route of ['import', 'characters/save', 'characters/delete', 'docs/update', 'images/update', 'images/bulk', 'images/delete', 'picks']) {
+      assert.equal((await fetch(`${base}/admin/legends/${route}`, { method: 'POST', redirect: 'manual' })).status, 403, route);
+    }
+    assert.equal((await fetch(`${base}/api/legends/uploads`, { method: 'POST' })).status, 403);
+    assert.equal((await fetch(`${base}/api/legends/docs/${docId}/refresh`, { method: 'POST' })).status, 403);
+    assert.equal((await fetch(`${base}/api/legends/images/${picture}`)).status, 200);
+  } finally {
+    server.close();
+  }
+
+  db.setLegendsReaders('');
+  assert.equal(db.canSeeLegends(reader), false, 'off the list: gone');
+  db.setLegendsReaders('280626176341442570');
+  // The tests below count from an empty Legends.
+  db.deleteLegendUpload(picture, users.viewer);
+  db.deleteLegendUpload(loose, users.viewer);
+  db.prepare('DELETE FROM legend_docs WHERE id = ?').run(docId);
+});
+
 test('names, Polish forms and aliases are matched; a word two characters share is not', () => {
   const characters = [{ id: 1, name: 'Torak', aliases: '' }, { id: 2, name: 'Ilphas', aliases: 'Ilph, Ilphas the Grey' }, { id: 3, name: 'Silv', aliases: 'Silvana' }, { id: 4, name: 'Silvana Moon', aliases: '' }];
   assert.deepEqual(db.matchLegendCharacters('Torakowi i Ilph w karczmie', characters).sort(), [1, 2]);

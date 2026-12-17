@@ -27,7 +27,7 @@ test('shop managers run the catalog, the restock and the shelf; other players do
   assert.ok(!page(player, 'catalog').includes('Add New Item to Master Catalog'));
   const settings = page(root, 'settings');
   assert.ok(settings.includes('<code>280626176341442570</code> keeper'));
-  for (const key of ['shop_managers', 'backstory_viewers', 'legends_viewers', 'art_editors', 'spell_granters']) assert.ok(settings.includes(`value="${key}"`), key);
+  for (const key of ['shop_managers', 'backstory_viewers', 'legends_viewers', 'legends_readers', 'art_editors', 'spell_granters']) assert.ok(settings.includes(`value="${key}"`), key);
   assert.ok(page(root, 'restock').includes('tab=settings#shop_managers'));
 
   assert.deepStrictEqual(db.setShopManagers('222222222222222222, 222222222222222222'), ['222222222222222222']);

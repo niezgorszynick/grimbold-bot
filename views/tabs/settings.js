@@ -26,10 +26,17 @@ const PERMISSION_LISTS = [
   },
   {
     key: 'legends_viewers',
-    title: '🛡 Legends readers',
-    about: 'See the Legends tab, its pictures and its docs. Other DMs do not; only these players and you.',
+    title: '🛡 Legends editors',
+    about: 'See the Legends tab and change it: import, sort, upload, add characters, pick a top 4. Other DMs do not see it; only these players, the read-only ones below and you.',
     list: () => db.listLegendsViewers(),
     save: ids => db.setLegendsViewers(ids)
+  },
+  {
+    key: 'legends_readers',
+    title: '👁 Legends, read only',
+    about: 'See everything on the Legends tab, the top 4 picks and their notes included, but change nothing. Someone on both lists can edit.',
+    list: () => db.listLegendsReaders(),
+    save: ids => db.setLegendsReaders(ids)
   },
   {
     key: 'art_editors',

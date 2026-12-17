@@ -1,12 +1,13 @@
 // db/legends.js — The Legends tab: Google Docs and art about characters that
 // have no sheet in the panel (older characters, ones from other games), read
 // from two Discord channels of their own by legends.js. Only the players
-// listed in config 'legends_viewers' and the Root DM see any of it, and it
-// is kept in its own tables so none of it reaches Chronicles or Art.
+// listed in config 'legends_viewers' (see and edit) or 'legends_readers' (see
+// only) and the Root DM see any of it, and it is kept in its own tables so
+// none of it reaches Chronicles or Art.
 //
 // A doc or an image is about one or more legend characters: Grimbold tags
 // what the post (or the doc's title) names, by name or by an alias; anyone
-// who sees the tab fixes it by hand. What names nobody waits in "To sort";
+// who edits the tab fixes it by hand. What names nobody waits in "To sort";
 // what is about nobody (a meme, a stray link) is hidden.
 
 'use strict';
@@ -28,10 +29,11 @@ const clean = (text, length) => String(text || '').replace(/\s+/g, ' ').trim().s
 
 // ─── Who sees it ────────────────────────────────────────────────────────────
 
-const VIEWERS_KEY = 'legends_viewers';
+const VIEWERS_KEY = 'legends_viewers'; // see and edit
+const READERS_KEY = 'legends_readers'; // see only
 
-function getLegendsViewers() {
-  const row = db.prepare('SELECT value FROM config WHERE key = ?').get(VIEWERS_KEY);
+function getIdList(key) {
+  const row = db.prepare('SELECT value FROM config WHERE key = ?').get(key);
   try {
     const list = row ? JSON.parse(row.value) : [];
     return Array.isArray(list) ? list.map(String) : [];
@@ -41,33 +43,45 @@ function getLegendsViewers() {
 }
 
 // ids: Discord IDs, as a list or text (any separators). Returns the list kept.
-function setLegendsViewers(ids) {
+function setIdList(key, ids) {
   const tokens = [].concat(ids || []).flatMap(value => String(value).split(/[\s,;]+/)).filter(Boolean);
   const bad = tokens.filter(token => !/^\d{15,22}$/.test(token));
   if (bad.length) throw new Error(`Not a Discord ID: ${bad.slice(0, 3).join(', ')}. Copy it with right-click → Copy User ID.`);
   const list = [...new Set(tokens)];
-  db.prepare('INSERT INTO config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(VIEWERS_KEY, JSON.stringify(list));
+  db.prepare('INSERT INTO config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(list));
   return list;
 }
 
 // [{ discordId, tag }] (tag null: no panel account with that ID yet).
-function listLegendsViewers() {
-  return getLegendsViewers().map(discordId => {
+function listIds(key) {
+  return getIdList(key).map(discordId => {
     const player = db.prepare('SELECT discord_tag FROM players WHERE discord_id = ?').get(discordId);
     return { discordId, tag: player ? player.discord_tag : null };
   });
 }
 
+const getLegendsViewers = () => getIdList(VIEWERS_KEY);
+const setLegendsViewers = ids => setIdList(VIEWERS_KEY, ids);
+const listLegendsViewers = () => listIds(VIEWERS_KEY);
+const getLegendsReaders = () => getIdList(READERS_KEY);
+const setLegendsReaders = ids => setIdList(READERS_KEY, ids);
+const listLegendsReaders = () => listIds(READERS_KEY);
+
 const isRoot = user => Boolean(user && user.id === 0 && user.role === 'admin');
 
-// The Root DM, and players on the list. Other DMs don't see it.
-function canSeeLegends(user) {
+function isRootOrListed(user, ids) {
   if (!user) return false;
   if (isRoot(user)) return true;
   if (!(Number(user.id) > 0)) return false;
   const player = db.prepare('SELECT discord_id FROM players WHERE id = ?').get(Number(user.id));
-  return Boolean(player && getLegendsViewers().includes(String(player.discord_id)));
+  return Boolean(player && ids.includes(String(player.discord_id)));
 }
+
+// The Root DM, and players on either list. Other DMs don't see it.
+const canSeeLegends = user => isRootOrListed(user, [...getLegendsViewers(), ...getLegendsReaders()]);
+
+// Import, sort, upload, add characters, pick a top 4: not the read-only ones.
+const canEditLegends = user => isRootOrListed(user, getLegendsViewers());
 
 // ─── Characters ─────────────────────────────────────────────────────────────
 
@@ -547,10 +561,10 @@ function getLegendImageFile(id, { size } = {}) {
 
 const isUpload = image => String(image.message_id || '').startsWith('upload:');
 
-// Anyone who sees the tab uploads a picture from outside the channel, tagged
+// Anyone who edits the tab uploads a picture from outside the channel, tagged
 // with who is in it (none: it waits in To sort) and who drew it. Returns its id.
 function uploadLegendImage({ user, buffer, caption, characterIds, artist, artistUrl }) {
-  if (!canSeeLegends(user)) throw new Error('Forbidden.');
+  if (!canEditLegends(user)) throw new Error('Forbidden.');
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('Choose an image to upload.');
   if (buffer.length > MAX_IMAGE_BYTES) throw new Error('Images can be 25 MB at most.');
   if (!sniffImage(buffer)) throw new Error('Only PNG, JPG, WebP or GIF images can be uploaded.');
@@ -587,7 +601,7 @@ function partFile(user, uploadId) {
 }
 
 function startLegendUpload({ user, size }) {
-  if (!canSeeLegends(user)) throw new Error('Forbidden.');
+  if (!canEditLegends(user)) throw new Error('Forbidden.');
   const bytes = Number(size);
   if (!Number.isInteger(bytes) || bytes < 1) throw new Error('Choose an image to upload.');
   if (bytes > MAX_IMAGE_BYTES) throw new Error('Images can be 25 MB at most.');
@@ -604,7 +618,7 @@ function startLegendUpload({ user, size }) {
 
 // offset: where this piece goes (the bytes received so far), so a repeated piece is caught.
 function addLegendUploadPiece({ user, uploadId, offset, buffer }) {
-  if (!canSeeLegends(user)) throw new Error('Forbidden.');
+  if (!canEditLegends(user)) throw new Error('Forbidden.');
   const file = partFile(user, uploadId);
   if (!fs.existsSync(file)) throw new Error('That upload is not known; start again.');
   if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > UPLOAD_PIECE_BYTES) throw new Error('A piece of the upload is the wrong size.');
@@ -617,7 +631,7 @@ function addLegendUploadPiece({ user, uploadId, offset, buffer }) {
 
 // The joined picture saved as uploadLegendImage does: { uploadId, ...its fields }. Returns its id.
 function finishLegendUpload({ user, uploadId, ...fields }) {
-  if (!canSeeLegends(user)) throw new Error('Forbidden.');
+  if (!canEditLegends(user)) throw new Error('Forbidden.');
   const file = partFile(user, uploadId);
   if (!fs.existsSync(file)) throw new Error('That upload is not known; start again.');
   try {
@@ -630,7 +644,7 @@ function finishLegendUpload({ user, uploadId, ...fields }) {
 // An upload is deleted by whoever uploaded it, or the Root DM.
 function canDeleteLegendImage(user, id) {
   const image = db.prepare('SELECT message_id, uploaded_by_player_id FROM legend_images WHERE id = ?').get(Number(id));
-  if (!image || !isUpload(image) || !canSeeLegends(user)) return false;
+  if (!image || !isUpload(image) || !canEditLegends(user)) return false;
   return isRoot(user) || (Number(user.id) > 0 && image.uploaded_by_player_id === Number(user.id));
 }
 
@@ -654,7 +668,7 @@ const pickIds = playerId => db.prepare('SELECT image_id FROM legend_picks WHERE 
   .all(Number(playerId)).map(row => row.image_id);
 
 function pickingPlayer(user) {
-  if (!canSeeLegends(user) || !(Number(user.id) > 0)) throw new Error('Only players on the list pick their top 4.');
+  if (!canEditLegends(user) || !(Number(user.id) > 0)) throw new Error('Only players on the list pick their top 4.');
   return Number(user.id);
 }
 
@@ -763,7 +777,11 @@ module.exports = {
   getLegendsViewers,
   setLegendsViewers,
   listLegendsViewers,
+  getLegendsReaders,
+  setLegendsReaders,
+  listLegendsReaders,
   canSeeLegends,
+  canEditLegends,
   matchLegendCharacters,
   listLegendCharacters,
   getLegendCharacter,

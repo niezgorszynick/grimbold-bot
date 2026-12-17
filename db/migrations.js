@@ -1758,6 +1758,15 @@ const MIGRATIONS = [
     up(db) {
       addColumn(db, 'npc_voice_messages', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
     }
+  },
+  {
+    // Legends: players who see the tab but change nothing (db/legends.js).
+    // The first one, as asked on 2026-12-17.
+    version: 67,
+    up(db) {
+      db.prepare("INSERT INTO config (key, value) VALUES ('legends_readers', ?) ON CONFLICT(key) DO NOTHING")
+        .run(JSON.stringify(['280626176341442570']));
+    }
   }
 ];
 

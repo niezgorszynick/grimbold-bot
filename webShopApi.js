@@ -942,7 +942,7 @@ router.get('/legends/images/:id', (req, res) => {
   return res.sendFile(found.file);
 });
 
-// Legends: anyone who sees the tab uploads a picture, in pieces (the web
+// Legends: anyone who edits the tab uploads a picture, in pieces (the web
 // server in front refuses big requests): start { size } → { uploadId,
 // pieceBytes }; each piece as the raw body at ?offset=; finish { caption,
 // characterIds, artist, artistUrl } → { id }.
@@ -950,7 +950,7 @@ function legendUploadRoute(action) {
   return (req, res) => {
     const user = getSessionApiUser(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
-    if (!db.canSeeLegends(user)) return res.status(403).json({ error: 'Forbidden.' });
+    if (!db.canEditLegends(user)) return res.status(403).json({ error: 'Forbidden.' });
     try {
       return res.json(action(user, req));
     } catch (error) {
@@ -1038,6 +1038,7 @@ router.post('/legends/docs/:id/refresh', async (req, res) => {
   const user = getSessionApiUser(req);
   if (!user) return res.status(401).json({ error: 'Not logged in.' });
   if (!db.canSeeLegends(user) || !db.getLegendDoc(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
+  if (!db.canEditLegends(user)) return res.status(403).json({ error: 'You can read Legends, not change it.' });
   try {
     const doc = await require('./legends').refreshLegendDoc(req.params.id);
     return res.json({ ok: true, access: doc.access, savedAt: doc.saved_at });

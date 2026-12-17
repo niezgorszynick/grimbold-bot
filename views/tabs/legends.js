@@ -1,8 +1,9 @@
 // views/tabs/legends.js — "Legends" tab: docs and art about characters that
 // have no sheet (db/legends.js, legends.js), seen only by the players on its
-// list and the Root DM. A row of the characters on top (each opens their
+// two lists and the Root DM. A row of the characters on top (each opens their
 // page: who they are, their docs and art), then everything, or what is still
-// to sort. Anyone who sees the tab imports, sorts and adds characters; only
+// to sort. Those on the editors' list import, sort and add characters; those on
+// the read-only list get the same pages without any form (canEdit false). Only
 // the Root DM changes who sees it.
 
 'use strict';
@@ -113,7 +114,7 @@ function pickPanelHtml(image, { picker, myRank, pickedBy, back }) {
 }
 
 // The opened image: large, with who is in it and the form to change it.
-function imageViewerHtml(image, { characters, back, picks, canDelete }) {
+function imageViewerHtml(image, { characters, back, picks, canDelete, canEdit }) {
   return `
     <section class="card art-viewer" id="legend-viewer">
       <div class="art-viewer-head">
@@ -130,11 +131,11 @@ function imageViewerHtml(image, { characters, back, picks, canDelete }) {
           <a class="btn btn-small btn-secondary" href="${back}">Close</a>
         </div>
       </div>
-      <div class="art-viewer-body with-form">
+      <div class="art-viewer-body${canEdit ? ' with-form' : ''}">
         ${image.imageUrl
           ? `<a href="${escapeHtml(image.imageUrl)}" target="_blank" rel="noopener" class="art-full-link"><img class="art-full" src="${escapeHtml(image.imageUrl)}" alt="${namesOf(image) || 'Art'}"></a>`
           : `<p class="alert red">Grimbold has no copy of this image${image.download_error ? `: ${escapeHtml(image.download_error)}` : ' yet'}.</p>`}
-        <div class="art-tag-panel">
+        ${canEdit ? `<div class="art-tag-panel">
           <h4>Who is in it?${image.tagged_by ? ` <span class="muted small">(${TAGGED_BY[image.tagged_by] || escapeHtml(image.tagged_by)})</span>` : ''}</h4>
           <form method="POST" action="/admin/legends/images/update" class="art-tag-form">
             <input type="hidden" name="id" value="${image.id}">
@@ -158,7 +159,7 @@ function imageViewerHtml(image, { characters, back, picks, canDelete }) {
             <input type="hidden" name="return_to" value="${escapeHtml(back)}">
             <button type="submit" class="btn btn-small btn-red">🗑 Delete upload</button>
           </form>` : ''}
-        </div>
+        </div>` : ''}
       </div>
     </section>`;
 }
@@ -170,7 +171,7 @@ function savedTextHtml(text) {
 }
 
 // The opened doc: Grimbold's copy first, Google's live view on request.
-function docViewerHtml(doc, { characters, back }) {
+function docViewerHtml(doc, { characters, back, canEdit }) {
   const hasCopy = Boolean(doc.saved_length);
   const restricted = doc.access === 'restricted';
   return `
@@ -188,18 +189,18 @@ function docViewerHtml(doc, { characters, back }) {
         <div class="chronicle-actions">
           <button type="button" class="btn btn-small${hasCopy ? ' btn-secondary' : ''}" data-show="live">Live doc</button>
           ${hasCopy ? '<button type="button" class="btn btn-small" data-show="copy">Saved copy</button>' : ''}
-          <button type="button" class="btn btn-small btn-secondary" data-refresh title="Grimbold fetches the doc from Google again and keeps a new copy">↻ Refresh copy</button>
+          ${canEdit ? '<button type="button" class="btn btn-small btn-secondary" data-refresh title="Grimbold fetches the doc from Google again and keeps a new copy">↻ Refresh copy</button>' : ''}
           <a class="btn btn-small btn-secondary" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">Open in Google Docs ↗</a>
           ${doc.messageUrl ? `<a class="btn btn-small btn-secondary" href="${escapeHtml(doc.messageUrl)}" target="_blank" rel="noopener">Discord post ↗</a>` : ''}
           <a class="btn btn-small btn-secondary" href="${back}">Close</a>
         </div>
       </div>
       <p class="muted small" data-refresh-status role="status">${restricted
-        ? `🔒 This doc isn't shared with “Anyone with the link”, so Google shows a sign-in box here.${hasCopy ? ' The saved copy is from before it was closed.' : ' Ask its author to share it with anyone with the link, then press Refresh.'}`
+        ? `🔒 This doc isn't shared with “Anyone with the link”, so Google shows a sign-in box here.${hasCopy ? ' The saved copy is from before it was closed.' : ` Ask its author to share it with anyone with the link${canEdit ? ', then press Refresh' : ''}.`}`
         : doc.saved_at ? `Copy saved ${escapeHtml(when(doc.saved_at))}.` : ''}</p>
       <iframe class="chronicle-frame" data-pane="live" ${hasCopy ? 'data-src' : 'src'}="${escapeHtml(doc.embedUrl)}" title="${escapeHtml(doc.title || 'Document')}" loading="lazy" referrerpolicy="no-referrer"${hasCopy ? ' hidden' : ''}></iframe>
       ${hasCopy ? `<article class="chronicle-text" data-pane="copy">${doc.saved_html ? `<div class="chronicle-rich">${doc.saved_html}</div>` : savedTextHtml(doc.saved_text)}</article>` : ''}
-      <details class="chronicle-dm"${doc.characters.length ? '' : ' open'}>
+      ${canEdit ? `<details class="chronicle-dm"${doc.characters.length ? '' : ' open'}>
         <summary><strong>Who is it about?</strong>${doc.tagged_by ? ` <span class="muted small">(${TAGGED_BY[doc.tagged_by] || escapeHtml(doc.tagged_by)})</span>` : ''}</summary>
         <form method="POST" action="/admin/legends/docs/update" class="art-tag-form">
           <input type="hidden" name="id" value="${doc.id}">
@@ -212,7 +213,7 @@ function docViewerHtml(doc, { characters, back }) {
             <button type="submit" class="btn btn-green">Save</button>
           </div>
         </form>
-      </details>
+      </details>` : ''}
     </section>
     <script>
       (() => {
@@ -227,7 +228,7 @@ function docViewerHtml(doc, { characters, back }) {
         }));
         const refresh = viewer.querySelector('[data-refresh]');
         const status = viewer.querySelector('[data-refresh-status]');
-        refresh.addEventListener('click', () => {
+        if (refresh) refresh.addEventListener('click', () => {
           refresh.disabled = true;
           status.textContent = 'Grimbold is fetching the doc…';
           fetch('/api/legends/docs/' + viewer.dataset.docId + '/refresh', { method: 'POST', credentials: 'same-origin' })
@@ -506,7 +507,9 @@ function picksHtml(entries, picker, { compact = false } = {}) {
     </section>`;
   }
   return `
-    <p class="muted small">Each of you picks ${max} pictures from anywhere in Legends and ranks them: #1 is the one you want in the most, #${max} the least. Open a picture and choose its place; putting one where another already is moves the rest down.</p>
+    <p class="muted small">${picker
+      ? `Each of you picks ${max} pictures from anywhere in Legends and ranks them: #1 is the one you want in the most, #${max} the least. Open a picture and choose its place; putting one where another already is moves the rest down.`
+      : `Each player who edits Legends picks ${max} pictures and ranks them: #1 is the one they want in the most, #${max} the least.`}</p>
     <div class="legend-picks">
       ${rows.map(entry => {
         const own = entry.playerId === picker;
@@ -538,7 +541,7 @@ function picksHtml(entries, picker, { compact = false } = {}) {
 }
 
 // The row of characters: a picture (their portrait, else their first image), name and counts.
-function rosterHtml(characters, selected) {
+function rosterHtml(characters, selected, canEdit) {
   return `
     <div class="legend-roster">
       ${characters.map(character => `
@@ -547,19 +550,19 @@ function rosterHtml(characters, selected) {
           <strong>${escapeHtml(character.name)}</strong>
           <span class="muted small">${character.image_count} art · ${character.doc_count} docs</span>
         </a>`).join('')}
-      <details class="legend-card legend-add">
+      ${canEdit ? `<details class="legend-card legend-add">
         <summary><span class="legend-card-picture" aria-hidden="true">＋</span><strong>Add a character</strong></summary>
         <form method="POST" action="/admin/legends/characters/save" class="art-tag-form">
           <label class="art-form-label">Name <input type="text" name="name" maxlength="100" required></label>
           <label class="art-form-label">Also called <span class="muted small">(comma-separated)</span> <input type="text" name="aliases" maxlength="500"></label>
           <button type="submit" class="btn btn-small btn-green">Add</button>
         </form>
-      </details>
+      </details>` : ''}
     </div>`;
 }
 
 // One character's page: who they are, and the form to change it.
-function profileHtml(character, images) {
+function profileHtml(character, images, canEdit) {
   return `
     <section class="card legend-profile">
       <div class="chronicles-head">
@@ -570,7 +573,7 @@ function profileHtml(character, images) {
         <a class="btn btn-small btn-secondary" href="/admin?tab=legends">All characters</a>
       </div>
       ${character.description ? `<div class="legend-description">${character.description.split(/\n\s*\n/).map(block => `<p>${escapeHtml(block.trim()).replace(/\n/g, '<br>')}</p>`).join('')}</div>` : '<p class="muted small">No description yet.</p>'}
-      <details class="chronicle-dm">
+      ${canEdit ? `<details class="chronicle-dm">
         <summary><strong>✏️ Edit ${escapeHtml(character.name)}</strong></summary>
         <form method="POST" action="/admin/legends/characters/save" class="art-tag-form">
           <input type="hidden" name="id" value="${character.id}">
@@ -593,7 +596,7 @@ function profileHtml(character, images) {
           <input type="hidden" name="id" value="${character.id}">
           <button type="submit" class="btn btn-small btn-red">🗑 Remove character</button>
         </form>
-      </details>
+      </details>` : ''}
     </section>`;
 }
 
@@ -601,6 +604,7 @@ function profileHtml(character, images) {
 module.exports = function renderLegendsTab(ctx) {
   const { req, isRootAdmin, currentUser } = ctx;
   if (!db.canSeeLegends(currentUser)) return '';
+  const canEdit = db.canEditLegends(currentUser);
   const query = req.query;
   if (!query.err) {
     const banners = {
@@ -652,18 +656,19 @@ module.exports = function renderLegendsTab(ctx) {
       <div class="chronicles-head">
         <div>
           <h3>🏛 Legends</h3>
-          <p class="muted small">Docs and art about characters who live outside the character sheets, from their own two Discord channels. Grimbold picks up new posts every few minutes and tags the characters a post names; sort the rest under <strong>To sort</strong>.</p>
+          <p class="muted small">Docs and art about characters who live outside the character sheets, from their own two Discord channels. Grimbold picks up new posts every few minutes and tags the characters a post names${canEdit ? '; sort the rest under <strong>To sort</strong>' : ''}.${canEdit ? '' : ' 👁 You can look at everything here, but not change it.'}</p>
         </div>
-        <form method="POST" action="/admin/legends/import"><button type="submit" class="btn btn-small" title="Read every message in both channels (and their threads) for Google Docs and images">📥 Import past messages</button></form>
+        ${canEdit ? '<form method="POST" action="/admin/legends/import"><button type="submit" class="btn btn-small" title="Read every message in both channels (and their threads) for Google Docs and images">📥 Import past messages</button></form>' : ''}
       </div>
-      ${scanStatusHtml()}
-      ${rosterHtml(characters, who ? who.id : null)}
+      ${canEdit ? scanStatusHtml() : ''}
+      ${rosterHtml(characters, who ? who.id : null, canEdit)}
     </section>
     ${!who && view === 'all' && !kind && !artist ? picksHtml(allPicks, picker, { compact: true }) : ''}
-    ${who ? profileHtml(who, db.listLegendImages({ characterId: who.id })) : ''}
+    ${who ? profileHtml(who, db.listLegendImages({ characterId: who.id }), canEdit) : ''}
     ${image ? imageViewerHtml(image, {
       characters,
       back,
+      canEdit,
       canDelete: db.canDeleteLegendImage(currentUser, image.id),
       picks: {
         picker,
@@ -671,8 +676,8 @@ module.exports = function renderLegendsTab(ctx) {
         pickedBy: pickers.get(image.id) || []
       }
     }) : ''}
-    ${doc ? docViewerHtml(doc, { characters, back }) : ''}
-    ${uploadHtml(characters, who)}
+    ${doc ? docViewerHtml(doc, { characters, back, canEdit }) : ''}
+    ${canEdit ? uploadHtml(characters, who) : ''}
     <section class="card">
       <form method="GET" action="/admin" class="chronicle-filters">
         <input type="hidden" name="tab" value="legends">
@@ -693,12 +698,12 @@ module.exports = function renderLegendsTab(ctx) {
       ${who && (sorting || view === 'hidden' || view === 'picks') ? `<p class="muted small">${view === 'picks' ? 'Top 4 picks show' : 'To sort and Hidden show'} everyone's.</p>` : ''}
       ${view === 'picks'
         ? picksHtml(allPicks, picker)
-        : sorting
+        : sorting && canEdit
         ? sortingHtml({ images, docs: poster ? [] : docs, characters, posters: db.listLegendUnsortedPosters(), poster, page: Number(query.page) || 1 })
         : images.length || docs.length
           ? `${docs.length ? `<h4>📜 Docs (${docs.length})</h4>${docListHtml(docs, { keep, current: doc && doc.id, showWho: !who })}` : ''}
              ${images.length ? `<h4>🎨 Art (${images.length})</h4>${artGridHtml(images, { keep, current: image && image.id, ranks, pickers, picker })}` : ''}`
-          : `<p class="muted">${view === 'hidden' ? 'Nothing hidden.' : who ? `Nothing about ${escapeHtml(who.name)} yet.` : 'Nothing here yet: import the channels, or sort what is waiting.'}</p>`}
+          : `<p class="muted">${view === 'hidden' ? 'Nothing hidden.' : who ? `Nothing about ${escapeHtml(who.name)} yet.` : sorting ? 'Nothing to sort.' : canEdit ? 'Nothing here yet: import the channels, or sort what is waiting.' : 'Nothing here yet.'}</p>`}
     </section>
     ${isRootAdmin ? require('./settings').settingsLink('legends_viewers', 'Who sees Legends') : ''}
     <datalist id="legend-artist-list">${artists.map(entry => `<option value="${escapeHtml(entry.name)}"></option>`).join('')}</datalist>

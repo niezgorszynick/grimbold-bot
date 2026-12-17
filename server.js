@@ -52,9 +52,10 @@ router.use((req, res, next) => {
   // Art editors (players the DMs chose) tag art as DMs do.
   // Art editors (players the DMs chose) tag art as DMs do; a player their own uploads.
   if (req.method === 'POST' && ['/art/update', '/art/delete'].includes(req.path) && db.canEditArtImage(req.session.user, req.body && req.body.id)) return next();
-  // Legends: only those who see the tab, DMs or not (other DMs are refused too).
+  // Legends: every route here changes something, so only those who edit the
+  // tab, DMs or not (other DMs and the read-only players are refused).
   if (req.path.startsWith('/legends/')) {
-    return db.canSeeLegends(req.session.user) ? next() : res.status(403).send('Forbidden.');
+    return db.canEditLegends(req.session.user) ? next() : res.status(403).send('Forbidden.');
   }
   // Shop managers (players on the Root DM's list) run the catalog, the restock
   // and the shelf as DMs do.
@@ -510,7 +511,7 @@ router.post('/backstories/delete', (req, res) => {
   }
 });
 
-// Legends (only those who see the tab, checked above): import, characters,
+// Legends (only those who edit the tab, checked above): import, characters,
 // sorting docs and images; the Root DM keeps the list of who sees it.
 const legendsBack = (body, fallback) => (typeof body.return_to === 'string' && /^\/admin\?tab=legends(&|$)/.test(body.return_to) ? body.return_to : fallback);
 const withStatus = (url, key, value) => {
