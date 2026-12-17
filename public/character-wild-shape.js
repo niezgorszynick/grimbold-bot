@@ -111,6 +111,7 @@
       skills.length ? el('p', { className: 'small' }, [el('strong', { text: 'Skills ' }), ...skills]) : null,
       block.senses ? el('p', { className: 'small' }, [el('strong', { text: 'Senses ' }), block.senses]) : null,
       featureList('Traits', block.traits, block, live),
+      block.attackNote ? el('p', { className: 'small', text: '➕ ' + block.attackNote }) : null,
       featureList('Actions', block.actions, block, live),
       featureList('Bonus Actions', block.bonusActions, block, live),
       featureList('Reactions', block.reactions, block, live)

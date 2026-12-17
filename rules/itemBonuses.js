@@ -7,6 +7,8 @@
 //   target: 'skill:History' | 'check:int' | 'save:wis' | 'checks' (every
 //           ability check, skills too) | 'saves' (every saving throw) | 'initiative'
 //           | 'ac' | 'spellAttack' | 'spellDc' (all bonus only)
+//           | 'beastAttack' | 'beastDamage' (bonus only: the beast's own attacks
+//             in Wild Shape, rules/wildShape.js; nothing outside it)
 //           | 'score:str' (kind 'bonus': raised by value, to 30 at most; 'set':
 //             the score becomes value unless it is already higher)
 //           | 'damage:Fire' (kind 'resistance' | 'immunity' | 'vulnerability')
@@ -33,7 +35,7 @@ function targetLabel(target) {
   if (type === 'score') return ABILITY_NAMES[key];
   if (type === 'damage') return `${key} damage`;
   if (type === 'condition') return key;
-  return { checks: 'all ability checks', saves: 'all saving throws', initiative: 'Initiative', ac: 'AC', spellAttack: 'spell attacks', spellDc: 'spell save DC' }[target] || target;
+  return { checks: 'all ability checks', saves: 'all saving throws', initiative: 'Initiative', ac: 'AC', spellAttack: 'spell attacks', spellDc: 'spell save DC', beastAttack: 'attack rolls in Wild Shape', beastDamage: 'attack damage in Wild Shape' }[target] || target;
 }
 
 function validTarget(target) {
@@ -42,13 +44,13 @@ function validTarget(target) {
   if (type === 'check' || type === 'save' || type === 'score') return ABILITIES.includes(key);
   if (type === 'damage') return DAMAGE_TYPES.includes(key);
   if (type === 'condition') return CONDITIONS.includes(key);
-  return ['checks', 'saves', 'initiative', 'ac', 'spellAttack', 'spellDc'].includes(target);
+  return ['checks', 'saves', 'initiative', 'ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(target);
 }
 
 // The kinds each target takes.
 function kindsFor(target) {
   const type = String(target || '').split(':')[0];
-  if (['ac', 'spellAttack', 'spellDc'].includes(target)) return ['bonus'];
+  if (['ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(target)) return ['bonus'];
   if (type === 'score') return ['bonus', 'set'];
   if (type === 'damage') return ['resistance', 'immunity', 'vulnerability'];
   if (type === 'condition') return ['immunity'];
@@ -95,12 +97,13 @@ function validateItemBonuses(list) {
 // { skills: { History: 2 }, checks: { int: 0 }, saves: {}, allChecks, allSaves,
 //   initiative, advantage: { 'skill:Religion': ['Holy Book'] }, disadvantage: {},
 //   ac, spellAttack, spellDc, scoreBonus: { str: 2 }, scoreSet: { str: 19 },
+//   beastAttack, beastDamage, beastItems: ['Collar'],
 //   acParts: [{ label, value }], scoreItems: { str: ['Belt'] },
 //   defenses: [{ kind, text, source, when }] }.
 function itemBonusTotals(sheetData) {
   const totals = {
     skills: {}, checks: {}, saves: {}, allChecks: 0, allSaves: 0, initiative: 0, advantage: {}, disadvantage: {},
-    ac: 0, spellAttack: 0, spellDc: 0, scoreBonus: {}, scoreSet: {}, acParts: [], scoreItems: {}, defenses: []
+    ac: 0, spellAttack: 0, spellDc: 0, beastAttack: 0, beastDamage: 0, beastItems: [], scoreBonus: {}, scoreSet: {}, acParts: [], scoreItems: {}, defenses: []
   };
   const inventory = Array.isArray((sheetData || {}).inventory) ? sheetData.inventory : [];
   for (const row of inventory) {
@@ -120,10 +123,11 @@ function itemBonusTotals(sheetData) {
         (totals.scoreItems[key] = totals.scoreItems[key] || []).push(item);
         continue;
       }
-      if (['ac', 'spellAttack', 'spellDc'].includes(bonus.target)) {
+      if (['ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(bonus.target)) {
         const value = Number(bonus.value) || 0;
         totals[bonus.target] += value;
         if (bonus.target === 'ac') totals.acParts.push({ label: item, value });
+        if (bonus.target.startsWith('beast') && !totals.beastItems.includes(item)) totals.beastItems.push(item);
         continue;
       }
       if (bonus.kind === 'advantage' || bonus.kind === 'disadvantage') {

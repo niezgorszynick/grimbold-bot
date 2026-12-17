@@ -17,6 +17,7 @@
 const { loadContent } = require('./content');
 const { SKILLS, abilityModifier, proficiencyBonus } = require('./util');
 const { effectiveAbilityScore } = require('./magicItems');
+const { itemBonusTotals } = require('./itemBonuses');
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const BEAST_ABILITIES = ['str', 'dex', 'con'];
@@ -229,6 +230,39 @@ function changeKnownForms(sheetData, status, { learn, forget }) {
   return { ...sheetData, wildShape: { ...((sheetData || {}).wildShape || {}), known } };
 }
 
+// "1d6+2" and +1 → "1d6+3"; only the first term of "2d4+4+1d6" changes.
+function addToDamage(formula, value) {
+  if (!value) return formula;
+  const [, dice, flat = '0', rest] = formula.match(/^(\d+d\d+)?([+-]?\d+(?!\d*d))?(.*)$/);
+  const total = Number(flat) + value;
+  if (!dice) return `${Math.max(0, total)}${rest}`;
+  return `${dice}${total ? (total > 0 ? '+' : '') + total : ''}${rest}`;
+}
+
+// What custom items add to the beast's attacks ("a beast wearing this collar
+// gains +1 to hit and damage", rules/itemBonuses.js). A Titan Form is a
+// Monstrosity, not a Beast, so it gets nothing.
+function beastItemBonus(beast, sheetData) {
+  const totals = itemBonusTotals(sheetData);
+  if (beast.titan || (!totals.beastAttack && !totals.beastDamage)) return { attack: 0, damage: 0, note: null };
+  const signed = value => (value >= 0 ? '+' : '') + value;
+  const what = [
+    totals.beastAttack ? `${signed(totals.beastAttack)} to hit` : null,
+    totals.beastDamage ? `${signed(totals.beastDamage)} damage` : null
+  ].filter(Boolean).join(', ');
+  return { attack: totals.beastAttack, damage: totals.beastDamage, note: `${totals.beastItems.join(', ')}: ${what} with this form's attacks, counted in the numbers you roll.` };
+}
+
+// Damage the attack deals instead ("or") gets the bonus too; riders don't.
+function withDamageBonus(damage, value) {
+  if (!value) return damage;
+  return {
+    formula: addToDamage(damage.formula, value),
+    type: damage.type,
+    others: damage.others.map(other => (other.kind === 'or' ? { ...other, formula: addToDamage(other.formula, value) } : other))
+  };
+}
+
 // The druid in beast form. character: { classes, sheetData }; initiative is
 // the druid's own initiative total (with DEX swapped for the beast's below).
 function wildShapeBlock(beast, { classes, sheetData, status, initiative = null }) {
@@ -253,6 +287,7 @@ function wildShapeBlock(beast, { classes, sheetData, status, initiative = null }
   const wisMod = mods.wis;
   const armorClass = status && status.moon ? Math.max(beast.armorClass, 13 + wisMod) : beast.armorClass;
   const ownDex = abilityModifier(own('dex'));
+  const items = beastItemBonus(beast, sheetData);
   return {
     name: beast.name,
     typeLine: beast.typeLine,
@@ -273,12 +308,14 @@ function wildShapeBlock(beast, { classes, sheetData, status, initiative = null }
     actions: beast.actions,
     bonusActions: beast.bonusActions,
     reactions: beast.reactions,
+    // Custom items that help the beast's attacks, or null.
+    attackNote: items.note,
     // Rollable attacks, in order: their index is the roll id (beast:<index>:hit).
     attacks: beast.actions.filter(item => item.attack && item.attack.damage).map(item => ({
       name: item.name,
-      attackBonus: item.attack.bonus,
+      attackBonus: item.attack.bonus + items.attack,
       reach: item.attack.reach,
-      damage: item.attack.damage
+      damage: withDamageBonus(item.attack.damage, items.damage)
     }))
   };
 }

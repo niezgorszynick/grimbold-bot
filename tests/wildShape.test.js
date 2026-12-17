@@ -179,3 +179,40 @@ test('Circle of the Stars: Starry Form constellations, switching at level 10, Co
   outcome = vitals(high, 'damage', { amount: 500 });
   assert.equal(outcome.vitals.starryForm, null);
 });
+
+test('a collar for beasts: +1 to hit and damage in Wild Shape only, while in use', () => {
+  const owner = createPlayer();
+  const bonuses = rules.validateItemBonuses([{ target: 'beastAttack', kind: 'bonus', value: 1 }, { target: 'beastDamage', kind: 'bonus', value: 1 }]);
+  assert.deepEqual(bonuses.map(rules.describeItemBonus), ['+1 to attack rolls in Wild Shape', '+1 to attack damage in Wild Shape']);
+  assert.throws(() => rules.validateItemBonuses([{ target: 'beastAttack', kind: 'advantage' }]), /takes: bonus/);
+  const inventory = [{ name: 'Quarterstaff', qty: 1 }, { name: 'Spiked collar +1', qty: 1, bonuses }];
+  const sheet = { wildShape: { known: ['Practice Hound'] }, inventory };
+  const id = addDruid(owner, { sheet });
+  const plainId = addDruid(owner, { sheet: { ...sheet, inventory: [inventory[0]] } });
+  const formulas = who => [...db.rollOptions(db.getCharacterById(who)).values()].map(option => [option.id, option.formula]);
+  assert.deepEqual(formulas(id), formulas(plainId), 'nothing outside Wild Shape, the staff included');
+
+  vitals(id, 'wildShape', { form: 'Practice Hound' });
+  let options = db.rollOptions(db.getCharacterById(id));
+  assert.equal(options.get('beast:0:hit').formula, '1d20+5');
+  assert.equal(options.get('beast:0:damage').formula, '1d6+3');
+  const who = { id, player_id: owner, is_admin: false };
+  assert.match(db.getCharacterWildShape(who).known[0].block.attackNote, /^Spiked collar \+1: \+1 to hit, \+1 damage/);
+
+  db.changeCharacterInventory({ ...who, action: 'useBonuses', params: { index: 1, name: 'Spiked collar +1', active: false } });
+  options = db.rollOptions(db.getCharacterById(id));
+  assert.equal(options.get('beast:0:hit').formula, '1d20+4', 'taken off');
+  assert.equal(options.get('beast:0:damage').formula, '1d6+2');
+  assert.equal(rules.getBeast('Practice Hound').actions[0].attack.damage.formula, '1d6+2', 'the beast itself is unchanged');
+
+  // Poison "plus" dice stay; "extra" riders get nothing, "or" damage does.
+  const block = (name, list = inventory) => rules.wildShapeBlock(rules.getBeast(name), { classes: [{ className: 'Druid', level: 8 }], sheetData: { abilities: abilities(), inventory: list } });
+  const gore = block('Practice Charger').attacks.find(attack => attack.name === 'Gore').damage;
+  assert.deepEqual([gore.formula, gore.others[0].formula], ['2d4+5+1d6', '2d4']);
+  const talons = block('Practice Owl').attacks[0].damage;
+  assert.deepEqual([talons.formula, talons.others[0].formula], ['2', '1d4+1']);
+  const minus = [{ name: 'Cursed collar', bonuses: [{ target: 'beastDamage', kind: 'bonus', value: -2 }] }];
+  assert.equal(block('Practice Hound', minus).attacks[0].damage.formula, '1d6');
+  const titan = rules.titanFormBeast('Behemoth', { druidLevel: 3, sizes: ['Large'] }, { own: { wis: 16, con: 14 }, spellAttack: 5 });
+  assert.equal(rules.wildShapeBlock(titan, { classes: [{ className: 'Druid', level: 3 }], sheetData: { inventory } }).attacks[0].attackBonus, 5, 'a Titan is no Beast');
+});

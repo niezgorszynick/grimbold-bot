@@ -95,10 +95,17 @@
     ]);
   }
 
+  // Item bonuses can help the beast's attacks; only druids have the card.
+  function refreshWildShape() {
+    const card = document.getElementById('cs_wild_shape');
+    if (card && !card.hidden && window.refreshCharacterWildShape) window.refreshCharacterWildShape();
+  }
+
   function afterGift(result) {
     giving = null;
     if (window.refreshCharacterMagicItems) window.refreshCharacterMagicItems();
     if (window.refreshCharacterCombat) window.refreshCharacterCombat();
+    refreshWildShape();
     load().then(() => { message = result.message; isError = false; render(); });
   }
   function giftButton(key, label) {
@@ -127,6 +134,7 @@
       if (body.action === 'add' && window.refreshCharacterMagicItems) window.refreshCharacterMagicItems();
       // Armor and weapons change Armor Class and the attack list.
       if (window.refreshCharacterCombat) window.refreshCharacterCombat();
+      refreshWildShape();
       // Item bonuses change skill and save numbers (and initiative).
       if (window.applyItemBonuses) window.applyItemBonuses(view.itemBonuses);
       // Coins from Grimbold go into the purse.
@@ -571,7 +579,7 @@
   const KIND_LABELS = { bonus: 'Bonus', advantage: 'Advantage', disadvantage: 'Disadvantage', set: 'Becomes', resistance: 'Resistance', immunity: 'Immunity', vulnerability: 'Vulnerability' };
   function kindsFor(target) {
     const type = target.split(':')[0];
-    if (['ac', 'spellAttack', 'spellDc'].includes(target)) return ['bonus'];
+    if (['ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(target)) return ['bonus'];
     if (type === 'score') return ['bonus', 'set'];
     if (type === 'damage') return ['resistance', 'immunity', 'vulnerability'];
     if (type === 'condition') return ['immunity'];
@@ -590,6 +598,7 @@
     group('Saving throws', targets.abilities.map(ability => ['save:' + ability, ABILITY_NAME[ability] + ' saves']));
     group('Other rolls', [['checks', 'All ability checks'], ['saves', 'All saving throws'], ['initiative', 'Initiative']]);
     group('Armor Class and spells', [['ac', 'Armor Class'], ['spellAttack', 'Spell attacks'], ['spellDc', 'Spell save DC']]);
+    group('Wild Shape (only in beast form)', [['beastAttack', 'Beast form attack rolls'], ['beastDamage', 'Beast form attack damage']]);
     group('Ability scores', targets.abilities.map(ability => ['score:' + ability, ABILITY_NAME[ability] + ' score']));
     group('Damage', (targets.damageTypes || []).map(type => ['damage:' + type, type + ' damage']));
     group('Conditions', (targets.conditions || []).map(condition => ['condition:' + condition, condition]));
@@ -632,7 +641,7 @@
       item.bonuses.length ? el('ul', { className: 'item-bonus-list' }, item.bonuses.map((bonus, index) => el('li', {}, [
         bonus.text, ' ',
         button('✕', () => save(current.filter((_, other) => other !== index)), 'btn btn-small btn-secondary', { 'aria-label': 'Remove ' + bonus.text, title: 'Remove' })
-      ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, +1 AC, +1 to spell attacks, Strength 19, Resistance to Fire damage…' }),
+      ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, +1 AC, +1 to spell attacks, Strength 19, Resistance to Fire damage, +1 to attacks in Wild Shape…' }),
       item.bonuses.length ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
       el('div', { className: 'vitals-actions' }, [fields.element, button('+ Add bonus', () => save([...current, fields.value()]))])
     ]);
