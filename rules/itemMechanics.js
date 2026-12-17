@@ -121,6 +121,7 @@ function describeMechanics(mechanics, name = '') {
 }
 
 module.exports = {
+  MECHANICS_KEYS: KEYS,
   mechanicsOf,
   parseMechanics,
   isKnownMagicItem,

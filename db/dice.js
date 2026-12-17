@@ -279,7 +279,7 @@ function rollOptions(character) {
   // ":damage", ":heal". Their own attack and DC, or the character's.
   const mainSource = sources.find(source => source.kind === 'class');
   const rollContext = { pb, mod, spell: mainSource ? { saveDc: mainSource.saveDc, attackBonus: mainSource.attackBonus } : null };
-  for (const row of Array.isArray(sheetData.inventory) ? sheetData.inventory : []) {
+  for (const row of rules.customItemRows(sheetData)) {
     for (const property of (row && Array.isArray(row.properties) ? row.properties : [])) {
       if (!property || !property.roll || !property.id) continue;
       const roll = property.roll;

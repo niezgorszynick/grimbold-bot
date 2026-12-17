@@ -1692,6 +1692,9 @@ button.sheet-hud-tile { cursor: pointer; }
 .item-property-list li { padding: 8px 10px; border-left: 3px solid #b26bff; background: rgba(178, 107, 255, 0.08); border-radius: 0 6px 6px 0; }
 .item-property-list p { margin: 0 0 4px; white-space: pre-wrap; }
 .item-property-form { display: grid; gap: 6px; }
+/* A magic item being edited (public/character-magic-items.js). */
+.magic-item-edit { margin: 6px 0 10px; padding: 10px; border: 1px solid #3f4147; border-radius: 6px; }
+.magic-item-edit > h5 { margin: 0 0 8px; }
 .item-property-form textarea { width: 100%; min-height: 60px; }
 .item-property-form .creator-check { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 

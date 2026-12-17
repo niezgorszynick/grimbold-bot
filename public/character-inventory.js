@@ -2,7 +2,8 @@
 // items from the shop catalog or custom items, each with its description
 // (click the name; hovering shows a preview). The server checks every change.
 // On the Catalog tab (#catalog_item_stats) only the editors show, for what a
-// catalog item does; the server gives it as a list of one item.
+// catalog item does; the server gives it as a list of one item. The Magic items
+// tab uses the same editors for an edited magic item (window.itemStatEditors).
 
 (function () {
   const root = document.getElementById('cs_inventory') || document.getElementById('catalog_item_stats');
@@ -169,6 +170,11 @@
     ]);
   }
 
+  // Whose list an item in the editors is on: this one, or the magic items'
+  // (item.host: { act, render }, public/character-magic-items.js).
+  const own = { act, render: () => render() };
+  const hostOf = item => item.host || own;
+
   // Custom properties: what the item does, written out, and how often if it
   // has uses (those are on the Resources card too). Editing one fills the form.
   const RECOVERY = { dawn: 'at dawn', long: 'on a Long Rest', short: 'on a Short Rest' };
@@ -265,7 +271,7 @@
 
   function propertyEditor(item, key) {
     const current = item.properties.map(({ id, name, text, uses, roll }) => ({ id, name, text, uses, roll }));
-    const save = list => act({ action: 'setProperties', index: item.index, name: item.name, properties: list });
+    const save = list => hostOf(item).act({ action: 'setProperties', index: item.index, name: item.name, properties: list });
     const editing = editingProperty.get(key);
     const start = editing ? current.find(property => property.id === editing) || {} : {};
     const name = el('input', { type: 'text', maxlength: '60', value: start.name || '', placeholder: 'Name, e.g. Secret Message', 'aria-label': 'Property name' });
@@ -300,7 +306,7 @@
         propertyRollLinks(property),
         property.uses ? el('p', { className: 'muted small', text: property.usesText + (catalogId ? '' : ' · ' + (property.uses.max - property.used) + ' left (tick them off on the Resources card)') }) : null,
         el('span', { className: 'vitals-actions' }, [
-          button('Edit', () => { editingProperty.set(key, property.id); render(); }, 'btn btn-small btn-secondary'),
+          button('Edit', () => { editingProperty.set(key, property.id); hostOf(item).render(); }, 'btn btn-small btn-secondary'),
           button('Remove', () => { if (window.confirm('Remove ' + property.name + ' from ' + (item.nickname || item.name) + '?')) save(current.filter(entry => entry.id !== property.id)); }, 'btn btn-small btn-secondary')
         ])
       ]))) : el('p', { className: 'muted small', text: 'Anything this item does that the sheet doesn\'t know: an attached talon, a blessing, a curse.' }),
@@ -311,7 +317,7 @@
         rollForm.element,
         el('span', { className: 'vitals-actions' }, [
           button(start.id ? 'Save property' : '+ Add property', submit),
-          start.id ? button('Cancel', () => { editingProperty.delete(key); render(); }, 'btn btn-small btn-secondary') : null
+          start.id ? button('Cancel', () => { editingProperty.delete(key); hostOf(item).render(); }, 'btn btn-small btn-secondary') : null
         ])
       ])
     ]);
@@ -646,38 +652,51 @@
   // and whether it's in use so they apply.
   function bonusEditor(item) {
     const current = item.bonuses.map(({ target, kind, value }) => ({ target, kind, value }));
-    const save = list => act({ action: 'setBonuses', index: item.index, name: item.name, bonuses: list });
+    const save = list => hostOf(item).act({ action: 'setBonuses', index: item.index, name: item.name, bonuses: list });
     const fields = bonusFields();
     const inUse = el('input', { type: 'checkbox' });
     inUse.checked = item.bonusesActive;
-    inUse.addEventListener('change', () => act({ action: 'useBonuses', index: item.index, name: item.name, active: inUse.checked }));
+    inUse.addEventListener('change', () => hostOf(item).act({ action: 'useBonuses', index: item.index, name: item.name, active: inUse.checked }));
     return el('div', { className: 'item-bonuses' }, [
       el('h5', { text: 'Bonuses' }),
       item.bonuses.length ? el('ul', { className: 'item-bonus-list' }, item.bonuses.map((bonus, index) => el('li', {}, [
         bonus.text, ' ',
         button('✕', () => save(current.filter((_, other) => other !== index)), 'btn btn-small btn-secondary', { 'aria-label': 'Remove ' + bonus.text, title: 'Remove' })
       ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, +1 AC, +1 to spell attacks, Strength 19, Resistance to Fire damage, +1 to attacks in Wild Shape…' }),
-      item.bonuses.length && !catalogId ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
+      item.host ? el('p', { className: 'muted small', text: 'They apply while the item is worn or held' + (item.needsAttunement ? ' and attuned.' : '.') }) : null,
+      item.bonuses.length && !catalogId && !item.host ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
       el('div', { className: 'vitals-actions' }, [fields.element, button('+ Add bonus', () => save([...current, fields.value()]))])
     ]);
   }
 
+  // Weapon and armor stats typed but not saved yet for a magic item (by kind
+  // and index): its name and text above are saved on their own, which redraws these.
+  const statDrafts = new Map();
+  function keepDraft(item, kind, element, value) {
+    if (!item.host) return;
+    ['input', 'change'].forEach(type => element.addEventListener(type, () => statDrafts.set(kind + item.index, value())));
+  }
+  const dropDraft = (item, kind) => statDrafts.delete(kind + item.index);
+
   // Custom items: turn weapon stats on, change them, or turn them off.
   function weaponEditor(item) {
     if (!item.weapon && !editingWeapons.has(item.index)) {
-      return el('div', { className: 'vitals-actions' }, [button('Give it weapon stats', () => { editingWeapons.add(item.index); render(); })]);
+      return el('div', { className: 'vitals-actions' }, [button('Give it weapon stats', () => { editingWeapons.add(item.index); hostOf(item).render(); })]);
     }
-    const fields = weaponFields(item.weapon, () => item.nickname || item.name);
+    const fields = weaponFields(statDrafts.get('weapon' + item.index) || item.weapon || item.weaponStart, () => item.nickname || item.name);
     fields.refreshPreview();
+    keepDraft(item, 'weapon', fields.element, fields.value);
     const save = button('Save weapon stats', async () => {
-      const ok = await act({ action: 'setWeapon', index: item.index, name: item.name, weapon: fields.value() });
-      if (ok) editingWeapons.delete(item.index);
+      const ok = await hostOf(item).act({ action: 'setWeapon', index: item.index, name: item.name, weapon: fields.value() });
+      if (ok) { editingWeapons.delete(item.index); dropDraft(item, 'weapon'); }
     }, 'btn btn-small btn-green');
     const off = item.weapon
       ? button('Not a weapon', () => {
-        if (window.confirm('Remove the weapon stats from ' + item.name + '?')) act({ action: 'setWeapon', index: item.index, name: item.name, weapon: null });
+        if (!window.confirm('Remove the weapon stats from ' + item.name + '?')) return;
+        dropDraft(item, 'weapon');
+        hostOf(item).act({ action: 'setWeapon', index: item.index, name: item.name, weapon: null });
       }, 'btn btn-small btn-secondary')
-      : button('Cancel', () => { editingWeapons.delete(item.index); render(); }, 'btn btn-small btn-secondary');
+      : button('Cancel', () => { editingWeapons.delete(item.index); dropDraft(item, 'weapon'); hostOf(item).render(); }, 'btn btn-small btn-secondary');
     return el('div', { className: 'weapon-editor-wrap' }, [el('h5', { text: 'Weapon stats' }), fields.element, el('div', { className: 'vitals-actions' }, [save, off])]);
   }
 
@@ -687,9 +706,9 @@
   const ARMOR_TYPES = { light: 'Light armor (+ DEX)', medium: 'Medium armor (+ DEX, max 2)', heavy: 'Heavy armor (no DEX)', shield: 'Shield' };
   function armorEditor(item) {
     if (!item.armor && !editingArmor.has(item.index)) {
-      return el('div', { className: 'vitals-actions' }, [button('Give it armor stats', () => { editingArmor.add(item.index); render(); })]);
+      return el('div', { className: 'vitals-actions' }, [button('Give it armor stats', () => { editingArmor.add(item.index); hostOf(item).render(); })]);
     }
-    const start = item.armor || { type: 'light' };
+    const start = statDrafts.get('armor' + item.index) || item.armor || item.armorStart || { type: 'light' };
     const defaults = view.armorTypes || { light: 11, medium: 14, heavy: 16, shield: 2 };
     const field = (label, control) => el('label', { className: 'weapon-field' }, [el('span', { className: 'muted small', text: label }), control]);
     const type = el('select', { 'aria-label': 'Armor type' });
@@ -712,20 +731,23 @@
     };
     type.addEventListener('change', () => sync(true));
     sync(false);
+    const value = () => ({ type: type.value, base: Number(base.value), strength: Number(strength.value) || 0, stealthDisadvantage: stealth.checked });
     const save = button('Save armor stats', async () => {
-      const ok = await act({ action: 'setArmor', index: item.index, name: item.name, armor: { type: type.value, base: Number(base.value), strength: Number(strength.value) || 0, stealthDisadvantage: stealth.checked } });
-      if (ok) editingArmor.delete(item.index);
+      const ok = await hostOf(item).act({ action: 'setArmor', index: item.index, name: item.name, armor: value() });
+      if (ok) { editingArmor.delete(item.index); dropDraft(item, 'armor'); }
     }, 'btn btn-small btn-green');
     const off = item.armor
-      ? button('Not armor', () => { if (window.confirm('Remove the armor stats from ' + item.name + '?')) act({ action: 'setArmor', index: item.index, name: item.name, armor: null }); }, 'btn btn-small btn-secondary')
-      : button('Cancel', () => { editingArmor.delete(item.index); render(); }, 'btn btn-small btn-secondary');
+      ? button('Not armor', () => { if (!window.confirm('Remove the armor stats from ' + item.name + '?')) return; dropDraft(item, 'armor'); hostOf(item).act({ action: 'setArmor', index: item.index, name: item.name, armor: null }); }, 'btn btn-small btn-secondary')
+      : button('Cancel', () => { editingArmor.delete(item.index); dropDraft(item, 'armor'); hostOf(item).render(); }, 'btn btn-small btn-secondary');
+    const fields = el('div', { className: 'weapon-editor' }, [
+      el('div', { className: 'weapon-fields' }, [field('Type', type), el('label', { className: 'weapon-field' }, [baseLabel, base])]),
+      armorOnly,
+      el('p', { className: 'muted small', text: 'Magic on top (+1 AC) is a bonus below. Put it on with Wear; only one armor and one shield count.' })
+    ]);
+    keepDraft(item, 'armor', fields, value);
     return el('div', { className: 'weapon-editor-wrap' }, [
       el('h5', { text: 'Armor stats' }),
-      el('div', { className: 'weapon-editor' }, [
-        el('div', { className: 'weapon-fields' }, [field('Type', type), el('label', { className: 'weapon-field' }, [baseLabel, base])]),
-        armorOnly,
-        el('p', { className: 'muted small', text: 'Magic on top (+1 AC) is a bonus below. Put it on with Wear; only one armor and one shield count.' })
-      ]),
+      fields,
       el('div', { className: 'vitals-actions' }, [save, off])
     ]);
   }
@@ -746,11 +768,11 @@
   const RECOVERY_SHORT = { dawn: 'at dawn', long: 'on a Long Rest', short: 'on a Short Rest' };
   function spellsEditor(item, key) {
     if (!item.spells.length && !item.charges && !openSpells.has(key)) {
-      return el('div', { className: 'vitals-actions' }, [button('Give it spells or charges', () => { openSpells.add(key); render(); })]);
+      return el('div', { className: 'vitals-actions' }, [button('Give it spells or charges', () => { openSpells.add(key); hostOf(item).render(); })]);
     }
     const current = item.spells.map(({ id, name, level, use, uses, cost, numbers, saveDc, attackBonus }) => ({ id, name, level, use, uses, cost, numbers, saveDc, attackBonus }));
     const charges = item.charges ? { max: item.charges.max, recovery: item.charges.recovery } : null;
-    const save = (list, nextCharges) => act({ action: 'setSpells', index: item.index, name: item.name, charges: nextCharges === undefined ? charges : nextCharges, spells: list });
+    const save = (list, nextCharges) => hostOf(item).act({ action: 'setSpells', index: item.index, name: item.name, charges: nextCharges === undefined ? charges : nextCharges, spells: list });
 
     // The item's charges.
     const hasCharges = el('input', { type: 'checkbox' });
@@ -832,7 +854,7 @@
           ' · ' + (spell.numbers === 'fixed' ? 'DC ' + spell.saveDc + ', attack ' + (spell.attackBonus >= 0 ? '+' : '') + spell.attackBonus : "character's DC")
         ]),
         el('span', { className: 'vitals-actions' }, [
-          button('Edit', () => { editingSpell.set(key, spell.id); render(); }, 'btn btn-small btn-secondary'),
+          button('Edit', () => { editingSpell.set(key, spell.id); hostOf(item).render(); }, 'btn btn-small btn-secondary'),
           button('Remove', () => { if (window.confirm('Remove ' + spell.name + ' from ' + (item.nickname || item.name) + '?')) save(current.filter(entry => entry.id !== spell.id)); }, 'btn btn-small btn-secondary')
         ])
       ]))) : el('p', { className: 'muted small', text: 'Spells cast from the item without a spell slot: a wand of Burning Hands, a ring of Misty Step once per dawn. They show on the Spells tab with their own Cast.' }),
@@ -842,7 +864,7 @@
         el('div', { className: 'vitals-actions' }, [numbers, fixedPart]),
         el('span', { className: 'vitals-actions' }, [
           button(start.id ? 'Save spell' : '+ Add spell', submit),
-          start.id ? button('Cancel', () => { editingSpell.delete(key); render(); }, 'btn btn-small btn-secondary') : null
+          start.id ? button('Cancel', () => { editingSpell.delete(key); hostOf(item).render(); }, 'btn btn-small btn-secondary') : null
         ])
       ])
     ]);
@@ -933,6 +955,18 @@
     }
   }
 
+  // The editors for an item of another list (null until this one has loaded,
+  // which brings the choices). item: the server's stats (db/inventory.js
+  // itemStatsView) with index (any unique key), name and host.
+  window.itemStatEditors = item => (view ? [
+    item.armor ? null : weaponEditor(item),
+    item.weapon ? null : armorEditor(item),
+    propertyEditor(item, String(item.index)),
+    spellsEditor(item, String(item.index)),
+    bonusEditor(item)
+  ].filter(Boolean) : null);
+  window.itemPropertyRolls = propertyRollLinks;
+  window.refreshWildShapeCard = refreshWildShape;
   window.drawCharacterInventory = render;
   window.refreshCharacterInventory = load;
   load();

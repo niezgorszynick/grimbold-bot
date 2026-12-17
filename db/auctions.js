@@ -48,12 +48,14 @@ const iso = time => new Date(time).toISOString();
 
 // What a magic item entry is worth: { name, rarity, valueCp }.
 function itemValue(entry, catalog = rules.getMagicItemCatalog()) {
-  const item = catalog[entry.name] || null;
-  const variant = item && entry.variant ? item.variants.find(v => v.label === entry.variant) : null;
+  const info = rules.magicItemEntryInfo(entry, catalog);
+  const { item, variant } = info.original;
   const rarity = (variant && variant.rarity) || (item && item.rarity) || entry.rarity || null;
   const priceGp = rules.MAGIC_ITEM_PRICE_GP[rarity] || 100;
   const consumable = item ? item.consumable : false;
-  return { name: rules.magicItemDisplayName(entry, catalog), rarity: rarity || 'Unknown', valueCp: Math.round(priceGp * (consumable ? 0.5 : 1) * 100) };
+  // An edited item shows its own rarity; what NPCs pay goes by the item it was
+  // made from, so an edit can't raise it.
+  return { name: info.name, rarity: (entry.custom && entry.custom.rarity) || rarity || 'Unknown', valueCp: Math.round(priceGp * (consumable ? 0.5 : 1) * 100) };
 }
 
 function loadCharacter(id) {

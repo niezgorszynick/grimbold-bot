@@ -32,14 +32,15 @@
       label: '✨ Magic items', panel: 'cs_magic_items', draw: () => window.drawCharacterMagicItems,
       type: item => item.kind || 'Other',
       name: item => item.name,
-      text: item => [item.name, item.realName, item.rulesName, item.kind, item.baseItem, item.rarity, item.description],
+      text: item => [item.name, item.realName, item.rulesName, item.kind, item.baseItem, item.rarity, item.description, ...item.statLines],
       states: {
         worn: ['Worn or held', item => item.equipped && !item.consumable],
         stowed: ['Put away', item => !item.equipped && !item.consumable],
         attuned: ['Attuned', item => item.attuned],
         unattuned: ['Needs attunement', item => item.attunement.required && !item.attuned],
         consumable: ['Consumables', item => item.consumable],
-        charges: ['Has charges', item => Boolean(item.charges)]
+        charges: ['Has charges', item => Boolean(item.charges || item.stats.charges)],
+        custom: ['Custom items', item => Boolean(item.custom)]
       }
     }
   };

@@ -2,6 +2,11 @@
 // (rarity and its variants, attunement, charges and price), the magic items a
 // character owns (sheetData.magicItems), and the effects of the items with
 // simple always-on numbers: ability scores, AC, saving throws and spell bonuses.
+//
+// An item can be edited on the sheet, which makes it custom (entry.custom, see
+// customizeMagicItem): its own name, text, rarity and attunement, the same
+// stats a custom item in the equipment has (rules/itemMechanics.js), and
+// either still doing what the original does or not.
 
 const { loadContent } = require('./content');
 const { ALL_CLASSES } = require('./classes');
@@ -299,21 +304,51 @@ function readMagicItems(sheetData) {
   return Array.isArray(list) ? list.filter(entry => entry && typeof entry === 'object' && entry.uid && entry.name) : [];
 }
 
-function itemOf(entry, catalog = getMagicItemCatalog()) {
+// The item in the rules an entry is, or was before it was edited.
+function rulesItemOf(entry, catalog = getMagicItemCatalog()) {
   const item = catalog[entry.name] || null;
   const variant = item && entry.variant ? item.variants.find(v => v.label === entry.variant) || null : null;
   return { item, variant };
 }
 
+// The item as this character has it: the rules' one, or with its own name,
+// text, rarity and attunement once edited. An edited item that no longer does
+// what the original did keeps only its kind.
+function itemOf(entry, catalog = getMagicItemCatalog()) {
+  const original = rulesItemOf(entry, catalog);
+  const custom = entry.custom;
+  if (!custom) return original;
+  const base = original.item || { kind: '', baseItem: '', consumable: false, charges: null, effects: null, attunement: parseAttunement('') };
+  const keeps = Boolean(original.item) && custom.originalEffects !== false;
+  return {
+    item: {
+      ...base,
+      name: keeps ? base.name : custom.name,
+      description: custom.description ?? variantDescription(base.description, original.variant && original.variant.name),
+      rarity: custom.rarity || (original.variant ? original.variant.rarity : base.rarity) || '',
+      attunement: custom.attunement === 'original' ? base.attunement : parseAttunement(custom.attunement === 'any' ? 'Requires Attunement' : ''),
+      // Charges of its own (counted on the Resources card) take the place of the original's.
+      charges: keeps && !entry.charges ? base.charges : null,
+      effects: keeps ? (original.variant && original.variant.effects) || base.effects : null,
+      variants: []
+    },
+    variant: null
+  };
+}
+
+// Whether an edited item still does what the original does (always so for the rest).
+const keepsOriginal = entry => !entry.custom || entry.custom.originalEffects !== false;
+
 // The rules name: "Weapon +1", "Potion of Healing (Greater)".
 function catalogName(entry, catalog) {
-  const { item, variant } = itemOf(entry, catalog);
+  const { item, variant } = rulesItemOf(entry, catalog);
   return variant ? variant.name : (item ? item.name : entry.name);
 }
 
-// The item's real name: the shop's own name when it had one ("+1 Morningstar").
+// The item's real name: the shop's own name when it had one ("+1 Morningstar"),
+// or the one it was given when it was edited.
 function realName(entry, catalog) {
-  return entry.label || catalogName(entry, catalog);
+  return (entry.custom && entry.custom.name) || entry.label || catalogName(entry, catalog);
 }
 
 // What the sheet shows: the player's nickname ("Ambassador") when it has one.
@@ -340,8 +375,74 @@ function magicItemEntryInfo(entry, catalog = getMagicItemCatalog()) {
   const { item, variant } = itemOf(entry, catalog);
   return {
     item, variant, effects: effectsOf(entry, catalog), active: isActive(entry, catalog),
+    // What it was before it was edited (the same as item and variant for the rest).
+    original: rulesItemOf(entry, catalog), keepsOriginal: keepsOriginal(entry),
     name: displayName(entry, catalog), realName: realName(entry, catalog), nickname: entry.nickname || null
   };
+}
+
+// ─── Edited magic items ─────────────────────────────────────────────────────
+
+const STAT_KEYS = ['weapon', 'armor', 'bonuses', 'properties', 'charges', 'spells'];
+const hasStats = entry => STAT_KEYS.some(key => (Array.isArray(entry[key]) ? entry[key].length > 0 : Boolean(entry[key])));
+
+// Every item with custom stats, as equipment rows: the equipment itself, and
+// the edited magic items, whose bonuses and spells work only while they are
+// worn or held (and attuned, if they need it). For itemBonuses, itemProperties
+// and itemSpells.
+function customItemRows(sheetData, catalog = getMagicItemCatalog()) {
+  const inventory = Array.isArray((sheetData || {}).inventory) ? sheetData.inventory : [];
+  return [
+    ...inventory.filter(row => row && row.name),
+    ...readMagicItems(sheetData).filter(entry => entry.custom && hasStats(entry)).map(entry => {
+      const active = isActive(entry, catalog);
+      return { ...entry, name: realName(entry, catalog), bonusesActive: active, spellsActive: active || itemOf(entry, catalog).item.consumable };
+    })
+  ];
+}
+
+// request: { name, description, rarity, attunement: 'none' | 'any' | 'original',
+// originalEffects }, each optional: what isn't given stays as it is. The entry
+// becomes custom. The original's text is not copied, only a different one.
+function customizeMagicItem(entry, request = {}, catalog = getMagicItemCatalog()) {
+  const { item, variant } = rulesItemOf(entry, catalog);
+  const old = entry.custom || { name: realName(entry, catalog), description: null, rarity: null, attunement: item ? 'original' : 'none', originalEffects: Boolean(item) };
+  const custom = { ...old };
+  if (request.name !== undefined) {
+    custom.name = String(request.name || '').replace(/\s+/g, ' ').trim();
+    if (!custom.name) throw new Error('Give the item a name.');
+    if (custom.name.length > 100) throw new Error('Item name must be at most 100 characters.');
+  }
+  if (request.description !== undefined) {
+    const text = String(request.description || '').replace(/\r\n/g, '\n').trim();
+    if (text.length > 8000) throw new Error('Description must be at most 8000 characters.');
+    const original = item ? variantDescription(item.description, variant && variant.name).trim() : null;
+    custom.description = text === original ? null : text;
+  }
+  if (request.rarity !== undefined) {
+    if (request.rarity && !RARITIES.includes(request.rarity)) throw new Error(`Rarity must be one of: ${RARITIES.join(', ')}.`);
+    const original = variant ? variant.rarity : item && item.rarity;
+    custom.rarity = request.rarity && request.rarity !== original ? request.rarity : null;
+  }
+  if (request.attunement !== undefined) {
+    if (!['none', 'any', 'original'].includes(request.attunement)) throw new Error('Choose whether the item requires attunement.');
+    custom.attunement = request.attunement === 'original' && !item ? 'none' : request.attunement;
+  }
+  if (request.originalEffects !== undefined) custom.originalEffects = Boolean(item) && request.originalEffects !== false && request.originalEffects !== 'false';
+  const next = { ...entry, custom };
+  // No attunement needed any more: it doesn't take up a place.
+  if (!itemOf(next, catalog).item.attunement.required) next.attuned = false;
+  return next;
+}
+
+// The item as the rules have it again: its edits and custom stats are gone.
+function restoreMagicItem(entry, catalog = getMagicItemCatalog()) {
+  const { item } = rulesItemOf(entry, catalog);
+  if (!item) throw new Error(`${displayName(entry, catalog)} is not in the magic item list, so there is nothing to go back to.`);
+  const next = { ...entry };
+  for (const key of ['custom', ...STAT_KEYS]) delete next[key];
+  if (!item.attunement.required) next.attuned = false;
+  return next;
 }
 
 function newUid() {
@@ -375,7 +476,7 @@ function grantMagicItem(sheetData, request, catalog = getMagicItemCatalog()) {
   }
   const list = readMagicItems(sheetData).map(entry => ({ ...entry }));
   const stack = item.consumable && list.find(entry => entry.name === item.name &&
-    (entry.variant || null) === (variant ? variant.label : null) && (entry.label || null) === label && !entry.nickname);
+    (entry.variant || null) === (variant ? variant.label : null) && (entry.label || null) === label && !entry.nickname && !entry.custom);
   if (stack) stack.quantity = (stack.quantity || 1) + quantity;
   else list.push(newEntry(item, variant, quantity, body.source, label));
   return list;
@@ -480,6 +581,7 @@ const HEALING_POTIONS = {
 const POTION_MODES = { action: 'Action', bonus: 'Bonus Action' };
 
 function potionHealing(entry, catalog = getMagicItemCatalog()) {
+  if (!keepsOriginal(entry)) return null;
   return HEALING_POTIONS[catalogName(entry, catalog)] || null;
 }
 
@@ -607,6 +709,9 @@ module.exports = {
   magicItemRealName: realName,
   magicItemCatalogName: catalogName,
   magicItemEntryInfo,
+  customItemRows,
+  customizeMagicItem,
+  restoreMagicItem,
   grantMagicItem,
   attunementIneligibility,
   changeMagicItem,

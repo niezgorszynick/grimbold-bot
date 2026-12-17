@@ -80,8 +80,15 @@ function inventoryGear(row) {
 // The armor, shield or weapon a magic item is: from the name it was given
 // ("+1 Chain Mail"), its own name ("Dragon Scale Mail"), its base item
 // ("Weapon (Longsword)") or its text ("wielded as a magic Quarterstaff").
+// An edited item's own weapon or armor stats come first.
 function gearOfMagicItem(entry, info) {
-  const { item } = info;
+  const own = entry.custom ? customWeaponGear({ ...entry, name: info.name }) || customArmorGear({ ...entry, name: info.name }) : null;
+  // Not attuned: the weapon is there, its magic isn't.
+  if (own && own.type === 'weapon' && entry.equipped && !info.active) {
+    return { ...own, custom: { ...own.custom, attackBonus: 0, damageBonus: 0, extraDamage: [], asleep: true } };
+  }
+  if (own) return own;
+  const { item } = info.original;
   if (!item) return null;
   if (item.kind === 'Armor' && /\bshield\b/i.test(`${item.baseItem} ${item.name}`)) return gearOf.shield();
   // The type the DM chose for an item that can be several things.
@@ -112,7 +119,9 @@ function gearOfMagicItem(entry, info) {
 // Hide Armor" → those armors. Empty when the type is fixed (or a shield).
 function magicItemBaseOptions(entry) {
   const info = magicItemEntryInfo(entry);
-  const { item } = info;
+  const { item } = info.original;
+  // Its own stats say what it is.
+  if (entry.custom && (entry.weapon || entry.armor)) return [];
   if (!item || !['Armor', 'Weapon'].includes(item.kind)) return [];
   const text = String(item.baseItem || '');
   if (item.kind === 'Armor' && /\bshield\b/i.test(`${text} ${item.name}`)) return [];
@@ -135,9 +144,11 @@ function magicItemBaseOptions(entry) {
 
 // "+1 bonus to attack rolls and damage rolls" for magic weapons.
 function magicWeaponBonus(info) {
-  const label = info.variant && info.variant.label.match(/^\+(\d)$/);
+  const { item, variant } = info.original;
+  if (!item || !info.keepsOriginal) return 0;
+  const label = variant && variant.label.match(/^\+(\d)$/);
   if (label) return Number(label[1]);
-  const text = String(info.item.description || '').match(/\+(\d) bonus to attack rolls and damage rolls/i);
+  const text = String(item.description || '').match(/\+(\d) bonus to attack rolls and damage rolls/i);
   return text ? Number(text[1]) : 0;
 }
 
@@ -432,7 +443,9 @@ function weaponAttack(piece, ctx, armorState, options = {}) {
 
   const proficient = pact ? true : (custom && custom.proficient !== undefined ? custom.proficient : isProficient(weapon, training.weapons));
   let magicBonus = 0;
-  if (piece.magic) {
+  // An edited magic weapon's own stats already hold its bonus.
+  if (custom && custom.asleep) notes.push(`Attune to ${piece.name} for its magic.`);
+  if (piece.magic && !custom) {
     const bonus = magicWeaponBonus(piece.magic);
     if (bonus && piece.magic.active) magicBonus = bonus;
     else if (bonus) notes.push(`Attune to ${piece.name} for its +${bonus} bonus.`);
@@ -777,6 +790,7 @@ module.exports = {
   identifyGear,
   gearOfMagicItem,
   magicItemBaseOptions,
+  magicWeaponBonus,
   wornGear,
   setWorn,
   isWornByDefault: isWorn,

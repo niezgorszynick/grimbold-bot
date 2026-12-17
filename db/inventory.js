@@ -96,6 +96,41 @@ function rollContext(character, sheetData) {
   }
 }
 
+// An item's custom stats as the editors and the sheet show them, with what is
+// left of its uses and charges and what its properties roll. used:
+// sheetData.resourcesUsed; context: rollContext(). Also for edited magic items
+// (db/magicItems.js).
+function viewStats(row, used, context) {
+  return {
+    // A custom armor's or shield's own stats (rules/customArmor.js).
+    armor: row.armor || null,
+    // Charges and spells (rules/itemSpells.js), with what is left.
+    uid: row.uid || null,
+    charges: row.charges ? { ...row.charges, used: Math.min(row.charges.max, Number(used[`itemCharges:${row.uid}`]) || 0) } : null,
+    spells: Array.isArray(row.spells) ? row.spells.map(spell => ({
+      ...spell,
+      used: spell.use === 'uses' && spell.uses ? Math.min(spell.uses.max, Number(used[`itemSpell:${spell.id}`]) || 0) : 0
+    })) : [],
+    // A custom weapon's own stats, for the editor.
+    weapon: row.weapon || null,
+    // Custom bonuses (rules/itemBonuses.js) and whether they apply now.
+    bonuses: Array.isArray(row.bonuses) ? row.bonuses.map(bonus => ({ ...bonus, text: rules.describeItemBonus(bonus) })) : [],
+    bonusesActive: row.bonusesActive !== false,
+    // Custom properties (rules/itemProperties.js), with the uses spent.
+    properties: Array.isArray(row.properties) ? row.properties.map(property => {
+      // What it rolls, worked out for this character (rolls: db/dice.js itemProp:<id>:…).
+      const numbers = property.roll && context ? rules.propertyRollNumbers(property.roll, context) : null;
+      return {
+        ...property,
+        usesText: rules.describeItemPropertyUses(property.uses),
+        used: property.uses ? Math.min(property.uses.max, Number(used[`itemProp:${property.id}`]) || 0) : 0,
+        rollText: property.roll ? rules.describePropertyRoll(property.roll, numbers) : '',
+        numbers
+      };
+    }) : []
+  };
+}
+
 function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }, character = null) {
   const catalog = new Map(getCatalogForSheets().map(row => [row.name.toLowerCase(), row]));
   const context = rollContext(character, sheetData);
@@ -105,35 +140,10 @@ function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }
       const known = catalog.get(row.name.toLowerCase());
       const gear = rules.inventoryGear(row);
       return {
-        // A custom armor's or shield's own stats (rules/customArmor.js).
-        armor: row.armor || null,
-        // Charges and spells (rules/itemSpells.js), with what is left.
-        uid: row.uid || null,
-        charges: row.charges ? { ...row.charges, used: Math.min(row.charges.max, Number(used[`itemCharges:${row.uid}`]) || 0) } : null,
-        spells: Array.isArray(row.spells) ? row.spells.map(spell => ({
-          ...spell,
-          used: spell.use === 'uses' && spell.uses ? Math.min(spell.uses.max, Number(used[`itemSpell:${spell.id}`]) || 0) : 0
-        })) : [],
+        ...viewStats(row, used, context),
         index,
         name: row.name,
         nickname: row.nickname || null,
-        // A custom weapon's own stats, for the editor.
-        weapon: row.weapon || null,
-        // Custom bonuses (rules/itemBonuses.js) and whether they apply now.
-        bonuses: Array.isArray(row.bonuses) ? row.bonuses.map(bonus => ({ ...bonus, text: rules.describeItemBonus(bonus) })) : [],
-        bonusesActive: row.bonusesActive !== false,
-        // Custom properties (rules/itemProperties.js), with the uses spent.
-        properties: Array.isArray(row.properties) ? row.properties.map(property => {
-          // What it rolls, worked out for this character (rolls: db/dice.js itemProp:<id>:…).
-          const numbers = property.roll && context ? rules.propertyRollNumbers(property.roll, context) : null;
-          return {
-            ...property,
-            usesText: rules.describeItemPropertyUses(property.uses),
-            used: property.uses ? Math.min(property.uses.max, Number(used[`itemProp:${property.id}`]) || 0) : 0,
-            rollText: property.roll ? rules.describePropertyRoll(property.roll, numbers) : '',
-            numbers
-          };
-        }) : [],
         quantity: Number.isSafeInteger(row.quantity) && row.quantity > 0 ? row.quantity : 1,
         source: row.source || '',
         category: row.category || (known ? known.category : ''),
@@ -174,9 +184,10 @@ function getCharacterInventory({ id, player_id, is_admin }) {
   return buildView(readSheet(character.sheet_data), is_admin, saleContext(character), character);
 }
 
-// Uses and charges of things no longer on any item are forgotten.
-function withoutStaleUses(sheetData, inventory) {
-  const kept = new Set(inventory.flatMap(row => [
+// Uses and charges of things no longer on any item are forgotten. Edited magic
+// items have some too.
+function withoutStaleUses(sheetData) {
+  const kept = new Set(rules.customItemRows(sheetData).flatMap(row => [
     ...(row.properties || []).map(property => `itemProp:${property.id}`),
     ...(row.spells || []).map(spell => `itemSpell:${spell.id}`),
     ...(row.uid && row.charges ? [`itemCharges:${row.uid}`] : [])
@@ -337,7 +348,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
         inventory.splice(index, 1);
         message = `Removed ${row.name}.`;
         // Its uses and charges go with it.
-        sheetData.resourcesUsed = withoutStaleUses(sheetData, inventory);
+        sheetData.resourcesUsed = withoutStaleUses({ ...sheetData, inventory });
       } else {
         const quantity = cleanQuantity(params.quantity);
         // More than the list had: the extra wasn't paid for, so only the DM sells the stack.
@@ -353,7 +364,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       message = editItemStats(row, action, params);
       nextSheet = { ...sheetData, inventory };
       // Uses of a property or spell taken away are forgotten.
-      if (action === 'setProperties' || action === 'setSpells') nextSheet.resourcesUsed = withoutStaleUses(sheetData, inventory);
+      if (action === 'setProperties' || action === 'setSpells') nextSheet.resourcesUsed = withoutStaleUses(nextSheet);
     } else if (action === 'rename') {
       // A nickname ("Ambassador") for the sheet only; the item stays what it is. Empty clears it.
       const index = Number(params.index);
@@ -428,4 +439,4 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
   })();
 }
 
-module.exports = { buildInventoryView: buildView, editItemStats, getCatalogForSheets, getCharacterInventory, changeCharacterInventory };
+module.exports = { buildInventoryView: buildView, itemStatsView: viewStats, itemRollContext: rollContext, withoutStaleUses, STAT_ACTIONS, editItemStats, getCatalogForSheets, getCharacterInventory, changeCharacterInventory };

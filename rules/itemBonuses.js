@@ -1,4 +1,4 @@
-// rules/itemBonuses.js — Custom bonuses on equipment items, for things the
+// rules/itemBonuses.js — Custom bonuses on items, for things the
 // rules engine doesn't know: a ring giving +2 to History checks, a holy book
 // giving Advantage on Religion checks while held close.
 //
@@ -105,8 +105,8 @@ function itemBonusTotals(sheetData) {
     skills: {}, checks: {}, saves: {}, allChecks: 0, allSaves: 0, initiative: 0, advantage: {}, disadvantage: {},
     ac: 0, spellAttack: 0, spellDc: 0, beastAttack: 0, beastDamage: 0, beastItems: [], scoreBonus: {}, scoreSet: {}, acParts: [], scoreItems: {}, defenses: []
   };
-  const inventory = Array.isArray((sheetData || {}).inventory) ? sheetData.inventory : [];
-  for (const row of inventory) {
+  // Edited magic items too, while worn (required here: magicItems.js loads this one).
+  for (const row of require('./magicItems').customItemRows(sheetData)) {
     if (!row || !Array.isArray(row.bonuses) || row.bonusesActive === false) continue;
     const item = row.nickname || row.name;
     for (const bonus of row.bonuses) {

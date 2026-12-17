@@ -9,6 +9,7 @@ const rules = require('../rules');
 const { getCharacterClasses } = require('./characters');
 const { combatWithArmorClass } = require('./combat');
 const { buffTargets } = require('./spellEffects');
+const { itemStatsView, itemRollContext, withoutStaleUses, STAT_ACTIONS, editItemStats } = require('./inventory');
 
 const ABILITY_NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 // Actions only an admin (DM) may take.
@@ -68,14 +69,43 @@ function describeEffects(effects) {
   return parts;
 }
 
+// The rules' item behind an entry, and what the sheet works out from it, so an
+// edit can keep that or not; null for an item the rules don't have.
+function originalView(entry, info, catalog) {
+  const { item, variant } = info.original;
+  if (!item) return null;
+  const plain = { ...entry, custom: undefined, weapon: undefined, armor: undefined };
+  const plainInfo = rules.magicItemEntryInfo(plain, catalog);
+  const gear = rules.gearOfMagicItem(plain, plainInfo);
+  const weaponBonus = gear && gear.type === 'weapon' ? rules.magicWeaponBonus(plainInfo) : 0;
+  return {
+    name: plainInfo.realName,
+    attunement: { required: item.attunement.required, by: item.attunement.by },
+    does: [
+      weaponBonus ? `+${weaponBonus} to attack and damage rolls` : null,
+      ...describeEffects(plainInfo.effects),
+      rules.potionHealing(plain, catalog) ? `heals ${rules.potionHealing(plain, catalog)}` : null,
+      item.charges ? `${item.charges.max} charges` : null
+    ].filter(Boolean),
+    // Where its own weapon or armor stats start from.
+    gear: gear ? {
+      type: gear.type, name: gear.unknown ? null : gear.name, weaponBonus,
+      armor: gear.type === 'armor' && !gear.unknown
+        ? { type: gear.dexCap === null ? 'light' : gear.dexCap ? 'medium' : 'heavy', base: gear.base, strength: gear.strength || 0, stealthDisadvantage: Boolean(gear.stealthDisadvantage) }
+        : gear.type === 'shield' ? { type: 'shield', base: 2 } : null
+    } : null
+  };
+}
+
 function buildView(character, sheetData, isAdmin) {
   const catalog = rules.getMagicItemCatalog();
   const owner = itemCharacter(character, sheetData);
   const entries = rules.readMagicItems(sheetData);
+  const context = itemRollContext(character, sheetData);
+  const used = sheetData.resourcesUsed || {};
   const items = entries.map(entry => {
-    const item = catalog[entry.name] || null;
-    const variant = item && entry.variant ? item.variants.find(v => v.label === entry.variant) || null : null;
-    const effects = item ? ((variant && variant.effects) || item.effects) : null;
+    const info = rules.magicItemEntryInfo(entry, catalog);
+    const { item, variant, effects } = info;
     const charges = item && item.charges
       ? { ...item.charges, left: Math.max(0, item.charges.max - (entry.chargesUsed || 0)) }
       : null;
@@ -92,6 +122,14 @@ function buildView(character, sheetData, isAdmin) {
       attuned: Boolean(entry.attuned),
       source: entry.source || 'dm',
       known: Boolean(item),
+      // Edited on the sheet: its own name, text, rarity and attunement.
+      custom: entry.custom ? { attunement: entry.custom.attunement, originalEffects: info.keepsOriginal } : null,
+      // What it was made from, for the editor and for putting it back.
+      original: originalView(entry, info, catalog),
+      // Its own weapon or armor stats, bonuses, properties, charges and spells.
+      stats: itemStatsView({ ...entry, name: info.realName, bonusesActive: info.active }, used, context),
+      // The same in words.
+      statLines: entry.custom ? rules.describeMechanics(entry, info.name) : [],
       kind: item ? item.kind : '',
       baseItem: item ? item.baseItem : '',
       rarity: variant ? variant.rarity : (item ? item.rarity : ''),
@@ -104,8 +142,8 @@ function buildView(character, sheetData, isAdmin) {
       typeChoice: (() => {
         const options = rules.magicItemBaseOptions(entry);
         if (!options.length) return null;
-        const gear = rules.gearOfMagicItem(entry, rules.magicItemEntryInfo(entry, catalog));
-        return { kind: item.kind === 'Armor' ? 'armor' : 'weapon', options, current: gear && !gear.unknown ? gear.name : null };
+        const gear = rules.gearOfMagicItem(entry, info);
+        return { kind: info.original.item.kind === 'Armor' ? 'armor' : 'weapon', options, current: gear && !gear.unknown ? gear.name : null };
       })(),
       // Potions of Healing: the dice they heal, for the Action / Bonus Action buttons.
       healing: rules.potionHealing(entry, catalog),
@@ -134,6 +172,9 @@ function buildView(character, sheetData, isAdmin) {
     },
     // Owners and DMs both add, remove and set up magic items; isDm only changes wording.
     canGrant: true,
+    // What the items' custom bonuses add up to, for the skill and save numbers.
+    itemBonuses: rules.itemBonusTotals(sheetData),
+    rarities: rules.MAGIC_ITEM_RARITIES,
     isDm: Boolean(isAdmin)
   };
 }
@@ -157,6 +198,10 @@ function withHpMax(character, sheetData) {
 //       | setBase { uid, base } (DM: which weapon or armor the item is)
 //       | equip | unequip | attune | unattune | consume { uid }
 //       | useCharges | restoreCharges { uid, count }
+//       | customize { uid, name, description, rarity, attunement, originalEffects }
+//       | restoreOriginal { uid } | the stat actions of db/inventory.js
+//         (setWeapon, setArmor, setBonuses, setProperties, setSpells) { uid, … }:
+//         any of them makes the item custom (rules/magicItems.js)
 // A Potion of Healing drunk or given: { uid, mode: 'action' | 'bonus', targetId }.
 // An Action heals the maximum, a Bonus Action rolls (campaign rule). The
 // target is the character or a living party member in a running adventure;
@@ -240,6 +285,26 @@ function changeCharacterMagicItems({ id, player_id, is_admin, action, params = {
       if (nickname && nickname.toLowerCase() !== real.toLowerCase()) entry.nickname = nickname;
       else delete entry.nickname;
       message = entry.nickname ? `${real} is now called ${entry.nickname}.` : `${real} has its own name again.`;
+    } else if (action === 'customize' || action === 'restoreOriginal' || (STAT_ACTIONS.includes(action) && action !== 'useBonuses')) {
+      magicItems = rules.readMagicItems(sheetData).map(entry => ({ ...entry }));
+      const index = magicItems.findIndex(item => item.uid === params.uid);
+      if (index < 0) throw new Error('This character does not have that magic item.');
+      if (action === 'customize') {
+        magicItems[index] = rules.customizeMagicItem(magicItems[index], params);
+        message = `${rules.magicItemDisplayName(magicItems[index])}: saved.`;
+      } else if (action === 'restoreOriginal') {
+        magicItems[index] = rules.restoreMagicItem(magicItems[index]);
+        message = `${rules.magicItemDisplayName(magicItems[index])} is as the rules have it again.`;
+      } else {
+        // The same editors as a custom item in the equipment; worn and uid stay the entry's own.
+        const entry = rules.customizeMagicItem(magicItems[index]);
+        const row = { ...rules.mechanicsOf(entry), name: rules.magicItemRealName(entry), nickname: entry.nickname, source: 'custom', uid: entry.uid, equipped: Boolean(entry.equipped) };
+        message = editItemStats(row, action, params);
+        for (const key of rules.MECHANICS_KEYS) delete entry[key];
+        magicItems[index] = { ...entry, ...rules.mechanicsOf(row) };
+      }
+      // Uses of a property or spell taken away are forgotten.
+      baseSheet = { ...sheetData, resourcesUsed: withoutStaleUses({ ...sheetData, magicItems }) };
     } else if (action === 'grant') {
       // Items a player adds are marked, so the DM can see where they came from.
       magicItems = rules.grantMagicItem(sheetData, { ...params, source: is_admin ? (params.source || 'dm') : 'player' });
@@ -248,6 +313,7 @@ function changeCharacterMagicItems({ id, player_id, is_admin, action, params = {
     } else {
       const result = rules.changeMagicItem(itemCharacter(character, sheetData), action, params);
       magicItems = result.magicItems;
+      if (action === 'remove') baseSheet = { ...sheetData, resourcesUsed: withoutStaleUses({ ...sheetData, magicItems }) };
       message = {
         equip: `${result.name} is now worn or held.`,
         unequip: `${result.name} is put away.`,
@@ -260,8 +326,8 @@ function changeCharacterMagicItems({ id, player_id, is_admin, action, params = {
       }[action];
     }
     let nextSheet = { ...baseSheet, magicItems };
-    // Putting on magic armor or a shield takes off the one worn before.
-    if ((action === 'equip' || action === 'attune') && magicItems.some(entry => entry.uid === params.uid)) {
+    // Putting on magic armor or a shield (or making a worn item one) takes off the one worn before.
+    if (['equip', 'attune', 'setArmor', 'restoreOriginal'].includes(action) && magicItems.some(entry => entry.uid === params.uid && entry.equipped)) {
       nextSheet = rules.setWorn(nextSheet, { from: 'magic', uid: params.uid }, true);
     }
     nextSheet = combatWithArmorClass(character, withHpMax(character, nextSheet));

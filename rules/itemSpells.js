@@ -139,7 +139,8 @@ function describePropertyRoll(roll, numbers) {
 }
 
 const itemLabel = row => row.nickname || row.name;
-const inventoryOf = sheetData => (Array.isArray((sheetData || {}).inventory) ? sheetData.inventory : []).filter(row => row && row.name);
+// The equipment and the edited magic items.
+const inventoryOf = sheetData => require('./magicItems').customItemRows(sheetData);
 
 // Charges and spells with their own uses, as resources for the Resources card.
 function itemSpellResources(sheetData) {
@@ -174,7 +175,8 @@ function itemSpellSources(sheetData, own) {
   const sources = [];
   for (const row of inventoryOf(sheetData)) {
     const spells = (Array.isArray(row.spells) ? row.spells : []).filter(spell => spell && spell.name && findSpell(spell.name));
-    if (!row.uid || !spells.length) continue;
+    // A magic item casts while worn or held (and attuned, if it needs it).
+    if (!row.uid || !spells.length || row.spellsActive === false) continue;
     const label = itemLabel(row);
     const groups = new Map();
     for (const spell of spells) {

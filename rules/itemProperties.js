@@ -56,7 +56,7 @@ const itemLabel = row => row.nickname || row.name;
 
 // The properties with uses, as resources for the Resources card.
 function itemPropertyResources(sheetData) {
-  const rows = Array.isArray((sheetData || {}).inventory) ? sheetData.inventory : [];
+  const rows = require('./magicItems').customItemRows(sheetData);
   const resources = [];
   for (const row of rows) {
     if (!row || !Array.isArray(row.properties)) continue;

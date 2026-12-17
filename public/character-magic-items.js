@@ -1,6 +1,8 @@
 // public/character-magic-items.js — Magic items on the character sheet:
 // wearing, attunement (up to 3 items), charges and consumables, plus giving
-// items to a character for the DM. The server enforces the rules.
+// items to a character for the DM. ✏️ edits an item, which makes it custom: its
+// own name, text, rarity and attunement here, its stats with the equipment's
+// editors (public/character-inventory.js). The server enforces the rules.
 
 (function () {
   const root = document.getElementById('cs_magic_items');
@@ -27,6 +29,9 @@
   let giving = null;
   // A healing potion being used: { uid, mode: 'action' | 'bonus' } until it is given.
   let administering = null;
+  // Items being edited: uid → what is typed but not saved yet, so a redraw
+  // (a bonus added below) doesn't lose it.
+  const editing = new Map();
   // "2d4 + 2" → 10: what an Action heals (campaign rule: the maximum).
   function maxOf(formula) {
     return String(formula).replace(/\s+/g, '').split(/(?=[+-])/).reduce((sum, term) => {
@@ -100,6 +105,9 @@
       if (window.refreshCharacterSpells) window.refreshCharacterSpells();
       // Magic armor, shields and weapons change Armor Class and attacks.
       if (window.refreshCharacterCombat) window.refreshCharacterCombat();
+      // Custom bonuses change skills, saves and the beast form's attacks.
+      if (window.applyItemBonuses) window.applyItemBonuses(view.itemBonuses);
+      if (window.refreshWildShapeCard) window.refreshWildShapeCard();
       return true;
     } catch (error) {
       message = error.message;
@@ -139,16 +147,101 @@
     ]);
   }
 
+  function closeEdit(item) {
+    const typed = editing.get(item.uid) || {};
+    if (Object.keys(typed).length && !window.confirm('Close without saving what you typed for ' + item.name + '?')) return;
+    editing.delete(item.uid);
+    render();
+  }
+
+  // Name, text, rarity, attunement, and whether the item still does what the
+  // original does; below them the stats, each saved on its own.
+  function editForm(item) {
+    const start = Object.assign({
+      name: item.realName, description: item.description, rarity: item.rarity || '',
+      attunement: item.custom ? item.custom.attunement : item.original ? 'original' : 'none',
+      originalEffects: item.custom ? item.custom.originalEffects : true
+    }, editing.get(item.uid));
+    const field = (label, control) => el('label', { className: 'weapon-field' }, [el('span', { className: 'muted small', text: label }), control]);
+    const select = (pairs, value) => {
+      const node = el('select');
+      pairs.forEach(([key, text]) => node.add(new Option(text, key)));
+      node.value = value;
+      return node;
+    };
+    const name = el('input', { type: 'text', maxlength: '100', value: start.name });
+    const rarity = select([['', 'No rarity']].concat(view.rarities.map(value => [value, value])), view.rarities.includes(start.rarity) ? start.rarity : '');
+    const original = item.original;
+    const originalRule = original && original.attunement.required && original.attunement.by;
+    // "As the original" only says something of its own when it names who may attune.
+    const attunement = select([['none', 'No attunement']].concat(
+      originalRule ? [['any', 'Requires attunement (anyone)'], ['original', 'Requires attunement by ' + originalRule]] : [['any', 'Requires attunement']]
+    ), start.attunement === 'original' && !originalRule ? (original && original.attunement.required ? 'any' : 'none') : start.attunement);
+    const description = el('textarea', { rows: '8', maxlength: '8000', 'aria-label': 'Description of ' + item.realName });
+    description.value = start.description || '';
+    const keeps = el('input', { type: 'checkbox' });
+    keeps.checked = start.originalEffects;
+    const values = () => ({ name: name.value, rarity: rarity.value, attunement: attunement.value, description: description.value, originalEffects: keeps.checked });
+    const form = el('div', { className: 'item-property-form' }, [
+      el('div', { className: 'weapon-fields' }, [field('Name', name), field('Rarity', rarity), field('Attunement', attunement)]),
+      description,
+      original ? el('label', { className: 'creator-check' }, [keeps, ' Keep what ' + original.name + ' does by itself' +
+        (original.does.length ? ': ' + original.does.join(', ') : ' on the sheet')]) : null,
+      el('span', { className: 'vitals-actions' }, [
+        button('Save item', async () => {
+          const ok = await act(Object.assign({ action: 'customize', uid: item.uid }, values()));
+          // What was saved is the item's own now.
+          if (ok && editing.has(item.uid)) { editing.set(item.uid, {}); render(); }
+        }, 'btn btn-small btn-green'),
+        button('Done', () => closeEdit(item), 'btn btn-small btn-secondary'),
+        item.custom && original ? button('Back to the original', async () => {
+          if (!window.confirm('Undo every edit of ' + item.name + ' and make it ' + original.name + ' again?')) return;
+          if (await act({ action: 'restoreOriginal', uid: item.uid })) { editing.delete(item.uid); render(); }
+        }, 'btn btn-small btn-secondary') : null
+      ])
+    ]);
+    const typed = () => editing.set(item.uid, values());
+    form.addEventListener('input', typed);
+    form.addEventListener('change', typed);
+
+    const gear = original && original.gear;
+    const editors = window.itemStatEditors ? window.itemStatEditors(Object.assign({}, item.stats, {
+      index: item.uid, name: item.realName, nickname: item.nickname, needsAttunement: item.attunement.required,
+      // New weapon or armor stats start from what the item is now.
+      weaponStart: gear && gear.type === 'weapon' ? { base: gear.name, attackBonus: start.originalEffects ? gear.weaponBonus : 0, damageBonus: start.originalEffects ? gear.weaponBonus : 0 } : null,
+      armorStart: gear ? gear.armor : null,
+      host: { act: body => act(Object.assign({}, body, { uid: item.uid })), render }
+    })) : null;
+    return el('div', { className: 'magic-item-edit' }, [
+      el('h5', { text: item.custom ? 'Edit this item' : 'Edit this item (it becomes a custom one, only on this sheet)' }),
+      form,
+      gear && gear.weaponBonus && keeps.checked && !item.stats.weapon ? el('p', { className: 'muted small', text: 'Weapon stats of its own take the place of its +' + gear.weaponBonus + '.' }) : null,
+      ...(editors || [el('p', { className: 'muted small', text: 'Loading the item editors…' })])
+    ]);
+  }
+
+  // What an edited item does, for reading: its stats in words, and the rolls.
+  function customStats(item) {
+    if (!item.statLines.length) return null;
+    return el('div', {}, [
+      el('ul', { className: 'item-property-list' }, item.statLines.map(line => el('li', { text: line }))),
+      ...item.stats.properties.filter(property => property.roll && window.itemPropertyRolls).map(property =>
+        el('div', {}, [el('strong', { className: 'small', text: property.name }), window.itemPropertyRolls(property)]))
+    ]);
+  }
+
   function itemRow(item) {
     const tags = [
       // A nicknamed item says what it really is.
-      item.nickname ? item.realName : (item.rulesName && item.rulesName !== item.name ? item.rulesName : null),
+      item.nickname ? item.realName : (!item.custom && item.rulesName && item.rulesName !== item.name ? item.rulesName : null),
+      item.custom && item.original && item.original.name !== item.realName ? 'was ' + item.original.name : null,
       item.rarity,
       item.kind + (item.baseItem ? ' (' + item.baseItem + ')' : ''),
       item.attunement.required ? 'Requires attunement' + (item.attunement.by ? ' by ' + item.attunement.by : '') : null,
       item.source === 'shop' ? 'bought' : item.source === 'player' ? 'added by the player' : null
     ].filter(Boolean);
     const badges = [];
+    if (item.custom) badges.push(el('span', { className: 'tag', text: 'Custom' }));
     if (item.attuned) badges.push(el('span', { className: 'tag gold', text: 'Attuned' }));
     if (item.equipped && !item.consumable) badges.push(el('span', { className: 'tag', text: 'Worn / held' }));
     if (item.quantity > 1) badges.push(el('span', { className: 'tag', text: '×' + item.quantity }));
@@ -210,6 +303,12 @@
       controls.append(button('🎁', () => { giving = giving === item.uid ? null : item.uid; render(); }, 'btn btn-small btn-secondary gift-button', 'Give ' + item.name + ' to another character'));
     }
     if (view.canGrant) {
+      controls.append(button('✏️', () => {
+        if (editing.has(item.uid)) { closeEdit(item); return; }
+        editing.set(item.uid, {});
+        open.add(item.uid);
+        render();
+      }, 'btn btn-small btn-secondary gift-button', 'Edit ' + item.name + ' (it becomes a custom item)'));
       if (item.charges && item.charges.left < item.charges.max) {
         controls.append(button('Restore charges', () => act({ action: 'restoreCharges', uid: item.uid })));
       }
@@ -225,7 +324,8 @@
         item.charges ? el('p', { className: 'muted small', text: item.charges.max + ' charges' + (item.charges.regain
           ? '; regains ' + item.charges.regain + ' daily at ' + item.charges.at + ' (applied on a Long Rest).'
           : '; they do not come back on their own.') }) : null,
-        renderText(item.description),
+        editing.has(key) ? editForm(item) : renderText(item.description),
+        editing.has(key) ? null : customStats(item),
         nicknameField(item)
       ])
       : null;

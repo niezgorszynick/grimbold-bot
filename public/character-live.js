@@ -19,7 +19,7 @@
   const SECTIONS = [
     { id: 'cs_vitals', refresh: () => window.refreshCharacterVitals, editors: '.vitals-hp-editor' },
     { id: 'cs_spells', refresh: () => window.reloadCharacterSpells, editors: '.spell-picker' },
-    { id: 'cs_magic_items', refresh: () => window.refreshCharacterMagicItems, editors: '.spell-picker:not(.magic-item-grant)' },
+    { id: 'cs_magic_items', refresh: () => window.refreshCharacterMagicItems, editors: '.spell-picker:not(.magic-item-grant), .magic-item-edit' },
     { id: 'cs_inventory', refresh: () => window.refreshCharacterInventory, editors: null },
     { id: 'cs_purse', refresh: () => window.refreshCharacterPurse, editors: null },
     { id: 'cs_attacks_auto', refresh: () => window.refreshCharacterCombat, editors: null },

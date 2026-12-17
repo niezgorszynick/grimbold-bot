@@ -599,6 +599,8 @@ router.get('/characters/:id/magic-items', (req, res) => {
 // { action: 'equip' | 'unequip' | 'attune' | 'unattune' | 'consume', uid }
 // { action: 'administer', uid, mode: 'action' | 'bonus', targetId } (healing potions)
 // { action: 'useCharges' | 'restoreCharges', uid, count }
+// { action: 'customize', uid, name, description, rarity, attunement, originalEffects } | { action: 'restoreOriginal', uid }
+// { action: 'setWeapon' | 'setArmor' | 'setBonuses' | 'setProperties' | 'setSpells', uid, … } (as for equipment)
 router.post('/characters/:id/magic-items', (req, res) => {
   const user = getSessionApiUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
