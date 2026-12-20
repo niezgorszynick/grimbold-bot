@@ -99,7 +99,9 @@ const ADMIN_ASSETS = {
   'discord-editor.js': path.join(__dirname, 'public', 'discord-editor.js'),
   'discord-preview.js': path.join(__dirname, 'public', 'discord-preview.js'),
   'npc-voice.js': path.join(__dirname, 'public', 'npc-voice.js'),
-  'post-files.js': path.join(__dirname, 'public', 'post-files.js')
+  'post-files.js': path.join(__dirname, 'public', 'post-files.js'),
+  'xmas-banner.js': path.join(__dirname, 'public', 'xmas-banner.js'),
+  'xmas-sprites.png': path.join(__dirname, 'public', 'xmas-sprites.png')
 };
 router.get('/assets/:file', (req, res) => {
   const file = Object.hasOwn(ADMIN_ASSETS, req.params.file) ? ADMIN_ASSETS[req.params.file] : null;
@@ -150,6 +152,12 @@ router.post('/settings/lists', requireRootAdmin, (req, res) => {
   } catch (err) {
     return res.redirect(`/admin?tab=settings&err=${encodeURIComponent(err.message)}#${entry.key}`);
   }
+});
+
+// Settings (the Root DM): the Christmas banner on the Character sheet tab.
+router.post('/settings/xmas-banner', requireRootAdmin, (req, res) => {
+  db.setXmasBannerOn(req.body.on === '1');
+  res.redirect('/admin?tab=settings&status=settings_saved#xmas_banner');
 });
 
 // Manual restock from the panel

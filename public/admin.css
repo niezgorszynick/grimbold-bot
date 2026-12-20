@@ -1865,3 +1865,14 @@ button.shop-item-name:hover, button.shop-item-name:focus-visible { color: #e0b65
 .dice-die:hover { background: #4e5058; }
 .dice-die.is-d20 { background: #5865f2; color: #fff; }
 .dice-modifier { min-width: 0; text-align: center; }
+
+/* Christmas banner above the characters (public/xmas-banner.js) */
+.xmas-banner { padding-bottom: 12px; }
+.xmas-banner-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.xmas-banner-heading h3 { margin: 0; }
+.xmas-banner.folded { padding-bottom: 16px; }
+.xmas-banner.folded .xmas-banner-heading { margin-bottom: 0; }
+.xmas-banner.folded .xmas-banner-scene { display: none; }
+.xmas-banner-scene { position: relative; overflow: hidden; border-radius: 6px; background: #0b1030; line-height: 0; }
+.xmas-banner-scene canvas { display: block; margin: 0 auto; image-rendering: pixelated; image-rendering: crisp-edges; }
+.xmas-banner-tip { position: absolute; transform: translateX(-50%); padding: 3px 8px; border: 2px solid #f4c542; border-radius: 4px; background: #140d1c; color: #fbfbff; font-size: 13px; line-height: 1.3; white-space: nowrap; pointer-events: none; z-index: 2; }

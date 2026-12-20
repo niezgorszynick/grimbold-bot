@@ -85,9 +85,24 @@ function renderSettingsTab(ctx) {
     <div class="card">
       <h3>⚙️ Settings</h3>
       <p class="muted small">Who gets more than their account's role gives them. Only you see this tab. Logins, passwords and DM or player roles are under <a href="/admin?tab=players&amp;view=accounts">Players → Accounts</a>.</p>
-      <nav class="muted small">${PERMISSION_LISTS.map(entry => `<a href="#${entry.key}">${entry.title}</a>`).join(' · ')}</nav>
+      <nav class="muted small"><a href="#xmas_banner">🎄 Christmas banner</a> · ${PERMISSION_LISTS.map(entry => `<a href="#${entry.key}">${entry.title}</a>`).join(' · ')}</nav>
     </div>
+    ${xmasBannerCard()}
     ${PERMISSION_LISTS.map(listCard).join('')}`;
+}
+
+// The Christmas banner above the characters on the Character sheet tab.
+function xmasBannerCard() {
+  const on = db.isXmasBannerOn();
+  return `
+    <section class="card" id="xmas_banner">
+      <h3>🎄 Christmas banner <span class="tag ${on ? 'green' : ''}">${on ? 'On' : 'Off'}</span></h3>
+      <p class="muted small">A snowy pixel scene above the characters on the Character sheet tab, for DMs and players: everyone's portrait as a bauble in a Santa hat. DMs click a bauble to open the sheet. Anyone can fold it away for themselves.</p>
+      <form method="POST" action="/admin/settings/xmas-banner" class="art-tag-form">
+        <input type="hidden" name="on" value="${on ? '0' : '1'}">
+        <div class="art-form-actions"><button type="submit" class="btn ${on ? 'btn-secondary' : 'btn-green'}">${on ? 'Turn off' : 'Turn on'}</button></div>
+      </form>
+    </section>`;
 }
 
 // The link the other tabs show the Root DM where a list used to be.

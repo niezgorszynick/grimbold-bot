@@ -1,0 +1,97 @@
+{
+ "size": 32,
+ "sprites": [
+  {
+   "name": "Eldarion Faen Amakire",
+   "index": 0
+  },
+  {
+   "name": "Tarbul",
+   "index": 1
+  },
+  {
+   "name": "Ev",
+   "index": 2
+  },
+  {
+   "name": "Qual'danis Eversong",
+   "index": 3
+  },
+  {
+   "name": "Shi’nnitra Vae’Lhar",
+   "index": 4
+  },
+  {
+   "name": "Gustav \"Wielki Illuzo\" Einskisson",
+   "index": 5
+  },
+  {
+   "name": "Heanor Indirion III",
+   "index": 6
+  },
+  {
+   "name": "Lor",
+   "index": 7
+  },
+  {
+   "name": "Eberon",
+   "index": 8
+  },
+  {
+   "name": "Belladona Civiti",
+   "index": 9
+  },
+  {
+   "name": "Quor",
+   "index": 10
+  },
+  {
+   "name": "Teves Istari",
+   "index": 11
+  },
+  {
+   "name": "Meissa Vaelisarien",
+   "index": 12
+  },
+  {
+   "name": "Nara z plemienia Lisa",
+   "index": 13
+  },
+  {
+   "name": "Edgar Warsnout",
+   "index": 14
+  },
+  {
+   "name": "Yostor Urraden",
+   "index": 15
+  },
+  {
+   "name": "Anya Drossel",
+   "index": 16
+  },
+  {
+   "name": "Vesper Blackthorn",
+   "index": 17
+  },
+  {
+   "name": "Viera Thorn",
+   "index": 18
+  },
+  {
+   "name": "Ampesh Shakris",
+   "index": 19
+  },
+  {
+   "name": "Cuno Tesu",
+   "index": 20
+  },
+  {
+   "name": "Baglis Unraidir",
+   "index": 21
+  },
+  {
+   "name": "Bixtarvy Jooknip Timzust Arn Dalakpart",
+   "index": 22
+  }
+ ]
+}

@@ -50,6 +50,7 @@ module.exports = {
   ...require('./db/tokens'),
   ...require('./db/battleMaps'),
   ...require('./db/npcVoice'),
+  ...require('./db/xmasBanner'),
   // Direct database access for scripts (seed, restock, maintenance)
   db,
   prepare: (sql) => db.prepare(sql),

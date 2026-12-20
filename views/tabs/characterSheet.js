@@ -86,6 +86,26 @@ function renderRoster() {
     </section>`;
 }
 
+// The Christmas banner (Settings, Root DM): a pixel scene drawn by
+// public/xmas-banner.js, the characters as baubles. DMs click one to open it.
+function xmasBannerHtml(isAdmin) {
+  if (!db.isXmasBannerOn()) return '';
+  const baubles = db.getXmasBannerCharacters().map(entry => ({ name: entry.name, sprite: entry.sprite, href: isAdmin && entry.id ? `/admin?tab=character-sheet&edit_char=${entry.id}` : null }));
+  if (!baubles.length) return '';
+  return `
+    <section class="card xmas-banner" data-sprites="/admin/assets/xmas-sprites.png" data-baubles="${escapeHtml(JSON.stringify(baubles))}">
+      <div class="xmas-banner-heading">
+        <h3>🎄 Merry Christmas from Grimbold's</h3>
+        <button type="button" class="btn btn-small btn-secondary xmas-banner-toggle" aria-expanded="true">Fold away</button>
+      </div>
+      <div class="xmas-banner-scene">
+        <canvas role="img" aria-label="${escapeHtml(`A snowy night by Grimbold's shop. On the garland: ${baubles.map(entry => entry.name).join(', ')}.`)}"></canvas>
+        <div class="xmas-banner-tip" hidden></div>
+      </div>
+      <script src="/admin/assets/xmas-banner.js" defer></script>
+    </section>`;
+}
+
 // Whole gold pieces for the roster ("1,250 gp"); exact coins are on the sheet.
 function formatGold(cp) {
   const gp = Math.floor((Number(cp) || 0) / 100);
@@ -498,6 +518,7 @@ module.exports = function renderCharacterSheetTab(ctx) {
         ? `${isAdmin ? '' : '<p class="muted">Create a character or edit your existing character details below.</p>'}${req.query.edit_char ? '' : `<button id="open-character-creator" class="btn btn-green" type="button">+ Create New Character</button><section id="character-creator-view" class="card" hidden><div class="sheet-section-heading"><h4>Create New Character</h4><button id="close-character-creator" class="btn btn-secondary" type="button">Cancel</button></div><div id="character-creator-root"></div><script src="/admin/assets/character-creator.js" defer></script></section>`}`
         : '<p class="muted">All campaign characters are visible to DMs and admins.</p>'}
     </section>
+    ${req.query.edit_char ? '' : xmasBannerHtml(isAdmin)}
     ${editFormHtml}
     ${characters.length === 0
       ? `<section class="card"><p class="muted">${isAdmin ? 'No characters have been created yet.' : 'You have not created any characters yet.'}</p></section>`
