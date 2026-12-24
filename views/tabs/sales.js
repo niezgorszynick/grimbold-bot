@@ -7,7 +7,7 @@ const { escapeHtml } = require('../helpers');
 
 const db = require('../../db');
 
-const GIFT_KINDS = { item: 'From the pack', magic: 'Magic item', shop: 'Bought at the counter' };
+const GIFT_KINDS = { item: 'From the pack', magic: 'Magic item', shop: 'Bought at the counter', loot: 'Adventure loot' };
 
 module.exports = function renderSalesTab(ctx) {
   const { sales } = ctx;

@@ -1584,11 +1584,41 @@ router.get('/speak-channel', async (req, res) => {
   return res.json(await require('./adventureThreads').speakChannelInfo());
 });
 
+// { xp, dmCharacterId, notes, title, loot } — loot as in db/adventureLoot.js.
 router.post('/adventures/:id/finish', adventureRoute(({ adventureId, user, body }) => {
-  const result = db.finishAdventure({ adventureId, user, xp: body.xp, dmCharacterId: body.dmCharacterId || null, notes: body.notes, title: body.title });
+  const result = db.finishAdventure({
+    adventureId, user, xp: body.xp, dmCharacterId: body.dmCharacterId || null, notes: body.notes, title: body.title, loot: body.loot
+  });
   announceAdventureEnd(adventureId);
-  return result;
+  // Grimbold's notes in the character threads: purses and parcels.
+  const threads = require('./characterThreads');
+  result.loot.goldChanges.forEach(change => threads.announceGoldChange(change));
+  result.loot.gifts.forEach(gift => threads.announceGift(gift));
+  return { ...result, loot: { gold: result.loot.goldChanges.length, items: result.loot.gifts.length, dmGold: result.loot.dmGold } };
 }));
+
+// The DM gold bank (gold from finished adventures not yet handed out): the
+// user's own, or every bank with gold for the Root DM.
+router.get('/dm-gold', (req, res) => {
+  const user = getSessionApiUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  if (!isAdmin(user)) return res.status(403).json({ error: 'Forbidden.' });
+  return res.json({ banks: db.listDmGoldBanks(user) });
+});
+
+// { playerId, characterId, cp } — banked gold into one of the DM's characters' purses.
+router.post('/dm-gold/give', (req, res) => {
+  const user = getSessionApiUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  try {
+    const result = db.spendDmGold({ playerId: body.playerId, characterId: body.characterId, cp: body.cp, user });
+    require('./characterThreads').announceGoldChange(result.change);
+    return res.json({ bank: result.bank, message: `${result.change.character_name}'s purse: ${formatCp(result.change.new_cp)}.` });
+  } catch (error) {
+    return res.status(error.message === 'Forbidden.' ? 403 : 400).json({ error: error.message });
+  }
+});
 
 router.post('/adventures/:id/cancel', adventureRoute(({ adventureId, user }) => {
   db.cancelAdventure({ adventureId, user });

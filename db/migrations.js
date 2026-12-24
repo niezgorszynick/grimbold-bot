@@ -1775,6 +1775,18 @@ const MIGRATIONS = [
     up(db) {
       addColumn(db, 'catalog', 'mechanics', 'TEXT');
     }
+  },
+  {
+    // Loot when an adventure finishes (db/adventureLoot.js): the gold each
+    // party member got, the DM's share (one party member's base amount), and
+    // the DM's bank of gold not yet handed to one of their characters.
+    version: 69,
+    up(db) {
+      addColumn(db, 'players', 'dm_gold_cp', 'INTEGER NOT NULL DEFAULT 0');
+      addColumn(db, 'adventures', 'loot_gold_cp', 'INTEGER NOT NULL DEFAULT 0');
+      addColumn(db, 'adventures', 'dm_gold_cp', 'INTEGER NOT NULL DEFAULT 0');
+      addColumn(db, 'adventure_rewards', 'gold_cp', 'INTEGER NOT NULL DEFAULT 0');
+    }
   }
 ];
 

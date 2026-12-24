@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('./db');
+const { formatCp } = require('./currency');
 
 // ❗┆zlecenia — override with ADVENTURE_CHANNEL_ID.
 const DEFAULT_CHANNEL_ID = '1413015368590426272';
@@ -55,7 +56,23 @@ function openingMessage(adventure, thread) {
   return `${greeting}\n${ask}`;
 }
 
+// The party's gold from the adventure, as a line after the XP ("" if none).
+function lootLine(adventure) {
+  const rows = db.prepare(`
+    SELECT c.name, r.gold_cp FROM adventure_rewards r JOIN characters c ON c.id = r.character_id WHERE r.adventure_id = ? ORDER BY r.id
+  `).all(adventure.id);
+  if (!rows.some(row => row.gold_cp > 0)) return '';
+  const same = rows.every(row => row.gold_cp === rows[0].gold_cp);
+  const coin = same ? `**${formatCp(rows[0].gold_cp)}** each` : rows.map(row => `${row.name} **${formatCp(row.gold_cp)}**`).join(', ');
+  const dm = Number(adventure.dm_gold_cp) > 0 ? ", and the DM's share set aside" : '';
+  return `\n💰 *He counts the coin onto the table:* ${coin}${dm}.`;
+}
+
 function finishedMessage(adventure, party) {
+  return finishedXpMessage(adventure, party) + lootLine(adventure);
+}
+
+function finishedXpMessage(adventure, party) {
   const names = party.map(member => member.name);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || 'nobody';
   if (Number(adventure.xp_awarded) === 0) {

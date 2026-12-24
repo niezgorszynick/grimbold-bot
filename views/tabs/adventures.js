@@ -4,6 +4,7 @@
 
 const db = require('../../db');
 const { escapeHtml } = require('../helpers');
+const { formatCp } = require('../../currency');
 
 // The live table of one adventure's party (filled in by adventure-table.js).
 function renderAdventureTable(adventureId, isAdmin, currentUser) {
@@ -108,6 +109,30 @@ function renderActiveAdventures({ isAdmin, currentUser, allPlayers }) {
     </div>`;
 }
 
+// The DM gold bank: each DM's share of adventure gold not yet handed to one of
+// their characters. Their own for a DM; every bank with gold for the Root DM.
+function renderDmGoldBanks({ isAdmin, currentUser }) {
+  if (!isAdmin) return '';
+  const banks = db.listDmGoldBanks(currentUser).filter(bank => bank.cp > 0);
+  if (!banks.length) return '';
+  return `
+    <div class="card">
+      <h3>💰 DM gold bank</h3>
+      <p class="muted small">Your share of the gold from adventures you ran, not yet given to one of your characters. Hand out as much as you like, whenever you like.</p>
+      ${banks.map(bank => `
+        <form method="POST" action="/admin/adventures/dm-gold" class="table-filter">
+          <input type="hidden" name="player_id" value="${bank.playerId}">
+          <strong>${escapeHtml(bank.player)}</strong>: <span>${escapeHtml(formatCp(bank.cp))}</span>
+          ${bank.characters.length ? `
+            <input type="text" name="gp" inputmode="decimal" required placeholder="gp" value="${(bank.cp / 100).toFixed(bank.cp % 100 ? 2 : 0)}" class="inventory-qty" aria-label="Gold to give (gp)">
+            <select name="character_id" required aria-label="Character">
+              ${bank.characters.map(character => `<option value="${character.id}">${escapeHtml(character.name)} (purse ${escapeHtml(formatCp(character.gold_cp))})</option>`).join('')}
+            </select>
+            <button type="submit" class="btn btn-small btn-gold">Give</button>` : '<span class="muted small">No living characters to give it to.</span>'}
+        </form>`).join('')}
+    </div>`;
+}
+
 module.exports = function renderAdventuresTab(ctx) {
   const { req, isAdmin, currentUser } = ctx;
   let contentHtml = '';
@@ -189,6 +214,7 @@ module.exports = function renderAdventuresTab(ctx) {
 
   contentHtml = `
     ${renderActiveAdventures({ isAdmin, currentUser, allPlayers })}
+    ${renderDmGoldBanks({ isAdmin, currentUser })}
     <div class="adventure-layout" style="${isAdmin ? '' : 'grid-template-columns: minmax(0, 1fr);'}">
       
       ${isAdmin ? `

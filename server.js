@@ -260,6 +260,19 @@ router.post('/adventures/start', (req, res) => {
   }
 });
 
+// POST /admin/adventures/dm-gold — banked DM gold (from finished adventures)
+// into one of the DM's own characters' purses (db/adventureLoot.js).
+router.post('/adventures/dm-gold', (req, res) => {
+  try {
+    const cp = require('./currency').parseGpToCp(String(req.body.gp || '').replace(',', '.'));
+    const result = db.spendDmGold({ playerId: req.body.player_id, characterId: req.body.character_id, cp, user: req.session.user });
+    require('./characterThreads').announceGoldChange(result.change);
+    res.redirect('/admin?tab=adventures&status=dm_gold_given');
+  } catch (err) {
+    res.redirect(`/admin?tab=adventures&err=${encodeURIComponent(err.message)}`);
+  }
+});
+
 // POST /admin/catalog/add — add a catalog item (price in gp/sp/cp)
 router.post('/catalog/add', (req, res) => {
   try {

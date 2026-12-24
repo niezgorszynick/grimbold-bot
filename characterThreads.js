@@ -221,6 +221,12 @@ function giftMessages(gift) {
     footer: { text: gift.givenBy ? `Given by ${gift.givenBy}` : "Grimbold's Emporium" },
     timestamp: new Date().toISOString()
   });
+  if (gift.kind === 'loot') {
+    const loot = embed('🎒 Loot from an adventure', `*Grimbold notes the spoils of **${gift.from.name}** on ${gift.to.name}'s page.*`);
+    loot.fields[0].name = 'Loot';
+    loot.fields[1].name = 'Adventure';
+    return { recipient: { text: `🎒 *Grimbold notes ${gift.to.name}'s share of the spoils from **${gift.from.name}**:* ${what}.`, embeds: [loot] } };
+  }
   return {
     giver: {
       text: `🎁 *Grimbold notes a gift from ${gift.from.name}:* ${what} for **${gift.to.name}**${bought}.${note}`,

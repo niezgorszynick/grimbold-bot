@@ -143,6 +143,8 @@ module.exports = function renderAdminPage(req) {
     statusBanner = '<div class="alert red">🗑️ Character removed.</div>';
   } else if (status === 'dm_point_assigned') {
     statusBanner = '<div class="alert green">✨ DM point assigned! The character gained 1 XP and their level was recalculated.</div>';
+  } else if (status === 'dm_gold_given') {
+    statusBanner = '<div class="alert green">💰 DM gold handed out: Grimbold has amended the purse.</div>';
   } else if (status === 'adventure_recorded') {
     statusBanner = '<div class="alert green">⚔️ Adventure recorded! XP awarded to the participants and a DM point to the host.</div>';
   } else if (status === 'adventure_updated') {

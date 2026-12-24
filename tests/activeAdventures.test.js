@@ -106,7 +106,7 @@ test('finishing awards XP to the party and the DM reward; nothing before that', 
   assert.throws(() => db.finishAdventure({ ...asDm, xp: 21 }), /from 0 to 20/);
 
   const result = db.finishAdventure({ ...asDm, xp: 1, dmCharacterId: dmHero, notes: 'The wolves fled.', title: 'Wilki' });
-  assert.deepEqual(result, { adventureId: adventure.id, party: 2, xp: 1, dmRewardXp: 1, dmReward: 'character' });
+  assert.deepEqual(result, { adventureId: adventure.id, party: 2, xp: 1, dmRewardXp: 1, dmReward: 'character', loot: { goldChanges: [], gifts: [], dmGold: { share: 0, given: 0, banked: 0 } } }, 'no loot given');
   assert.equal(xpOf(a), 3);
   assert.equal(db.getCharacterById(a).level, 4, 'reaching 3 XP is level 4');
   assert.equal(xpOf(b), 1);

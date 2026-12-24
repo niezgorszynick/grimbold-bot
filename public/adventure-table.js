@@ -1593,8 +1593,165 @@
   // Zero XP is allowed; Grimbrandt only checks it was meant.
   const ZERO_XP_QUESTION = 'Grimbrandt pauses, quill in the air. Zero XP for this one?\n\nIt is not his place to judge, only to remember.';
 
+  // The finish form's values, kept here: a live refresh rebuilds the form.
+  let finishDraft = null;
+  function startFinishing() {
+    finishDraft = {
+      xp: String(data.adventure.xp ?? 1), title: data.adventure.title, notes: data.adventure.notes || '', reward: '',
+      each: '', gold: {}, dmGold: {}, items: [], add: { kind: 'catalog', name: '', variant: '', quantity: '1', description: '', characterId: '' }
+    };
+    finishing = true;
+    loadLootLists();
+    render();
+  }
+
+  // The catalog and the magic items, for the item picker (loaded once).
+  let lootLists = null;
+  async function loadLootLists() {
+    if (lootLists) return;
+    lootLists = { catalog: [], magic: [] };
+    try {
+      const [catalog, magic] = await Promise.all([
+        fetch('/api/catalog/sheet-items').then(response => response.json()),
+        fetch('/api/rules/magic-items').then(response => response.json())
+      ]);
+      lootLists = { catalog: catalog.items || [], magic: magic.items || [] };
+    } catch (error) {
+      lootLists = null;
+      message = 'Could not load the item lists: ' + error.message;
+      isError = true;
+    }
+    render();
+  }
+
+  // Gold typed as gp ("12.5") → copper; null if it isn't an amount.
+  const gpToCp = value => {
+    const text = String(value ?? '').trim().replace(',', '.');
+    if (!text) return 0;
+    if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+    return Math.round(Number(text) * 100);
+  };
+  // 1250 → "12 gp 5 sp" (as currency.js formatCp writes it).
+  const cpText = cp => {
+    const parts = [[Math.floor(cp / 100), 'gp'], [Math.floor((cp % 100) / 10), 'sp'], [cp % 10, 'cp']]
+      .filter(([amount]) => amount).map(([amount, coin]) => amount.toLocaleString('en-US') + ' ' + coin);
+    return parts.join(' ') || '0 gp';
+  };
+
+  function lootSection(draft) {
+    const party = data.party;
+    const nameOf = id => (party.find(member => member.id === id) || {}).name || '?';
+    const gpInput = (value, label, onInput) => {
+      const input = el('input', { type: 'text', inputmode: 'decimal', value, placeholder: '0', className: 'inventory-qty loot-gp', 'aria-label': label });
+      input.addEventListener('input', () => { input.classList.remove('is-default'); onInput(input.value); input.classList.toggle('is-invalid', gpToCp(input.value) === null); });
+      if (gpToCp(value) === null) input.classList.add('is-invalid');
+      return input;
+    };
+
+    // Gold for each party member: the base amount, or their own.
+    const share = el('span', { className: 'small' });
+    const memberInputs = party.map(member => {
+      const own = Object.prototype.hasOwnProperty.call(draft.gold, member.id);
+      const input = gpInput(own ? draft.gold[member.id] : draft.each, 'Gold for ' + member.name, value => { draft.gold[member.id] = value; update(); });
+      if (!own) input.classList.add('is-default');
+      return { member, input };
+    });
+    const each = gpInput(draft.each, 'Gold for each party member (gp)', value => {
+      draft.each = value;
+      memberInputs.forEach(row => {
+        if (!Object.prototype.hasOwnProperty.call(draft.gold, row.member.id)) row.input.value = value;
+      });
+      update();
+    });
+
+    // The DM's share: the base amount, split across their characters; the rest is banked.
+    const dmLinked = Boolean(data.adventure.dmPlayerId);
+    const dmInputs = (data.dmCharacters || []).map(character => ({
+      character,
+      input: gpInput(draft.dmGold[character.id] || '', 'DM gold for ' + character.name, value => { draft.dmGold[character.id] = value; update(); })
+    }));
+    const bankLine = el('p', { className: 'small muted' });
+    function update() {
+      const shareCp = gpToCp(draft.each) || 0;
+      share.textContent = dmLinked ? "DM's share: " + cpText(shareCp) : 'No DM share (DM not linked to a player)';
+      const given = Object.values(draft.dmGold).reduce((sum, value) => sum + (gpToCp(value) || 0), 0);
+      const left = shareCp - given;
+      bankLine.textContent = !dmLinked ? '' : left < 0
+        ? '⚠ That is ' + cpText(-left) + ' more than the share.'
+        : left ? cpText(left) + ' goes to ' + (data.adventure.dm || 'the DM') + "'s DM gold bank, to hand out later." : 'Nothing left for the bank.';
+      bankLine.classList.toggle('is-error', left < 0);
+    }
+    update();
+
+    // Items: what is planned, and a row to add one.
+    const add = draft.add;
+    const listId = 'loot-items-' + add.kind;
+    const options = add.kind === 'catalog' ? (lootLists ? lootLists.catalog : []).filter(item => !item.magic).map(item => item.name)
+      : add.kind === 'magic' ? (lootLists ? lootLists.magic : []).map(item => item.name) : [];
+    const magicMatch = add.kind === 'magic' && lootLists ? lootLists.magic.find(item => item.name.toLowerCase() === add.name.trim().toLowerCase()) : null;
+    const kind = el('select', { 'aria-label': 'Kind of item' }, [['catalog', 'Catalog'], ['magic', 'Magic item'], ['custom', 'Custom']].map(([value, text]) => el('option', { value, text, selected: add.kind === value || null })));
+    kind.addEventListener('change', () => { add.kind = kind.value; add.name = ''; add.variant = ''; render(); });
+    const name = el('input', { type: 'text', list: options.length ? listId : null, value: add.name, placeholder: add.kind === 'custom' ? 'Item name' : (lootLists ? 'Search…' : 'Loading the list…'), 'aria-label': 'Item' });
+    name.addEventListener('input', () => { add.name = name.value; });
+    name.addEventListener('change', () => { add.name = name.value; render(); });
+    const variant = magicMatch && magicMatch.variants.length
+      ? el('select', { 'aria-label': 'Variant' }, [el('option', { value: '', text: 'Which one?' }), ...magicMatch.variants.map(entry => el('option', { value: entry.label, text: entry.label, selected: add.variant === entry.label || null }))])
+      : null;
+    if (variant) variant.addEventListener('change', () => { add.variant = variant.value; });
+    const quantity = el('input', { type: 'number', min: '1', max: '999', value: add.quantity, className: 'inventory-qty', 'aria-label': 'Quantity' });
+    quantity.addEventListener('input', () => { add.quantity = quantity.value; });
+    const recipient = el('select', { 'aria-label': 'For' }, [el('option', { value: '', text: 'For…' }), ...party.map(member => el('option', { value: String(member.id), text: member.name, selected: add.characterId === String(member.id) || null }))]);
+    recipient.addEventListener('change', () => { add.characterId = recipient.value; });
+    const description = add.kind === 'custom' ? el('input', { type: 'text', maxlength: '2000', value: add.description, placeholder: 'Description (optional)', 'aria-label': 'Description' }) : null;
+    if (description) description.addEventListener('input', () => { add.description = description.value; });
+    const addButton = button('Add', () => {
+      const itemName = add.name.trim();
+      const fail = text => { message = text; isError = true; render(); };
+      if (!itemName) return fail('Choose an item.');
+      if (!add.characterId) return fail('Choose who gets ' + itemName + '.');
+      const count = Number(add.quantity);
+      if (!Number.isInteger(count) || count < 1 || count > 999) return fail('Quantity: 1 to 999.');
+      const item = { kind: add.kind, characterId: Number(add.characterId), quantity: count, label: itemName };
+      if (add.kind === 'catalog') {
+        const row = (lootLists ? lootLists.catalog : []).find(entry => entry.name.toLowerCase() === itemName.toLowerCase());
+        if (!row) return fail(itemName + ' is not in the catalog. Pick it from the list, or make it a custom item.');
+        Object.assign(item, { catalogId: row.id, label: row.name });
+      } else if (add.kind === 'magic') {
+        if (!magicMatch) return fail(itemName + ' is not a magic item from the list.');
+        if (magicMatch.variants.length && !add.variant) return fail('Choose which ' + magicMatch.name + '.');
+        Object.assign(item, { name: magicMatch.name, variant: add.variant || null, label: magicMatch.name + (add.variant ? ' (' + add.variant + ')' : '') });
+      } else {
+        Object.assign(item, { name: itemName, description: add.description.trim() });
+      }
+      draft.items.push(item);
+      Object.assign(add, { name: '', variant: '', quantity: '1', description: '' });
+      message = '';
+      render();
+    }, 'btn btn-small btn-green');
+
+    return el('div', { className: 'adventure-loot' }, [
+      el('h5', { text: '💰 Loot' }),
+      el('div', { className: 'table-filter' }, [el('label', { className: 'table-filter-level' }, ['Gold each (gp) ', each]), share]),
+      party.length ? el('div', { className: 'loot-members' }, memberInputs.map(row => el('label', { className: 'small' }, [row.member.name + ' ', row.input]))) : null,
+      dmLinked && dmInputs.length ? el('div', { className: 'loot-members' }, [
+        el('span', { className: 'small muted', text: "DM's share to:" }),
+        ...dmInputs.map(row => el('label', { className: 'small' }, [row.character.name + ' ', row.input]))
+      ]) : null,
+      bankLine,
+      draft.items.length ? el('ul', { className: 'loot-items' }, draft.items.map((item, index) => el('li', { className: 'small' }, [
+        (item.kind === 'magic' ? '✨ ' : item.kind === 'custom' ? '✎ ' : '🎒 ') + (item.quantity > 1 ? item.quantity + ' × ' : '') + item.label + ' → ' + nameOf(item.characterId) + ' ',
+        button('✕', () => { draft.items.splice(index, 1); render(); }, 'btn btn-small btn-secondary', { 'aria-label': 'Remove ' + item.label })
+      ]))) : null,
+      el('div', { className: 'table-filter' }, [
+        el('span', { className: 'small', text: 'Item:' }), kind, name, variant, quantity, recipient, description, addButton,
+        options.length ? el('datalist', { id: listId }, options.map(value => el('option', { value }))) : null
+      ])
+    ]);
+  }
+
   function finishForm() {
-    const xp = el('input', { type: 'number', min: '0', max: '20', value: String(data.adventure.xp ?? 1), className: 'inventory-qty', 'aria-label': 'XP for each party member' });
+    const draft = finishDraft;
+    const xp = el('input', { type: 'number', min: '0', max: '20', value: draft.xp, className: 'inventory-qty', 'aria-label': 'XP for each party member' });
     // The DM gets the same XP as the party: to a character, or banked as DM points.
     const reward = el('select', { 'aria-label': 'DM reward' });
     const rewardLabels = () => {
@@ -1607,20 +1764,53 @@
       });
     };
     reward.add(new Option('', ''));
-    data.dmCharacters.forEach(character => reward.add(new Option('', String(character.id))));
+    data.dmCharacters.forEach(character => reward.add(new Option('', String(character.id), false, draft.reward === String(character.id))));
     rewardLabels();
-    xp.addEventListener('input', rewardLabels);
-    const title = el('input', { type: 'text', maxlength: '200', value: data.adventure.title, 'aria-label': 'Adventure title' });
+    xp.addEventListener('input', () => { draft.xp = xp.value; rewardLabels(); });
+    reward.addEventListener('change', () => { draft.reward = reward.value; });
+    const title = el('input', { type: 'text', maxlength: '200', value: draft.title, 'aria-label': 'Adventure title' });
+    title.addEventListener('input', () => { draft.title = title.value; });
     const notes = el('textarea', { rows: '3', maxlength: '4000', placeholder: 'What happened? (shown in the adventure history)', 'aria-label': 'Session notes' });
-    notes.value = data.adventure.notes || '';
-    const finish = button('Finish adventure & award XP', async () => {
+    notes.value = draft.notes;
+    notes.addEventListener('input', () => { draft.notes = notes.value; });
+    const finish = button('Finish adventure & give rewards', async () => {
       const count = data.party.length;
-      if (Number(xp.value) === 0 && !window.confirm(ZERO_XP_QUESTION)) return;
-      if (!window.confirm('Finish "' + title.value + '"? ' + count + ' character' + (count === 1 ? '' : 's') + ' get ' + xp.value + ' XP each.')) return;
-      const result = await act('/finish', { xp: Number(xp.value), dmCharacterId: reward.value ? Number(reward.value) : null, notes: notes.value, title: title.value },
-        res => 'Adventure finished: ' + res.party + ' character(s) got ' + res.xp + ' XP.');
+      const partyIds = data.party.map(member => member.id);
+      const fail = text => { message = text; isError = true; render(); };
+      const each = gpToCp(draft.each);
+      if (each === null) return fail('Gold each: an amount in gp, like 25 or 12.5.');
+      const characters = {};
+      for (const [id, value] of Object.entries(draft.gold)) {
+        if (!partyIds.includes(Number(id))) continue;
+        const cp = gpToCp(value);
+        if (cp === null) return fail('Gold for ' + (data.party.find(member => member.id === Number(id)) || {}).name + ': an amount in gp.');
+        characters[id] = cp;
+      }
+      const dmGold = [];
+      for (const [id, value] of Object.entries(draft.dmGold)) {
+        const cp = gpToCp(value);
+        if (cp === null) return fail("The DM's gold: an amount in gp.");
+        if (cp && (data.dmCharacters || []).some(character => character.id === Number(id))) dmGold.push({ characterId: Number(id), cp });
+      }
+      const items = draft.items.filter(item => partyIds.includes(item.characterId));
+      const goldOf = id => (Object.prototype.hasOwnProperty.call(characters, id) ? characters[id] : each);
+      const partyGold = partyIds.reduce((sum, id) => sum + goldOf(id), 0);
+      if (Number(draft.xp) === 0 && !window.confirm(ZERO_XP_QUESTION)) return;
+      const lines = ['Finish "' + draft.title + '"? ' + count + ' character' + (count === 1 ? '' : 's') + ' get ' + draft.xp + ' XP each.'];
+      if (partyGold) lines.push('Gold: ' + cpText(partyGold) + ' for the party' + (data.adventure.dmPlayerId ? ', ' + cpText(each) + ' for the DM.' : '.'));
+      if (items.length) lines.push(items.length + ' item' + (items.length === 1 ? '' : 's') + ' handed out.');
+      if (partyGold || items.length) lines.push('Gold and items stay given, even if the adventure is edited later.');
+      if (!window.confirm(lines.join('\n'))) return;
+      const result = await act('/finish', {
+        xp: Number(draft.xp), dmCharacterId: draft.reward ? Number(draft.reward) : null, notes: draft.notes, title: draft.title,
+        loot: { gold: { each, characters }, dmGold, items: items.map(({ label, ...item }) => item) }
+      }, res => 'Adventure finished: ' + res.party + ' character(s) got ' + res.xp + ' XP' +
+        (res.loot && res.loot.gold ? ', ' + res.loot.gold + ' purse(s) filled' : '') +
+        (res.loot && res.loot.items ? ', ' + res.loot.items + ' item(s) given' : '') +
+        (res.loot && res.loot.dmGold && res.loot.dmGold.banked ? '; ' + cpText(res.loot.dmGold.banked) + ' banked as DM gold' : '') + '.');
       if (result) {
         finishing = false;
+        finishDraft = null;
         load();
       }
     }, 'btn btn-green');
@@ -1631,6 +1821,7 @@
         el('label', { className: 'table-filter-level' }, ['XP each ', xp]),
         reward
       ]),
+      lootSection(draft),
       notes,
       el('div', { className: 'vitals-actions' }, [finish, button('Not yet', () => { finishing = false; render(); }, 'btn btn-small btn-secondary')])
     ]);
@@ -1893,7 +2084,7 @@
     }
     if (data.canManage && active) {
       if (data.candidates.length) controls.push(partyPicker());
-      controls.push(button('Finish adventure…', () => { finishing = true; render(); }, 'btn btn-small btn-gold'));
+      controls.push(button('Finish adventure…', () => (finishDraft ? (finishing = true, render()) : startFinishing()), 'btn btn-small btn-gold'));
       controls.push(button('Cancel adventure', async () => {
         if (!window.confirm('Cancel "' + adventure.title + '"? Nobody gets XP for it.')) return;
         const result = await act('/cancel', {}, 'Adventure cancelled.');
@@ -1923,7 +2114,7 @@
         ])
       ]),
       controls.length ? el('div', { className: 'table-filter' }, controls) : null,
-      finishing && data.canManage && active ? finishForm() : null,
+      finishing && finishDraft && data.canManage && active ? finishForm() : null,
       data.canManage && !adventure.threadUrl ? threadSection() : null,
       speakSection(),
       message ? el('p', { className: 'sheet-message' + (isError ? ' is-error' : ''), role: 'status', text: message }) : null,

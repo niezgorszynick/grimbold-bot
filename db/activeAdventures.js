@@ -181,7 +181,7 @@ function getAdventureTable({ adventureId, user, now = new Date() }) {
       `).all().filter(row => !ids.includes(row.id))
     : [];
   const dmCharacters = access.manage && adventure.dm_player_id
-    ? db.prepare("SELECT id, name, level, xp FROM characters WHERE player_id = ? AND status = 'alive' ORDER BY name").all(adventure.dm_player_id)
+    ? db.prepare("SELECT id, name, level, xp, gold_cp FROM characters WHERE player_id = ? AND status = 'alive' ORDER BY name").all(adventure.dm_player_id)
       // The DM reward can't go to a character who took part.
       .filter(row => !ids.includes(row.id))
     : [];
@@ -316,8 +316,9 @@ function setPartyMember({ adventureId, user, characterId, inParty }) {
 }
 
 // Awards the adventure XP to the party and the same XP to the DM: to one of the
-// DM's own characters, or +1 DM point banked with the DM.
-function finishAdventure({ adventureId, user, xp, dmCharacterId, notes, title }) {
+// DM's own characters, or +1 DM point banked with the DM. loot (optional):
+// gold and items for the party and the DM's share of the gold (db/adventureLoot.js).
+function finishAdventure({ adventureId, user, xp, dmCharacterId, notes, title, loot }) {
   return db.transaction(() => {
     const adventure = loadAdventure(adventureId);
     requireManage(adventure, user);
@@ -332,6 +333,8 @@ function finishAdventure({ adventureId, user, xp, dmCharacterId, notes, title })
       if (!dmCharacter || dmCharacter.player_id !== adventure.dm_player_id) throw new Error("The DM reward goes to one of the DM's own characters.");
       if (party.includes(dmCharacter.id)) throw new Error('The DM reward cannot go to a character in the party.');
     }
+    const { planLoot, giveLoot } = require('./adventureLoot');
+    const lootPlan = planLoot({ loot, party, dmPlayerId: adventure.dm_player_id });
 
     const getXp = db.prepare('SELECT xp FROM characters WHERE id = ?');
     for (const characterId of party) {
@@ -344,13 +347,18 @@ function finishAdventure({ adventureId, user, xp, dmCharacterId, notes, title })
       dmCharacterId: dmCharacter ? dmCharacter.id : null, dmPlayerId: adventure.dm_player_id, xp: dmRewardFor(award)
     });
 
+    const finalTitle = title === undefined ? adventure.title : cleanTitle(title);
     db.prepare(`
       UPDATE adventures SET status = 'completed', completed_at = CURRENT_TIMESTAMP, xp_awarded = ?,
         dm_character_id = ?, dm_reward_xp = ?, description = ?, title = ?
       WHERE id = ?
     `).run(award, dmCharacter ? dmCharacter.id : null, dmRewardXp, String(notes || '').slice(0, MAX_NOTES),
-      title === undefined ? adventure.title : cleanTitle(title), adventure.id);
-    return { adventureId: adventure.id, party: party.length, xp: award, dmRewardXp, dmReward: dmCharacter ? 'character' : (adventure.dm_player_id ? 'point' : 'none') };
+      finalTitle, adventure.id);
+    const given = giveLoot({ plan: lootPlan, adventure, title: finalTitle, user });
+    return {
+      adventureId: adventure.id, party: party.length, xp: award, dmRewardXp, dmReward: dmCharacter ? 'character' : (adventure.dm_player_id ? 'point' : 'none'),
+      loot: given
+    };
   })();
 }
 

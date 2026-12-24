@@ -67,12 +67,13 @@ function loadRecipient(toId, fromId) {
 }
 
 // The gift as logged; returned to the routes for Grimbold's notes.
-// fromNpc: { id, name } for a gift a DM bought as a Notable NPC (no fromId).
-function recordGift({ fromId = null, fromNpc = null, toId, itemName, quantity, kind, note, givenBy, costCp = 0 }) {
+// fromNpc: { id, name } for a gift a DM bought as a Notable NPC (no fromId);
+// fromName alone for loot from an adventure ("Wolves of the Vale").
+function recordGift({ fromId = null, fromNpc = null, fromName = null, toId, itemName, quantity, kind, note, givenBy, costCp = 0 }) {
   const id = Number(db.prepare(`
     INSERT INTO gifts (from_character_id, from_npc_id, from_name, to_character_id, item_name, quantity, kind, note, given_by_player_id, cost_cp)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(fromId, fromNpc ? fromNpc.id : null, fromNpc ? fromNpc.name : null, toId, itemName, quantity, kind, note || '', givenBy > 0 ? givenBy : null, costCp).lastInsertRowid);
+  `).run(fromId, fromNpc ? fromNpc.id : null, fromNpc ? fromNpc.name : fromName, toId, itemName, quantity, kind, note || '', givenBy > 0 ? givenBy : null, costCp).lastInsertRowid);
   return getGift(id);
 }
 
