@@ -59,6 +59,11 @@ A Discord bot and web campaign panel for a D&D 2024 one-shot community. Grimbold
 - Players see only the hexes their characters have visited (adventure routes and hand reveals) plus hexes revealed to everyone; the rest is fogged.
 - DM tools: paint hexes by dragging, fill a whole sea at once, look through a player's eyes, full-screen mode.
 
+### Story threads
+- A DM-only board of the storylines that run through several DMs' adventures. Each is a coloured string through its quests (played, running now, planned, ideas); a quest that touches another storyline pulls that string to it.
+- A quest linked to an adventure moves by itself when the adventure starts or ends. The board lists running adventures not on it yet, and says when two DMs run the same storyline at once.
+- Each storyline keeps "what stays true" for every DM, and notes can be folded as spoilers for DMs who also play.
+
 ### Campaign tools
 - Adventures with XP and DM points, players and roles, analytics, and a Changelog tab of news pages (`public/news/`, also public at `/news/<name>`).
 

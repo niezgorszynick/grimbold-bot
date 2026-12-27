@@ -1475,6 +1475,33 @@ router.post('/map/adventures/:id/hexes', mapRoute(({ user, body, params }) => { 
 router.post('/map/public-hexes', mapRoute(({ user, body }) => { db.setPublicHex({ user, hex: body.hex, hexes: body.hexes, on: body.on !== false }); }));
 router.post('/map/characters/:id/hexes', mapRoute(({ user, body, params }) => { db.setCharacterHex({ user, characterId: params.id, hex: body.hex, hexes: body.hexes, on: body.on !== false }); }));
 
+// ─── The Story Threads board (DMs only) ───────────────────────────────────
+// Each change answers with the whole board as it is now.
+function storyRoute(change) {
+  return (req, res) => {
+    const user = getSessionApiUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      if (change) change({ user, body: req.body || {}, id: req.params.id });
+      return res.json(db.getStoryBoard({ user }));
+    } catch (error) {
+      if (error instanceof TypeError || error.code) {
+        console.error('Story board change failed:', error);
+        return res.status(500).json({ error: 'Could not change the board.' });
+      }
+      return res.status(/^Only DMs/.test(error.message) ? 403 : /was not found/.test(error.message) ? 404 : 400).json({ error: error.message });
+    }
+  };
+}
+router.get('/story-threads', storyRoute());
+router.post('/story-threads', storyRoute(({ user, body }) => db.saveStoryThread({ ...body, user, id: null })));
+router.post('/story-threads/:id', storyRoute(({ user, body, id }) => db.saveStoryThread({ ...body, user, id })));
+router.post('/story-threads/:id/delete', storyRoute(({ user, id }) => db.deleteStoryThread({ user, id })));
+router.post('/story-quests', storyRoute(({ user, body }) => db.saveStoryQuest({ ...body, user, id: null })));
+router.post('/story-quests/:id', storyRoute(({ user, body, id }) => db.saveStoryQuest({ ...body, user, id })));
+router.post('/story-quests/:id/move', storyRoute(({ user, body, id }) => db.moveStoryQuest({ ...body, user, id })));
+router.post('/story-quests/:id/delete', storyRoute(({ user, id }) => db.deleteStoryQuest({ user, id })));
+
 // Your personal calendar link (needs a Discord account on your player).
 router.get('/calendar-link', (req, res) => {
   const user = getSessionApiUser(req);

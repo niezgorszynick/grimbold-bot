@@ -80,6 +80,7 @@ const ADMIN_ASSETS = {
   'adventure-table.js': path.join(__dirname, 'public', 'adventure-table.js'),
   'campaigns.js': path.join(__dirname, 'public', 'campaigns.js'),
   'world-map.js': path.join(__dirname, 'public', 'world-map.js'),
+  'story-threads.js': path.join(__dirname, 'public', 'story-threads.js'),
   'lineup.js': path.join(__dirname, 'public', 'lineup.js'),
   'dice.js': path.join(__dirname, 'public', 'dice.js'),
   'character-purse.js': path.join(__dirname, 'public', 'character-purse.js'),

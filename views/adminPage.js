@@ -24,6 +24,7 @@ const TAB_RENDERERS = {
   'battle-maps': require('./tabs/battleMaps'),
   'sessions': require('./tabs/sessions'),
   'map': require('./tabs/map'),
+  'story-threads': require('./tabs/storyThreads'),
   'lineup': require('./tabs/lineup'),
   'chronicles': require('./tabs/chronicles'),
   'art': require('./tabs/art'),
@@ -47,6 +48,7 @@ module.exports = function renderAdminPage(req) {
     adventures: 'Adventures',
     sessions: 'Sessions',
     map: 'Map',
+    'story-threads': 'Story Threads',
     npcs: 'Notable NPCs',
     monsters: 'Monsters',
     tokens: 'Tokens',
@@ -74,7 +76,7 @@ module.exports = function renderAdminPage(req) {
   const TAB_GROUPS = [
     { label: 'Shop', tabs: ['items', 'auctions', 'catalog', 'restock', 'sales'] },
     { label: 'Characters', tabs: ['character-sheet', 'lineup', 'chronicles', 'art', 'legends', 'players'] },
-    { label: 'Adventures', tabs: ['adventures', 'sessions', 'map'] },
+    { label: 'Adventures', tabs: ['adventures', 'sessions', 'map', 'story-threads'] },
     { label: 'DM Tools', tabs: ['npcs', 'monsters', 'tokens', 'battle-maps'] },
     { label: 'Records', tabs: ['rolls', 'analytics'] },
     { label: '⚙️ Settings', tabs: ['settings'] }

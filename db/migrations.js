@@ -1787,6 +1787,52 @@ const MIGRATIONS = [
       addColumn(db, 'adventures', 'dm_gold_cp', 'INTEGER NOT NULL DEFAULT 0');
       addColumn(db, 'adventure_rewards', 'gold_cp', 'INTEGER NOT NULL DEFAULT 0');
     }
+  },
+  {
+    // The Story Threads board (db/storyThreads.js): storylines shared by the
+    // DMs, the quests on them, and the other storylines a quest touches.
+    // Starts with two storylines, as asked on 2026-12-27, and no quests.
+    version: 70,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS story_threads (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          color TEXT NOT NULL,
+          summary TEXT NOT NULL DEFAULT '',
+          canon TEXT NOT NULL DEFAULT '',      -- what every DM keeps true
+          resolved INTEGER NOT NULL DEFAULT 0,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          version INTEGER NOT NULL DEFAULT 1,  -- goes up with each edit
+          updated_by TEXT,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS story_quests (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          thread_id INTEGER NOT NULL REFERENCES story_threads(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          spoiler INTEGER NOT NULL DEFAULT 0,
+          stage TEXT NOT NULL CHECK (stage IN ('played', 'running', 'planned', 'idea')),
+          dm_player_id INTEGER REFERENCES players(id) ON DELETE SET NULL,
+          adventure_id INTEGER REFERENCES adventures(id) ON DELETE SET NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          version INTEGER NOT NULL DEFAULT 1,
+          updated_by TEXT,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS story_quests_thread ON story_quests (thread_id);
+        CREATE TABLE IF NOT EXISTS story_quest_touches (
+          quest_id INTEGER NOT NULL REFERENCES story_quests(id) ON DELETE CASCADE,
+          thread_id INTEGER NOT NULL REFERENCES story_threads(id) ON DELETE CASCADE,
+          PRIMARY KEY (quest_id, thread_id)
+        );
+      `);
+      if (db.prepare('SELECT 1 FROM story_threads').get()) return;
+      const add = db.prepare('INSERT INTO story_threads (name, color, summary, sort_order) VALUES (?, ?, ?, ?)');
+      add.run('Drow', 'violet', 'The dark elves of the Underdark: their houses, their schemes and their goddess Lolth.', 1);
+      add.run('Moander', 'moss', 'The Darkbringer, god of rot and corruption, and everything his decay has touched.', 2);
+    }
   }
 ];
 
