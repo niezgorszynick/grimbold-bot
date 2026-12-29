@@ -264,6 +264,10 @@ function changeResource(vitals, key, delta, { resources }) {
   if (used < 0) throw new Error(`${resource.name} is already full.`);
   const resourcesUsed = { ...vitals.resourcesUsed, [key]: used };
   if (!used) delete resourcesUsed[key];
+  // Grave Resilience (Necromancer 6): Arcane Recovery also lowers Exhaustion by 1.
+  if (resource.exhaustionDown && amount > 0 && vitals.exhaustion > 0) {
+    return { vitals: { ...vitals, resourcesUsed, exhaustion: vitals.exhaustion - 1 }, events: ['graveResilience'] };
+  }
   return { vitals: { ...vitals, resourcesUsed }, events: [] };
 }
 

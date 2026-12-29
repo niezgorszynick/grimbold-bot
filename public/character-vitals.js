@@ -23,7 +23,8 @@
     cosmicOmenWoe: 'Cosmic Omen: Woe (odd) until your next Long Rest: subtract 1d6 from a D20 Test.',
     graveSave: 'Strength of the Grave: make the Charisma save before you fall.',
     graveSaved: 'Strength of the Grave: you stay on your feet.',
-    graveFailed: 'Strength of the Grave failed: unconscious and dying.'
+    graveFailed: 'Strength of the Grave failed: unconscious and dying.',
+    graveResilience: 'Grave Resilience: Exhaustion down by 1.'
   };
 
   function el(tag, attrs, children) {

@@ -77,3 +77,55 @@
 ### Actions
 
 **<em>Rend</em>**. *Melee Attack Roll*: +6, reach 5 ft. *Hit*: 8 (1d8 + 4) Slashing damage.
+
+# Skeleton
+
+*Medium Undead, Lawful Evil*
+
+- **Armor Class**: 14
+- **Hit Points**: 13 (2d8 + 4)
+- **Speed**: 30 ft.
+- **Initiative**: +3 (13)
+
+| STAT | SCORE | MOD | SAVE |
+|:---:|:---:|:---:|:---:|
+| **Str** | 10 | +0 | +0 |
+| **Dex** | 16 | +3 | +3 |
+| **Con** | 15 | +2 | +2 |
+| **Int** | 6 | -2 | -2 |
+| **Wis** | 8 | -1 | -1 |
+| **Cha** | 5 | -3 | -3 |
+
+- **Senses**: Darkvision 60 ft., Passive Perception 9
+- **Languages**: Understands Common but can't speak
+- **Challenge**: 1/4 (XP 50; PB +2)
+
+### Actions
+
+**<em>Shortsword</em>**. *Melee Attack Roll*: +5, reach 5 ft. *Hit*: 6 (1d6 + 3) Piercing damage.
+
+# Zombie
+
+*Medium Undead, Neutral Evil*
+
+- **Armor Class**: 8
+- **Hit Points**: 15 (2d8 + 6)
+- **Speed**: 20 ft.
+- **Initiative**: -2 (8)
+
+| STAT | SCORE | MOD | SAVE |
+|:---:|:---:|:---:|:---:|
+| **Str** | 13 | +1 | +1 |
+| **Dex** | 6 | -2 | -2 |
+| **Con** | 16 | +3 | +3 |
+| **Int** | 3 | -4 | -4 |
+| **Wis** | 6 | -2 | +0 |
+| **Cha** | 5 | -3 | -3 |
+
+- **Senses**: Darkvision 60 ft., Passive Perception 8
+- **Languages**: Understands Common but can't speak
+- **Challenge**: 1/4 (XP 50; PB +2)
+
+### Actions
+
+**<em>Slam</em>**. *Melee Attack Roll*: +3, reach 5 ft. *Hit*: 5 (1d8 + 1) Bludgeoning damage.

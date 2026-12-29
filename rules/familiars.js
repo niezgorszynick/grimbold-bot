@@ -13,6 +13,14 @@
 // Wild Companion is Fey) and can't attack, except with Pact of the Chain
 // (its Reaction, when the warlock gives up an attack).
 //
+// Necromancer (Arcana Unleashed, Wizard 3): Undead Familiar puts Find
+// Familiar in the spellbook (rules/spellbook.js) and adds the Skeleton and
+// Zombie forms (always Undead); a normal form can be Undead too, and the
+// familiar attacks with its Reaction like a Pact of the Chain familiar. Its
+// stat block notes the Necromancer features that touch an Undead you control
+// (Undead Vitality; Withering Strike at 6; Harvest Undead at 10; Extinguish
+// Undead at 14).
+//
 // Familiar Friend: +2 × character level HP. Elemental, Otherworldly and
 // Soothing Familiar add their effects; Warlike Familiar its Intercept Attack
 // (and the Battle Familiar spell, rules/bookFeats.js). Investment of the
@@ -28,6 +36,8 @@ const FAMILIAR_TYPES = ['Celestial', 'Fey', 'Fiend'];
 // The forms the spell names; any other CR 0 Beast works too.
 const NAMED_FORMS = ['Bat', 'Cat', 'Frog', 'Hawk', 'Lizard', 'Octopus', 'Owl', 'Rat', 'Raven', 'Spider', 'Weasel'];
 const CHAIN_FORMS = ['Imp', 'Pseudodragon', 'Quasit', 'Skeleton', 'Slaad Tadpole', 'Sphinx of Wonder', 'Sprite', 'Venomous Snake'];
+// Necromancer's Undead Familiar: special forms that stay Undead.
+const UNDEAD_FORMS = ['Skeleton', 'Zombie'];
 const ELEMENTAL_TYPES = ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'];
 const OTHERWORLDLY_TYPES = ['Necrotic', 'Poison', 'Psychic', 'Radiant', 'Thunder'];
 const CHAIN_MASTER_MOVES = ['fly', 'swim'];
@@ -66,6 +76,7 @@ function familiarRules(character, { dmGranted = false } = {}) {
   const invocations = new Set((Array.isArray(sheetData.invocations) ? sheetData.invocations : []).map(entry => entry && entry.name).filter(Boolean));
   const druid = classes.find(row => row.className === 'Druid' && row.level >= 2);
   const warlock = classes.find(row => row.className === 'Warlock');
+  const necromancer = classes.find(row => row.className === 'Wizard' && row.subclassName === 'Necromancer' && row.level >= 3);
   const sources = findFamiliarSources(character);
   const chain = invocations.has('Pact of the Chain');
   const ways = [
@@ -80,6 +91,7 @@ function familiarRules(character, { dmGranted = false } = {}) {
   const caster = sources[0] || druidSource || null;
   const chainMaster = chain && invocations.has('Investment of the Chain Master');
   const warlockSource = chainMaster ? getSpellSourcesSafe(character).find(source => source.key === 'Warlock') : null;
+  const wizardSource = necromancer ? getSpellSourcesSafe(character).find(source => source.key === 'Wizard') : null;
   return {
     ways: [...new Set(ways)],
     totalLevel,
@@ -96,7 +108,9 @@ function familiarRules(character, { dmGranted = false } = {}) {
     bonusHp: feats.has('Familiar Friend') ? 2 * totalLevel : 0,
     spellcasting: caster ? { label: caster.key === 'Invocation Spells' ? 'Pact of the Chain' : caster.label, ability: caster.ability, saveDc: caster.saveDc, attackBonus: caster.attackBonus } : null,
     warlockSaveDc: warlockSource ? warlockSource.saveDc : null,
-    warlockLevel: warlock ? warlock.level : 0
+    warlockLevel: warlock ? warlock.level : 0,
+    // Necromancer: { level, intMod } (Withering Strike adds the INT modifier, minimum 1).
+    undeadFamiliar: necromancer ? { level: necromancer.level, intMod: wizardSource ? wizardSource.attackBonus - pb : 0 } : null
   };
 }
 
@@ -113,9 +127,11 @@ function familiarFormProblem(name, status, { anyForm = false } = {}) {
   const monster = getMonster(name);
   if (!monster) return `There is no "${name}" in the monster list.`;
   if (anyForm) return null;
+  if (UNDEAD_FORMS.includes(monster.name) && status.undeadFamiliar) return null;
   if (CHAIN_FORMS.includes(monster.name)) {
-    return status.chain ? null : `${monster.name} is a special form for Pact of the Chain warlocks.`;
+    return status.chain ? null : `${monster.name} is a special form for Pact of the Chain warlocks${monster.name === 'Skeleton' ? ' and Necromancers' : ''}.`;
   }
+  if (UNDEAD_FORMS.includes(monster.name)) return `${monster.name} is a special form for Necromancers.`;
   if (monster.type !== 'Beast' || monster.cr !== 0) return `${monster.name} is not a Beast of Challenge Rating 0.`;
   return null;
 }
@@ -126,16 +142,25 @@ function familiarForms(status, { anyForm = false } = {}) {
   const row = (monster, group) => ({ name: monster.name, crText: monster.crText, type: monster.type, size: monster.size, group });
   const all = listMonsters();
   const beasts = all.filter(monster => monster.type === 'Beast' && monster.cr === 0 && !CHAIN_FORMS.includes(monster.name));
+  const undead = status.undeadFamiliar ? all.filter(monster => UNDEAD_FORMS.includes(monster.name)) : [];
   const forms = [
     ...beasts.filter(monster => NAMED_FORMS.includes(monster.name)).map(monster => row(monster, 'Find Familiar')),
     ...beasts.filter(monster => !NAMED_FORMS.includes(monster.name)).map(monster => row(monster, 'Other CR 0 Beasts')),
-    ...(status.chain || anyForm ? all.filter(monster => CHAIN_FORMS.includes(monster.name)).map(monster => row(monster, 'Pact of the Chain')) : [])
+    ...undead.map(monster => row(monster, 'Undead Familiar (Necromancer)')),
+    ...(status.chain || anyForm ? all.filter(monster => CHAIN_FORMS.includes(monster.name) && !undead.includes(monster)).map(monster => row(monster, 'Pact of the Chain')) : [])
   ];
   if (anyForm) {
     const taken = new Set(forms.map(form => form.name));
     forms.push(...all.filter(monster => !taken.has(monster.name)).map(monster => row(monster, 'Allowed by the DM')));
   }
   return forms;
+}
+
+// The creature types the familiar can be: a Wild Companion is Fey; a
+// Necromancer's can also be Undead.
+function familiarTypes(status) {
+  if (status && status.wildCompanionOnly) return ['Fey'];
+  return status && status.undeadFamiliar ? [...FAMILIAR_TYPES, 'Undead'] : FAMILIAR_TYPES;
 }
 
 // The choices the familiar's features need, cleaned: unknown values dropped.
@@ -166,7 +191,10 @@ function familiarBlock(formName, status, familiar = {}) {
   const monster = getMonster(formName);
   if (!monster) return null;
   // Wild Companion's familiar is always Fey.
-  const creatureType = status && status.wildCompanionOnly ? 'Fey' : FAMILIAR_TYPES.includes(familiar.creatureType) ? familiar.creatureType : 'Fey';
+  // A Necromancer's Skeleton or Zombie stays Undead.
+  const creatureType = status && status.undeadFamiliar && UNDEAD_FORMS.includes(monster.name) ? 'Undead'
+    : familiarTypes(status).includes(familiar.creatureType) ? familiar.creatureType : 'Fey';
+  const canAttack = Boolean(status && (status.chain || status.undeadFamiliar));
   const options = cleanFamiliarOptions(familiar.options, status);
   const pb = status ? status.proficiencyBonus : 2;
   const baseHp = Number.isInteger(monster.hitPoints) ? monster.hitPoints : 1;
@@ -209,9 +237,17 @@ function familiarBlock(formName, status, familiar = {}) {
   if (status && status.friend) {
     traits.push(feature('Helpful Friend (Familiar Friend)', `While it is within 5 ft. of you, you have Advantage on ability checks using a skill you are proficient in, ${pb} times per Long Rest.`));
   }
+  const necro = status && status.undeadFamiliar;
+  if (necro && creatureType === 'Undead') {
+    const extra = Math.max(1, necro.intMod);
+    traits.push(feature('Undead Vitality (Necromancer)', `When you cast a Necromancy spell with a spell slot and can see it within 60 ft., it can regain HP equal to the slot's level + ${necro.level}.`));
+    if (necro.level >= 6) traits.push(feature('Withering Strike (Necromancer)', `While you hold your spellbook and it is within 60 ft. of you, its attack hits deal an extra ${extra} Necrotic damage.`));
+    if (necro.level >= 10) traits.push(feature('Harvest Undead (Necromancer)', `When you become Bloodied but not 0 HP, your Reaction can drop it to 0 HP for you to regain ${necro.level} HP.`));
+    if (necro.level >= 14) traits.push(feature('Extinguish Undead (Necromancer)', 'When it drops to 0 HP you can make it explode: half its unexpended Hit Dice (round up, min 1) in d6 Necrotic damage, DEX save for half, 10-ft. Emanation; a target that fails can\'t take Reactions until the start of its next turn.'));
+  }
   traits.push(feature('Familiar', listText(
     'It acts on its own turn with its own Initiative and obeys your commands',
-    status && status.chain ? 'it can\'t attack, except that when you take the Attack action you can give up one of your attacks for it to make one with its Reaction' : 'it can\'t attack, but it can take other actions',
+    canAttack ? 'it can\'t attack, except that when you take the Attack action you can give up one of your attacks for it to make one with its Reaction' : 'it can\'t attack, but it can take other actions',
     'telepathy within 100 ft.; a Bonus Action lets you see and hear through it until the start of your next turn',
     'it can deliver your touch spells with its Reaction'
   ) + '.'));
@@ -241,9 +277,9 @@ function familiarBlock(formName, status, familiar = {}) {
     immunities: monster.immunities,
     vulnerabilities: monster.vulnerabilities,
     traits,
-    // A familiar can't attack (Pact of the Chain: with its Reaction).
+    // A familiar can't attack (Pact of the Chain, Necromancer: with its Reaction).
     actions: monster.actions,
-    canAttack: Boolean(status && status.chain),
+    canAttack,
     bonusActions,
     reactions,
     legendaryActions: [],
@@ -256,6 +292,7 @@ module.exports = {
   FAMILIAR_TYPES,
   NAMED_FORMS,
   CHAIN_FORMS,
+  UNDEAD_FORMS,
   ELEMENTAL_TYPES,
   OTHERWORLDLY_TYPES,
   CHAIN_MASTER_MOVES,
@@ -263,5 +300,6 @@ module.exports = {
   familiarFormProblem,
   familiarForms,
   familiarBlock,
+  familiarTypes,
   cleanFamiliarOptions
 };

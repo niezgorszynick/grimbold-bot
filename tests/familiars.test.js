@@ -55,6 +55,35 @@ test('who has a familiar, and which forms they may choose', () => {
   assert.equal(rules.familiarBlock('Imp', master, { options: { chainMasterMove: 'fly' } }).speed, '20 ft., Fly 40 ft.', 'no slower than it was');
 });
 
+test('a Necromancer has Find Familiar in the spellbook and Undead forms', () => {
+  const character = level => ({ classes: [{ className: 'Wizard', subclassName: 'Necromancer', level }], sheetData: { abilities: abilities({ int: 18 }) } });
+  const wizard = rules.getSpellSources(character(6)).find(source => source.key === 'Wizard');
+  const book = rules.listOf(rules.readSpellcasting({}), wizard).spellbook;
+  assert.deepEqual(book, [{ name: 'Find Familiar', source: 'feature', from: 'Undead Familiar' }]);
+  assert.equal(rules.familiarRules(character(2)), null, 'not before level 3');
+
+  const necro = rules.familiarRules(character(6));
+  assert.deepEqual(necro.undeadFamiliar, { level: 6, intMod: 4 });
+  assert.equal(rules.familiarFormProblem('Zombie', necro), null);
+  assert.equal(rules.familiarFormProblem('Skeleton', necro), null);
+  assert.match(rules.familiarFormProblem('Imp', necro), /Pact of the Chain/);
+  assert.deepEqual(rules.familiarForms(necro).filter(form => form.group.startsWith('Undead')).map(form => form.name), ['Skeleton', 'Zombie']);
+  assert.deepEqual(rules.familiarTypes(necro), ['Celestial', 'Fey', 'Fiend', 'Undead']);
+
+  const zombie = rules.familiarBlock('Zombie', necro, { creatureType: 'Fey' });
+  assert.equal(zombie.creatureType, 'Undead', 'a Skeleton or Zombie stays Undead');
+  assert.equal(zombie.canAttack, true);
+  assert.ok(zombie.traits.some(entry => entry.name.startsWith('Withering Strike') && /extra 4 Necrotic/.test(entry.text)));
+  const owl = rules.familiarBlock('Practice Owlet', necro, { creatureType: 'Celestial' });
+  assert.equal(owl.creatureType, 'Celestial');
+  assert.ok(!owl.traits.some(entry => entry.name.startsWith('Withering Strike')), 'only an Undead familiar');
+  assert.equal(rules.familiarBlock('Practice Owlet', necro, { creatureType: 'Undead' }).typeLine, 'Tiny Undead (Practice Owlet)');
+
+  const warlock = rules.familiarRules({ classes: [{ className: 'Warlock', level: 3 }], sheetData: chain });
+  assert.match(rules.familiarFormProblem('Zombie', warlock), /Necromancers/);
+  assert.deepEqual(rules.familiarTypes(warlock), ['Celestial', 'Fey', 'Fiend']);
+});
+
 test('the familiar on the sheet: summon, HP, dismiss, dice, and the fight', () => {
   const dm = createPlayer();
   const playerId = createPlayer();

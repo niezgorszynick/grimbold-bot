@@ -52,6 +52,13 @@ const CHANGE_RULES = {
 };
 const WIZARD_STARTING_SPELLBOOK = 6;
 const WIZARD_SPELLS_PER_LEVEL = 2;
+// Spells a Wizard feature puts in the spellbook for free, outside the picks:
+// [{ name, source: 'feature', from }].
+function spellbookGrantsFor(row) {
+  if (row.subclassName === 'Necromancer' && row.level >= 3) return [{ name: 'Find Familiar', source: 'feature', from: 'Undead Familiar' }];
+  return [];
+}
+
 // The school subclasses' Savant feature (2024 PHB, Arcana Unleashed): at
 // Wizard level 3, two free spells of the school (each level 2 at most), then
 // one more whenever the Wizard gains a new level of spell slots (5, 7 … 17).
@@ -170,7 +177,9 @@ function getSpellSources(character) {
       spellbook: row.className === 'Wizard'
         ? {
           freeLimit: WIZARD_STARTING_SPELLBOOK + WIZARD_SPELLS_PER_LEVEL * (row.level - 1),
-          savant: savantFor(row, maxSpellLevelFor(spellcasting, row.level))
+          savant: savantFor(row, maxSpellLevelFor(spellcasting, row.level)),
+          // Spells a feature writes into the book (Necromancer's Undead Familiar).
+          granted: spellbookGrantsFor(row)
         }
         : null,
       classLevel: row.level,
@@ -476,6 +485,13 @@ function chosenOf(state, source) {
 }
 
 // Everything a source lets the character cast: fixed spells plus choices.
+// The stored spellbook plus the spells features put in it (listed once).
+function withGrantedSpells(spellbook, source) {
+  const granted = (source.spellbook && source.spellbook.granted) || [];
+  const names = new Set(spellbook.map(entry => entry.name));
+  return [...spellbook, ...granted.filter(entry => !names.has(entry.name))];
+}
+
 function listOf(state, source) {
   const chosen = chosenOf(state, source);
   const catalog = getSpellCatalog();
@@ -487,7 +503,7 @@ function listOf(state, source) {
   return {
     cantrips: [...always.filter(isCantrip), ...chosen.cantrips.filter(notAlways)],
     prepared: [...always.filter(name => !isCantrip(name)), ...chosen.prepared.filter(notAlways)],
-    spellbook: chosen.spellbook
+    spellbook: withGrantedSpells(chosen.spellbook, source)
   };
 }
 
@@ -568,7 +584,7 @@ function chooseSpells(state, source, request, catalog = getSpellCatalog()) {
   if (source.spellbook) {
     const additions = (Array.isArray(body.addToSpellbook) ? body.addToSpellbook : [])
       .map(name => requireSpell(name, source, { cantrip: false }, catalog));
-    unique([...spellbook.map(entry => entry.name), ...additions], 'Spellbook');
+    unique([...withGrantedSpells(spellbook, source).map(entry => entry.name), ...additions], 'Spellbook');
     const freeUsed = spellbook.filter(entry => entry.source === 'level').length;
     let freeLeft = Math.max(0, source.spellbook.freeLimit - freeUsed);
     // A spell of the Savant's school takes a free school pick first, keeping the Wizard's own picks.
@@ -590,7 +606,7 @@ function chooseSpells(state, source, request, catalog = getSpellCatalog()) {
       copyCostGp += COPY_COST_GP_PER_LEVEL * findSpell(name, catalog).level;
       return { name, source: 'copied' };
     })];
-    const inBook = new Set(spellbook.map(entry => entry.name));
+    const inBook = new Set(withGrantedSpells(spellbook, source).map(entry => entry.name));
     const missing = prepared.find(name => !inBook.has(name));
     if (missing) throw new Error(`${missing} is not in your spellbook.`);
   }

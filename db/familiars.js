@@ -133,7 +133,7 @@ function view(character, user) {
     canGrant: isAdmin,
     canEdit: isAdmin || character.player_id === Number(user && user.id),
     forms: rules.familiarForms(state.rules, { anyForm: state.anyForm }),
-    types: state.rules.wildCompanionOnly ? ['Fey'] : rules.FAMILIAR_TYPES,
+    types: rules.familiarTypes(state.rules),
     elementalTypes: state.rules.elemental ? rules.ELEMENTAL_TYPES : [],
     otherworldlyTypes: state.rules.otherworldly ? rules.OTHERWORLDLY_TYPES : [],
     chainMasterMoves: state.rules.chainMaster ? rules.CHAIN_MASTER_MOVES : []
@@ -233,12 +233,13 @@ function changeCharacterFamiliar({ id, user, change = {} }) {
       const problem = rules.familiarFormProblem(form, state.rules, { anyForm: state.anyForm });
       if (problem) throw new Error(problem);
       const creatureType = state.rules.wildCompanionOnly ? 'Fey' : String(change.creatureType || state.creatureType || 'Fey');
-      if (!rules.FAMILIAR_TYPES.includes(creatureType)) throw new Error('A familiar is a Celestial, Fey or Fiend.');
+      const types = rules.familiarTypes(state.rules);
+      if (!types.includes(creatureType)) throw new Error(`A familiar is a ${types.join(', ').replace(/, ([^,]*)$/, ' or $1')}.`);
       const options = rules.cleanFamiliarOptions({ ...state.options, ...(change.options || {}) }, state.rules);
       const name = change.name === undefined ? row.name : cleanName(change.name);
       const block = rules.familiarBlock(form, state.rules, { name, creatureType, options });
       update(row.id, {
-        form: block.form, name, creature_type: creatureType, options: JSON.stringify(options),
+        form: block.form, name, creature_type: block.creatureType, options: JSON.stringify(options),
         hp_current: block.hpMax, hp_temp: 0, status: 'active'
       });
       events.push(state.status === 'active' && state.form !== block.form ? 'reshaped' : 'summoned');

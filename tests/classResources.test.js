@@ -76,3 +76,17 @@ test('feature dice: Second Wind, Bardic Inspiration, Superiority, Psionic, Heali
     { heal1: '1d6', heal2: '2d6', heal3: '3d6' });
   assert.deepEqual(rollsOf({ className: 'Warlock', subclassName: 'Fiend Patron', level: 6 }, { cha: 16 }, 'darkOnesOwnLuck'), { die: '1d10' });
 });
+
+test('Grave Resilience: a Necromancer 6 drops 1 Exhaustion when using Arcane Recovery', () => {
+  const necro = context([{ className: 'Wizard', subclassName: 'Necromancer', level: 6 }], { int: 16 });
+  const tired = { ...rules.normalizeVitals({}, necro.hpMax), exhaustion: 2 };
+  const result = rules.applyVitalsAction(tired, 'useResource', { key: 'arcaneRecovery' }, necro);
+  assert.equal(result.vitals.exhaustion, 1);
+  assert.deepEqual(result.events, ['graveResilience']);
+  assert.match(necro.resources.find(item => item.key === 'arcaneRecovery').text, /Grave Resilience/);
+
+  const evoker = context([{ className: 'Wizard', subclassName: 'Evoker', level: 6 }], { int: 16 });
+  assert.equal(act({ ...rules.normalizeVitals({}, evoker.hpMax), exhaustion: 2 }, 'useResource', { key: 'arcaneRecovery' }, evoker).exhaustion, 2);
+  const early = context([{ className: 'Wizard', subclassName: 'Necromancer', level: 5 }], { int: 16 });
+  assert.equal(act({ ...rules.normalizeVitals({}, early.hpMax), exhaustion: 2 }, 'useResource', { key: 'arcaneRecovery' }, early).exhaustion, 2);
+});

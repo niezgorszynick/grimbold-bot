@@ -178,6 +178,7 @@
       el('p', { className: 'muted small', text: 'Find Familiar: 1 hour, or 10 minutes longer as a Ritual' +
         (view.rules.chain ? '; Pact of the Chain casts it as a Magic action without a slot' : '') +
         (view.rules.friend ? '; Familiar Friend casts it once per Long Rest without a slot' : '') +
+        (view.rules.undeadFamiliar ? '; Undead Familiar: a Skeleton or Zombie is always Undead, any other form may be, and it attacks with its Reaction when you give up one of your attacks' : '') +
         (view.rules.wildCompanionOnly ? '; Wild Companion: a Magic action and a spell slot or Wild Shape use, and it leaves at your next Long Rest' : '') +
         '. Spend the slot or use on the sheet yourself. Casting it while you have a familiar changes its form (back to full HP).' }),
       el('div', { className: 'familiar-cast-row' }, [formSelect, name, type, ...extra, cast]),

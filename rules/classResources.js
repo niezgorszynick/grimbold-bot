@@ -373,7 +373,10 @@ const RESOURCES = [
   { key: 'clockworkCavalcade', name: 'Clockwork Cavalcade', subclass: 'Clockwork Sorcery', minLevel: 18, max: () => 1, recovery: 'long',
     text: () => 'Magic action, a 30-ft. Cube: heal up to 100 HP shared out, repair objects, end spells of level 6 and lower. 7 Sorcery Points restore it.' },
   { key: 'arcaneRecovery', name: 'Arcane Recovery', className: 'Wizard', minLevel: 1, max: () => 1, recovery: 'long',
-    text: ({ level }) => `After a Short Rest, recover spell slots totalling up to ${Math.ceil(level / 2)} levels (none of level 6+).` },
+    text: ({ level, subclass }) => `After a Short Rest, recover spell slots totalling up to ${Math.ceil(level / 2)} levels (none of level 6+).` +
+      (subclass === 'Necromancer' && level >= 6 ? ' Grave Resilience: holding your spellbook, your Exhaustion also drops by 1 (taken off when you use it here).' : ''),
+    // Necromancer's Grave Resilience (6): using it lowers Exhaustion by 1.
+    exhaustionDown: ({ level, subclass }) => subclass === 'Necromancer' && level >= 6 },
   // Arcana Unleashed
   { key: 'dispellingRecovery', name: 'Dispelling Recovery', subclass: 'Arcana Domain', minLevel: 6, max: () => 1, recovery: 'short',
     text: () => 'Right after a spell with a slot heals a creature or ends a condition: cast Dispel Magic without a slot. A Channel Divinity use restores it.' },
@@ -513,7 +516,8 @@ function classResources(classRows, scoreOf) {
         recovery,
         pool: Boolean(resource.pool),
         text: resource.text(context),
-        rolls: resource.rolls ? resource.rolls(context) : []
+        rolls: resource.rolls ? resource.rolls(context) : [],
+        ...(resource.exhaustionDown && resource.exhaustionDown(context) ? { exhaustionDown: true } : {})
       });
     }
   }
