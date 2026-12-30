@@ -5,6 +5,15 @@
 const { db } = require('./connection');
 const rules = require('../rules');
 
+// Price (cp) and stock of a shelf row, checked. Stock '' or null: unlimited.
+function shelfNumbers(price, stock) {
+  const whole = value => (/^\d+$/.test(String(value).trim()) ? Number(value) : NaN);
+  const values = { price: whole(price), stock: stock === null || stock === undefined || String(stock).trim() === '' ? null : whole(stock) };
+  if (!Number.isSafeInteger(values.price)) throw new Error('Price must be a whole number of copper pieces, 0 or more.');
+  if (values.stock !== null && !Number.isSafeInteger(values.stock)) throw new Error('Stock must be a whole number, 0 or more, or left blank for unlimited.');
+  return values;
+}
+
 const queries = {
   // Rolls
   getRoll: db.prepare(`SELECT * FROM rolls WHERE user_id = ? AND week_start = ?`),
@@ -26,8 +35,6 @@ const queries = {
     VALUES (@name, @category, @price, @stock, @description, @is_active)
   `),
 
-  updateStock: db.prepare(`UPDATE items SET stock = ? WHERE id = ?`),
-  updatePrice: db.prepare(`UPDATE items SET price = ? WHERE id = ?`),
   toggleActive: db.prepare(`UPDATE items SET is_active = ? WHERE id = ?`),
   deleteItem: db.prepare(`DELETE FROM items WHERE id = ?`)
 };
@@ -190,16 +197,26 @@ addItem: ({ name, category, price, stock, description, is_active = 1 }) => {
     const trimmedName = (name || '').trim();
     const trimmedCategory = (category || '').trim();
     const trimmedDesc = (description || '').trim();
-    const parsedPrice = parseInt(price, 10);
-    const parsedStock = (stock === null || stock === '' || stock === undefined) ? null : parseInt(stock, 10);
 
     if (!trimmedName) throw new Error('Item name is required.');
     if (!trimmedCategory) throw new Error('Category is required.');
-    if (isNaN(parsedPrice) || parsedPrice < 0) throw new Error('Price must be a valid number >= 0.');
-    if (parsedStock !== null && (isNaN(parsedStock) || parsedStock < 0)) {
-      throw new Error('Stock must be a number >= 0 or left blank for unlimited.');
-    }
+    const { price: parsedPrice, stock: parsedStock } = shelfNumbers(price, stock);
     if (!trimmedDesc) throw new Error('Description is required.');
+
+    // An item once on the shelf keeps its row (sold out, taken off, rotated out by a restock):
+    // putting it on again brings that row back with the new values.
+    const existing = db.prepare('SELECT id, name, is_active, source, stock FROM items WHERE name = ? COLLATE NOCASE').get(trimmedName);
+    if (existing) {
+      if (existing.is_active && existing.source === 'mundane') {
+        throw new Error(`"${existing.name}" is already for sale at the Mundane counter: change its price or stock there, at the bottom of the shop's inventory.`);
+      }
+      if (existing.is_active && existing.stock !== 0) {
+        throw new Error(`"${existing.name}" is already on the shelf: change its price or stock in its row of the inventory.`);
+      }
+      return db.prepare(`UPDATE items SET category = @category, price = @price, stock = @stock, description = @description,
+          is_active = @is_active, source = 'manual', weeks = 0, artisan_id = NULL WHERE id = @id`)
+        .run({ id: existing.id, category: trimmedCategory, price: parsedPrice, stock: parsedStock, description: trimmedDesc, is_active: is_active ? 1 : 0 });
+    }
 
     return queries.insertItem.run({
       name: trimmedName,
@@ -210,8 +227,14 @@ addItem: ({ name, category, price, stock, description, is_active = 1 }) => {
       is_active: is_active ? 1 : 0
     });
   },
-setStock: (id, newStock) => queries.updateStock.run(newStock, id),
-setPrice: (id, newPrice) => queries.updatePrice.run(newPrice, id),
+// A shelf row's price (cp) and stock ('' or null = unlimited), from the Shop tab.
+updateShelfItem: ({ id, price, stock }) => {
+  const item = db.prepare('SELECT id, name FROM items WHERE id = ?').get(Number(id));
+  if (!item) throw new Error('That item is no longer on the shelf.');
+  const values = shelfNumbers(price, stock);
+  db.prepare('UPDATE items SET price = ?, stock = ? WHERE id = ?').run(values.price, values.stock, item.id);
+  return { ...item, ...values };
+},
 setActive: (id, isActive) => queries.toggleActive.run(isActive ? 1 : 0, id),
 deleteItem: (id) => queries.deleteItem.run(id),
 getAllCatalogItems: () => db.prepare('SELECT * FROM catalog ORDER BY name ASC').all(),

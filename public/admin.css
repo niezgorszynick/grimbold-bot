@@ -93,6 +93,9 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .btn-green { background: #23a55a; }
 .btn-red { background: #f23f43; }
 .btn-gold { background: #d4af37; color: #1e1f22; }
+.shelf-edit { display: flex; gap: 6px; align-items: flex-end; margin-bottom: 6px; }
+.shelf-edit label { font-size: 12px; }
+.shelf-edit input[type="number"] { display: block; width: 84px; padding: 4px 6px; }
 .btn-small { padding: 4px 8px; font-size: 12px; text-decoration: none; display: inline-block; }
 .tag { padding: 3px 6px; border-radius: 3px; font-size: 11px; font-weight: bold; background: #4e5058; }
 .tag.green { background: #23a55a; color: #fff; }

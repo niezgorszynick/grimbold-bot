@@ -54,6 +54,13 @@ module.exports = function renderItemsTab(ctx) {
               <td data-sort="${item.is_active}">${item.is_active ? '<span class="tag green">Active</span>' : '<span class="tag red">Hidden</span>'}</td>
               <td><button type="button" class="btn btn-small btn-gold shop-buy-button" data-item-name="${escapeHtml(item.name)}" data-item-price="${escapeHtml(formatCp(item.price))}" data-item-final-price="${escapeHtml(formatCp(finalPrice))}" data-item-discount="${modifierLabel}" data-item-stock="${item.stock === null ? '' : item.stock}" ${item.stock === 0 || !item.is_active ? 'disabled' : ''}>Buy</button>${reserveCell(item, finalPrice)}</td>
               ${canManageShop ? `<td>
+                <form method="POST" action="/admin/items/update" class="shelf-edit">
+                  <input type="hidden" name="id" value="${item.id}">
+                  <input type="hidden" name="action" value="edit">
+                  <label>Price (cp) <input type="number" name="price" min="0" step="1" required value="${item.price}"></label>
+                  <label>Stock <input type="number" name="stock" min="0" step="1" placeholder="∞" title="Blank = unlimited" value="${item.stock === null ? '' : item.stock}"></label>
+                  <button class="btn btn-small">Save</button>
+                </form>
                 <form method="POST" action="/admin/items/update" style="display:inline;">
                   <input type="hidden" name="id" value="${item.id}">
                   <input type="hidden" name="action" value="toggle">

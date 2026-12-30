@@ -242,8 +242,14 @@ router.post('/items/add', (req, res) => {
 router.post('/items/update', (req, res) => {
   const { id, action, value } = req.body;
   const itemId = parseInt(id, 10);
-  if (action === 'stock') db.setStock(itemId, value === '' ? null : parseInt(value, 10));
-  if (action === 'price') db.setPrice(itemId, parseInt(value, 10));
+  if (action === 'edit') {
+    try {
+      db.updateShelfItem({ id: itemId, price: req.body.price, stock: req.body.stock });
+      return res.redirect('/admin?tab=items&status=item_updated');
+    } catch (err) {
+      return res.status(400).send(`Error changing item: ${escapeHtml(err.message)} <br><a href="/admin?tab=items">Back</a>`);
+    }
+  }
   if (action === 'toggle') db.setActive(itemId, parseInt(value, 10));
   if (action === 'delete') db.deleteItem(itemId);
   res.redirect('/admin?tab=items');

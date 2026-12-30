@@ -103,3 +103,43 @@ test('the weekly roll resets at Monday midnight Polish time, summer time include
   assert.equal(getWeekKey(new Date('2026-07-12T22:00:00Z')), '2026-07-13', 'Monday 00:00 in Poland (summer)');
   assert.equal(getWeekKey(new Date('2026-11-22T12:00:00Z')), '2026-11-16', 'Sunday afternoon is still that week');
 });
+
+test('putting an item back on the shelf reuses its old row; one already on the shelf is refused clearly', () => {
+  db.addItem({ name: 'Star Rose Quartz', category: 'Gem', price: 5000, stock: 1, description: 'Pink.' });
+  const first = db.prepare('SELECT id FROM items WHERE name = ?').get('Star Rose Quartz');
+  assert.throws(() => db.addItem({ name: 'star rose quartz', category: 'Gem', price: 5000, stock: 1, description: 'Pink.' }), /already on the shelf/);
+  db.prepare('UPDATE items SET is_active = 0, source = ?, weeks = 3 WHERE id = ?').run('magic', first.id);
+  db.addItem({ name: 'Star Rose Quartz', category: 'Gemstone', price: 6000, stock: 2, description: 'Rosy.' });
+  const row = db.prepare('SELECT * FROM items WHERE name = ?').get('Star Rose Quartz');
+  assert.equal(row.id, first.id);
+  assert.deepEqual([row.is_active, row.category, row.price, row.stock, row.description, row.source, row.weeks], [1, 'Gemstone', 6000, 2, 'Rosy.', 'manual', 0]);
+});
+
+test('a sold-out item can be put on the shelf again', () => {
+  db.addItem({ name: 'Last Opal', category: 'Gem', price: 100, stock: 1, description: 'Milky.' });
+  db.prepare("UPDATE items SET stock = 0 WHERE name = 'Last Opal'").run();
+  db.addItem({ name: 'Last Opal', category: 'Gem', price: 200, stock: 3, description: 'Milky.' });
+  const rows = db.prepare("SELECT price, stock, is_active FROM items WHERE name = 'Last Opal'").all();
+  assert.deepEqual(rows, [{ price: 200, stock: 3, is_active: 1 }]);
+});
+
+test('price and stock are changed on the shelf row; blank stock is unlimited, bad numbers change nothing', () => {
+  db.addItem({ name: 'Shelf Jade', category: 'Gem', price: 100, stock: 1, description: 'Green.' });
+  const row = () => db.prepare("SELECT id, price, stock FROM items WHERE name = 'Shelf Jade'").get();
+  const { id } = row();
+  db.updateShelfItem({ id, price: '250', stock: '4' });
+  assert.deepEqual(row(), { id, price: 250, stock: 4 });
+  for (const bad of [{ price: '', stock: '4' }, { price: '-1', stock: '4' }, { price: '250', stock: '-2' }, { price: '250', stock: 'many' }]) {
+    assert.throws(() => db.updateShelfItem({ id, ...bad }), /must be/);
+  }
+  assert.deepEqual(row(), { id, price: 250, stock: 4 });
+  db.updateShelfItem({ id, price: '250', stock: '' });
+  assert.equal(row().stock, null);
+  assert.throws(() => db.updateShelfItem({ id: 999999, price: 1, stock: 1 }), /no longer on the shelf/);
+});
+
+test('an item already at the Mundane counter is refused with a pointer to it', () => {
+  db.addItem({ name: 'Counter Rope', category: 'Gear', price: 100, stock: null, description: 'Hemp.' });
+  db.prepare("UPDATE items SET source = 'mundane' WHERE name = ?").run('Counter Rope');
+  assert.throws(() => db.addItem({ name: 'Counter Rope', category: 'Gear', price: 100, stock: 1, description: 'Hemp.' }), /Mundane counter/);
+});

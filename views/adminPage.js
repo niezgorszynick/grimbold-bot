@@ -114,6 +114,8 @@ module.exports = function renderAdminPage(req) {
     statusBanner = '<div class="alert green">✅ Party level updated successfully!</div>';
   } else if (status === 'item_added') {
     statusBanner = '<div class="alert green">✅ Item added to shop shelves!</div>';
+  } else if (status === 'item_updated') {
+    statusBanner = '<div class="alert green">✅ Price and stock saved.</div>';
   } else if (status === 'catalog_updated') {
     statusBanner = '<div class="alert green">✅ Catalog item updated!</div>';
   } else if (status === 'settings_updated') {
