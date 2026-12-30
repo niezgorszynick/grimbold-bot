@@ -84,3 +84,14 @@ test('browser scripts in public/ parse', () => {
     assert.doesNotThrow(() => new vm.Script(fs.readFileSync(path.join(dir, file), 'utf8')), file);
   }
 });
+
+test('the shop has one filter bar; every row says its category, rarity and price', () => {
+  const shelve = db.prepare("INSERT INTO items (name, category, price, stock, description, is_active, source, rarity) VALUES (?, ?, ?, 1, '', 1, ?, ?)");
+  shelve.run('Potion of Testing', 'Potion', 5000, 'magic', 'Common');
+  shelve.run('Plain Bucket', 'Adventuring Gear', 5, 'mundane', '');
+  const html = renderAdminPage({ session: { user: users.player }, query: { tab: 'items' } });
+  assert.equal(html.match(/id="shop-filter"/g).length, 1);
+  assert.match(html, /<option value="Potion">Potion \(1\)<\/option>/);
+  assert.match(html, /data-search="potion of testing potion [^"]*" data-category="Potion" data-rarity="Common" data-price="5000"/);
+  assert.match(html, /data-search="plain bucket adventuring gear [^"]*" data-category="Adventuring Gear" data-rarity="" data-price="5"/);
+});

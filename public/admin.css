@@ -862,6 +862,7 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .restock-now { width: 100%; font-weight: bold; padding: 12px; }
 @media (max-width: 900px) { .restock-layout { grid-template-columns: 1fr; } }
 .shop-mundane { margin-top: 16px; }
+.shop-shelf[hidden] { display: none !important; }
 .shop-mundane > summary { cursor: pointer; font-weight: 600; color: #d4af37; padding: 6px 0; }
 /* Artisans and weekly events (Restock Engine tab) */
 .artisan { border: 1px solid #3f4147; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; background: #232428; }

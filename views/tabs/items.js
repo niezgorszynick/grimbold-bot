@@ -31,6 +31,25 @@ module.exports = function renderItemsTab(ctx) {
   // everyday mundane counter, which is folded away.
   const weekly = activeItems.filter(item => item.source !== 'mundane');
   const mundane = activeItems.filter(item => item.source === 'mundane');
+  // The filter bar over both tables (public/shop-filter.js).
+  const RARITIES = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
+  // The shelf row's rarity, else the one in its summary ("Potion, uncommon").
+  const rarityOf = (item, about) => {
+    const named = String(item.rarity || '').trim() || (/, (common|uncommon|rare|very rare|legendary|artifact)\b/i.exec((about && about.summary) || '') || [])[1] || '';
+    return RARITIES.find(rarity => rarity.toLowerCase() === named.toLowerCase()) || '';
+  };
+  const categoryCounts = new Map();
+  activeItems.forEach(item => categoryCounts.set(item.category, (categoryCounts.get(item.category) || 0) + 1));
+  const filterBar = `
+      <div class="table-filter" id="shop-filter" role="search" aria-label="Filter the shop">
+        <input type="search" id="shopFilterSearch" placeholder="Search the whole shop: name, category or kind…" aria-label="Search the shop" autocomplete="off">
+        <select id="shopFilterCategory" aria-label="Filter by category"><option value="">All categories</option>${[...categoryCounts].sort(([a], [b]) => a.localeCompare(b))
+          .map(([category, count]) => `<option value="${escapeHtml(category)}">${escapeHtml(category)} (${count})</option>`).join('')}</select>
+        <select id="shopFilterRarity" aria-label="Filter by rarity"><option value="">Any rarity</option><option value="none">Not magical</option>${RARITIES.map(rarity => `<option>${rarity}</option>`).join('')}</select>
+        <label class="table-filter-level">Up to <input type="number" id="shopFilterPrice" min="0" step="any" placeholder="Any"> gp</label>
+        <button type="button" class="btn btn-small btn-secondary" id="shopFilterClear">Clear</button>
+        <span id="shopFilterCount" class="muted small table-filter-count" role="status"></span>
+      </div>`;
   // What opens when someone clicks an item's name (views/shopItemDetails.js), by item id.
   const details = {};
   const shelfRow = item => {
@@ -45,7 +64,7 @@ module.exports = function renderItemsTab(ctx) {
               ? `${shopModifier.percent > 0 ? '+' : ''}${shopModifier.percent}%`
               : 'None';
             return `
-            <tr data-search="${escapeHtml(`${item.name} ${item.category}`.toLowerCase())}" data-category="${escapeHtml(item.category)}"${item.source === 'artisan_magic' ? ' class="shop-row-pawned" title="Pawned goods: second-hand, from the pawn shop, and gone within a week"' : ''}>
+            <tr data-search="${escapeHtml(`${item.name} ${item.category} ${(about && about.summary) || ''}`.toLowerCase())}" data-category="${escapeHtml(item.category)}" data-rarity="${rarityOf(item, about)}" data-price="${finalPrice}"${item.source === 'artisan_magic' ? ' class="shop-row-pawned" title="Pawned goods: second-hand, from the pawn shop, and gone within a week"' : ''}>
               <td data-sort="${escapeHtml(item.name)}">${about ? `<button type="button" class="shop-item-name" data-item-id="${item.id}" title="Read about it"><strong>${escapeHtml(item.name)}</strong></button>` : `<strong>${escapeHtml(item.name)}</strong>`}${item.source === 'artisan_magic' ? '<span class="visually-hidden"> (pawned)</span>' : ''}${item.is_active ? '' : ' <span class="tag red">Hidden</span>'}${about && about.summary ? `<div class="muted small shop-item-summary">${escapeHtml(about.summary)}</div>` : ''}</td>
               <td data-sort="${escapeHtml(item.category)}">${escapeHtml(item.category)}</td>
               <td data-sort="${finalPrice}">${priceDisplay}</td>
@@ -65,8 +84,8 @@ module.exports = function renderItemsTab(ctx) {
     return ` <button type="button" class="btn btn-small btn-secondary shop-reserve-button" data-item-name="${escapeHtml(item.name)}" data-item-final-cp="${finalPrice}" title="Pay a ${db.RESERVATION_DEPOSIT_PERCENT}% deposit to keep it on the shelf while you save up">Reserve</button>`;
   }
 
-  const shelfTable = (items, id, filterable = false) => `
-      <table class="shop-shelf"${filterable ? ` id="${id}" data-filter="category" data-page-size="40" data-item-label="items"` : ` id="${id}"`}>
+  const shelfTable = (items, id) => `
+      <table class="shop-shelf" id="${id}">
         <thead>
           <tr>
             <th class="sortable">Name</th>
@@ -156,11 +175,14 @@ module.exports = function renderItemsTab(ctx) {
         <ul>${reservations.map(reservation => `<li><strong>${escapeHtml(reservation.item)}</strong> for ${escapeHtml(reservation.character)} (${escapeHtml(reservation.player || '?')}) · deposit ${formatCp(reservation.depositCp)} · ${restocksText(reservation.restocksLeft)} left
           <button type="button" class="link-button small shop-reservation-cancel" data-id="${reservation.id}" data-item="${escapeHtml(reservation.item)}" data-deposit="${escapeHtml(formatCp(reservation.depositCp))}" data-refund="1">cancel &amp; refund</button></li>`).join('')}</ul>
       </details>` : ''}
+      ${filterBar}
       <h4>This week's stock</h4>
       ${shelfTable(weekly, 'shop-weekly')}
+      <p class="muted" id="shop-weekly-none" hidden>Nothing in this week's stock matches.</p>
       ${mundane.length ? `<details class="shop-mundane">
-        <summary>Mundane counter — ${mundane.length} everyday items, always in stock</summary>
-        ${shelfTable(mundane, 'shop-mundane', true)}
+        <summary>Mundane counter — <span id="shop-mundane-count">${mundane.length} everyday items</span>, always in stock</summary>
+        ${shelfTable(mundane, 'shop-mundane')}
+        <div class="table-filter-more" id="shop-mundane-more" hidden><button type="button" class="btn btn-small">Show all</button></div>
       </details>` : ''}
       </div>
     </div>
@@ -250,6 +272,7 @@ module.exports = function renderItemsTab(ctx) {
     </div>
 
     <script src="/admin/assets/rules-text.js"></script>
+    <script src="/admin/assets/shop-filter.js" defer></script>
     <script>
       // Clicking an item's name: its rules text (views/shopItemDetails.js).
       (function () {
