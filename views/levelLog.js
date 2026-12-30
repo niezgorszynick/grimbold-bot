@@ -14,7 +14,7 @@ function levelLogListHtml(characterId) {
       <p class="level-log-head"><strong>Level ${entry.level}</strong> · ${escapeHtml(entry.className)} ${Number(entry.classLevel) || ''}
         <span class="muted small">${entry.at ? `${escapeHtml(entry.at.slice(0, 10))}${entry.by ? ` · by ${escapeHtml(entry.by)}` : ''}` : 'before this history was kept: spells not recorded'}</span>
         ${entry.undone ? `<span class="tag red">Taken back ${escapeHtml(entry.undone.at.slice(0, 10))}${entry.undone.reason ? `: ${escapeHtml(entry.undone.reason)}` : ''}</span>` : ''}</p>
-      <ul>${entry.lines.map(line => `<li>${line.icon} <strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.text)}</li>`).join('')}</ul>
+      <ul>${entry.lines.map(line => `<li><strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.text)}</li>`).join('')}</ul>
     </li>`).join('')}</ol>`;
 }
 

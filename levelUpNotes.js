@@ -12,13 +12,13 @@ const MAX_TEXT = 3900; // Discord allows 4096 characters in an embed's descripti
 
 function levelUpMessage(note) {
   const title = `${note.undone ? '↩️' : '📈'} ${note.characterName} reached level ${note.level}`;
-  const lines = note.lines.map(line => `${line.icon} **${line.label}:** ${line.text}`);
+  const lines = note.lines.map(line => `- **${line.label}:** ${line.text}`);
   const undone = `Level taken back${note.undone && note.undone.reason ? ` (${note.undone.reason})` : ''}.`;
   let body = lines.join('\n');
   if (body.length > MAX_TEXT) body = `${body.slice(0, MAX_TEXT)}…`;
-  if (note.undone) body = `**${undone}**\n~~${body.replace(/\n/g, '~~\n~~')}~~`.slice(0, 4090);
+  if (note.undone) body = `**${undone}**\n${body.replace(/^- (.*)$/gm, '- ~~$1~~')}`.slice(0, 4090);
   const quote = `*Grimbold dips his quill and turns to ${note.characterName}'s page.*`;
-  const text = `**${title}** · ${note.className} ${note.classLevel}\n${body}`;
+  const text = `### ${title} · ${note.className} ${note.classLevel}\n${body}`;
   return {
     text: text.length > 1990 ? `${text.slice(0, 1989)}…` : text,
     embeds: [{

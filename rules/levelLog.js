@@ -171,54 +171,52 @@ function spellsSettled(state) {
 }
 
 const PICKS = {
-  cantrips: ['✨', 'New cantrips', 'Swapped-out cantrips'],
-  prepared: ['📖', 'New spells', 'Swapped-out spells'],
-  spellbook: ['📚', 'Added to the spellbook', 'Taken out of the spellbook'],
-  invocations: ['👁', 'New invocations', 'Swapped-out invocations'],
-  metamagic: ['🌀', 'New Metamagic', 'Swapped-out Metamagic']
+  cantrips: ['New cantrips', 'Swapped-out cantrips'],
+  prepared: ['New spells', 'Swapped-out spells'],
+  spellbook: ['Added to the spellbook', 'Taken out of the spellbook'],
+  invocations: ['New invocations', 'Swapped-out invocations'],
+  metamagic: ['New Metamagic', 'Swapped-out Metamagic']
 };
 
-// [{ icon, label, text }]: one line per kind of change, nothing for what stayed.
+// [{ label, text }]: one line per kind of change, nothing for what stayed.
 function levelLogLines(changes) {
   const lines = [];
-  const line = (icon, label, text) => { if (text) lines.push({ icon, label, text }); };
+  const line = (label, text) => { if (text) lines.push({ label, text }); };
   const signed = value => (value >= 0 ? `+${value}` : `${value}`);
   const names = values => list(values).join(', ');
   const { hp, pb } = changes;
-  if (hp) {
-    line('❤️', 'Max HP', Number.isInteger(hp.to) ? `${hp.from} → ${hp.to} (${signed(hp.to - hp.from)})` : Number.isInteger(hp.gain) ? signed(hp.gain) : '');
-  }
-  line('🎲', 'Hit Dice', changes.hitDice);
-  if (pb && pb.from !== pb.to) line('🎯', 'Proficiency Bonus', `+${pb.from} → +${pb.to}`);
-  line('🧭', 'Subclass', changes.subclass);
-  line('⚔️', 'New features', names(changes.features));
-  line('🔀', 'Class choices', names(changes.choices));
+  const maxHp = !hp ? '' : Number.isInteger(hp.to) ? `${hp.from} → ${hp.to} (${signed(hp.to - hp.from)})` : Number.isInteger(hp.gain) ? signed(hp.gain) : '';
+  line('Max HP', maxHp && changes.hitDice ? `${maxHp}, Hit Dice ${changes.hitDice}` : maxHp);
+  if (pb && pb.from !== pb.to) line('Proficiency Bonus', `+${pb.from} → +${pb.to}`);
+  line('Subclass', changes.subclass);
+  line('New features', names(changes.features));
+  line('Class choices', names(changes.choices));
   if (changes.feat) {
     const { name, ability, spellList } = changes.feat;
     const notes = [spellList && `${spellList} spells`, ability && `+1 ${ABILITY_NAMES[ability] || ability}`].filter(Boolean).join(', ');
-    line('🏅', 'Feat', notes ? `${name} (${notes})` : name);
+    line('Feat', notes ? `${name} (${notes})` : name);
   }
-  line('🥋', 'Fighting Style', changes.fightingStyle);
-  line('💪', changes.asi ? 'Ability Score Improvement' : 'Ability scores', list(changes.abilities)
+  line('Fighting Style', changes.fightingStyle);
+  line(changes.asi ? 'Ability Score Improvement' : 'Ability scores', list(changes.abilities)
     .map(change => `${ABILITY_NAMES[change.ability]} ${Number.isInteger(change.to) ? `${change.from} → ${change.to}` : signed(change.gain)}`).join(', '));
-  line('🎓', 'Skills', names(changes.skills));
-  line('🎓', 'Expertise', names(changes.expertise));
-  line('🛡', 'Saving throws', list(changes.saves).map(save => ABILITY_NAMES[save] || save).join(', '));
-  line('🧰', 'Proficiencies', names([...list(changes.armor), ...list(changes.weapons), ...list(changes.tools)]));
-  line('🗣', 'Languages', names(changes.languages));
-  line('🔋', 'Uses', list(changes.uses).map(use => (use.from ? `${use.name} ${use.from} → ${use.to}` : `${use.name} ${use.to}`)).join(', '));
-  line('🔷', 'Spell slots', [
+  line('Skills', names(changes.skills));
+  line('Expertise', names(changes.expertise));
+  line('Saving throws', list(changes.saves).map(save => ABILITY_NAMES[save] || save).join(', '));
+  line('Proficiencies', names([...list(changes.armor), ...list(changes.weapons), ...list(changes.tools)]));
+  line('Languages', names(changes.languages));
+  line('Uses', list(changes.uses).map(use => (use.from ? `${use.name} ${use.from} → ${use.to}` : `${use.name} ${use.to}`)).join(', '));
+  line('Spell slots', [
     ...list(changes.slots).map(slot => `level ${slot.level}: ${slot.from} → ${slot.to}`),
     changes.pact ? `Pact Magic: ${changes.pact.from ? `${changes.pact.from.count} × level ${changes.pact.from.slotLevel} → ` : ''}${changes.pact.to.count} × level ${changes.pact.to.slotLevel}` : null
   ].filter(Boolean).join(', '));
-  line('📌', 'Always prepared or known', list(changes.fixed).map(spell => `${spell.name} (${spell.from})`).join(', '));
+  line('Always prepared or known', list(changes.fixed).map(spell => `${spell.name} (${spell.from})`).join(', '));
   const picks = Object.values(changes.picks || {});
-  for (const [kind, [icon, added, removed]] of Object.entries(PICKS)) {
+  for (const [kind, [added, removed]] of Object.entries(PICKS)) {
     const ofKind = picks.filter(pick => pick.kind === kind);
     const text = side => ofKind.filter(pick => pick[side].length)
       .map(pick => `${pick[side].join(', ')}${ofKind.length > 1 && pick.label ? ` (${pick.label})` : ''}`).join('; ');
-    line(icon, added, text('added'));
-    line('♻️', removed, text('removed'));
+    line(added, text('added'));
+    line(removed, text('removed'));
   }
   return lines;
 }

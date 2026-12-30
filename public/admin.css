@@ -1098,7 +1098,7 @@ body.is-arranging, body.is-arranging * { user-select: none; cursor: grabbing !im
 .level-breakdown summary, .level-log summary { cursor: pointer; }
 .level-log-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
 .level-log-entry { border-left: 3px solid #5865f2; padding: 2px 0 2px 12px; font-size: 13px; }
-.level-log-entry ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.level-log-entry ul { margin: 4px 0 0; padding: 0 0 0 18px; }
 .level-log-entry li { margin: 2px 0; overflow-wrap: anywhere; }
 .level-log-head { margin: 0; font-size: 14px; }
 .level-log-entry.is-undone { border-left-color: #80848e; }

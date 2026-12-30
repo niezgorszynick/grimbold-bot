@@ -39,7 +39,7 @@ test('a level-up is written down: HP, ability scores, slots, features', () => {
   const [entry] = db.getCharacterLevelLog(who.id);
   assert.equal(entry.level, 4);
   assert.equal(entry.className, 'Wizard');
-  assert.match(lineOf(entry, 'Max HP'), /^\d+ → \d+ \(\+\d+\)$/);
+  assert.match(lineOf(entry, 'Max HP'), /^\d+ → \d+ \(\+\d+\), Hit Dice 4d6$/);
   assert.equal(lineOf(entry, 'Ability Score Improvement'), 'Intelligence 17 → 19');
   assert.equal(lineOf(entry, 'Spell slots'), 'level 2: 2 → 3');
   assert.equal(lineOf(entry, 'Proficiency Bonus'), undefined);
@@ -124,6 +124,7 @@ test('Grimbold posts one note per level and edits it as spells are picked', asyn
   await Promise.all([sendLevelNotes(), sendLevelNotes()]);
   assert.equal(sent.length, 1);
   assert.match(JSON.stringify(sent[0]), /reached level 4/);
+  assert.match(JSON.stringify(sent[0]), /- \*\*Max HP:\*\* /);
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
 
   choose(who, { cantrips: [...START.cantrips, 'Minor Illusion'] });
@@ -136,6 +137,6 @@ test('Grimbold posts one note per level and edits it as spells are picked', asyn
 
   db.undoLevelLog(who.id, 3, 'XP lowered');
   await sendLevelNotes({ quietSeconds: 0 });
-  assert.match(JSON.stringify(edited[1][1]), /Level taken back \(XP lowered\)/);
+  assert.match(JSON.stringify(edited[1][1]), /Level taken back \(XP lowered\).*- ~~\*\*Max HP:/);
   assert.equal(db.pendingLevelNotes({ quietSeconds: 0 }).length, 0);
 });
