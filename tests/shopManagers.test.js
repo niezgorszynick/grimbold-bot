@@ -22,8 +22,8 @@ test('shop managers run the catalog, the restock and the shelf; other players do
   assert.ok(page(manager, 'restock').includes('/admin/restock-settings'));
   assert.ok(page(manager, 'items').includes('/admin/items/add'));
   db.addItem({ name: 'Edit Me', category: 'Gem', price: 100, stock: 1, description: 'Shiny.' });
-  assert.ok(page(manager, 'items').includes('class="shelf-edit"'));
-  assert.ok(!page(player, 'items').includes('class="shelf-edit"'));
+  assert.ok(/shelf-edit-button" data-id="\d+" data-name="Edit Me" data-price="100" data-stock="1"/.test(page(manager, 'items')));
+  assert.ok(!page(player, 'items').includes('data-name="Edit Me"'));
   assert.ok(!page(manager, 'items').includes('/admin/message'), 'Discord notices stay with the DMs');
   assert.ok(!page(manager, 'settings').includes('/admin/settings/lists'), 'only Root sees Settings');
   assert.ok(!page({ id: addPlayer('333333333333333333', 'dm'), discord_tag: 'dm', role: 'admin' }, 'settings').includes('/admin/settings/lists'), 'other DMs do not either');

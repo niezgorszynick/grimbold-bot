@@ -46,33 +46,11 @@ module.exports = function renderItemsTab(ctx) {
               : 'None';
             return `
             <tr data-search="${escapeHtml(`${item.name} ${item.category}`.toLowerCase())}" data-category="${escapeHtml(item.category)}"${item.source === 'artisan_magic' ? ' class="shop-row-pawned" title="Pawned goods: second-hand, from the pawn shop, and gone within a week"' : ''}>
-              <td data-sort="${item.id}">${item.id}</td>
-              <td data-sort="${escapeHtml(item.name)}">${about ? `<button type="button" class="shop-item-name" data-item-id="${item.id}" title="Read about it"><strong>${escapeHtml(item.name)}</strong></button>` : `<strong>${escapeHtml(item.name)}</strong>`}${item.source === 'artisan_magic' ? '<span class="visually-hidden"> (pawned)</span>' : ''}${about && about.summary ? `<div class="muted small shop-item-summary">${escapeHtml(about.summary)}</div>` : ''}</td>
+              <td data-sort="${escapeHtml(item.name)}">${about ? `<button type="button" class="shop-item-name" data-item-id="${item.id}" title="Read about it"><strong>${escapeHtml(item.name)}</strong></button>` : `<strong>${escapeHtml(item.name)}</strong>`}${item.source === 'artisan_magic' ? '<span class="visually-hidden"> (pawned)</span>' : ''}${item.is_active ? '' : ' <span class="tag red">Hidden</span>'}${about && about.summary ? `<div class="muted small shop-item-summary">${escapeHtml(about.summary)}</div>` : ''}</td>
               <td data-sort="${escapeHtml(item.category)}">${escapeHtml(item.category)}</td>
               <td data-sort="${finalPrice}">${priceDisplay}</td>
               <td data-sort="${item.stock === null ? 999999 : item.stock}">${item.stock === null ? '∞' : item.stock}</td>
-              <td data-sort="${item.is_active}">${item.is_active ? '<span class="tag green">Active</span>' : '<span class="tag red">Hidden</span>'}</td>
-              <td><button type="button" class="btn btn-small btn-gold shop-buy-button" data-item-name="${escapeHtml(item.name)}" data-item-price="${escapeHtml(formatCp(item.price))}" data-item-final-price="${escapeHtml(formatCp(finalPrice))}" data-item-discount="${modifierLabel}" data-item-stock="${item.stock === null ? '' : item.stock}" ${item.stock === 0 || !item.is_active ? 'disabled' : ''}>Buy</button>${reserveCell(item, finalPrice)}</td>
-              ${canManageShop ? `<td>
-                <form method="POST" action="/admin/items/update" class="shelf-edit">
-                  <input type="hidden" name="id" value="${item.id}">
-                  <input type="hidden" name="action" value="edit">
-                  <label>Price (cp) <input type="number" name="price" min="0" step="1" required value="${item.price}"></label>
-                  <label>Stock <input type="number" name="stock" min="0" step="1" placeholder="∞" title="Blank = unlimited" value="${item.stock === null ? '' : item.stock}"></label>
-                  <button class="btn btn-small">Save</button>
-                </form>
-                <form method="POST" action="/admin/items/update" style="display:inline;">
-                  <input type="hidden" name="id" value="${item.id}">
-                  <input type="hidden" name="action" value="toggle">
-                  <input type="hidden" name="value" value="${item.is_active ? 0 : 1}">
-                  <button class="btn btn-small">${item.is_active ? 'Hide' : 'Show'}</button>
-                </form>
-                <form method="POST" action="/admin/items/update" style="display:inline;">
-                  <input type="hidden" name="id" value="${item.id}">
-                  <input type="hidden" name="action" value="delete">
-                  <button class="btn btn-small btn-red" onclick="return confirm('Delete item from shop?')">Delete</button>
-                </form>
-              </td>` : ''}
+              <td><div class="shop-actions"><button type="button" class="btn btn-small btn-gold shop-buy-button" data-item-name="${escapeHtml(item.name)}" data-item-price="${escapeHtml(formatCp(item.price))}" data-item-final-price="${escapeHtml(formatCp(finalPrice))}" data-item-discount="${modifierLabel}" data-item-stock="${item.stock === null ? '' : item.stock}" ${item.stock === 0 || !item.is_active ? 'disabled' : ''}>Buy</button>${reserveCell(item, finalPrice)}${canManageShop ? `<button type="button" class="btn btn-small btn-secondary shelf-edit-button" data-id="${item.id}" data-name="${escapeHtml(item.name)}" data-price="${item.price}" data-stock="${item.stock === null ? '' : item.stock}" data-active="${item.is_active ? 1 : 0}" aria-label="Edit ${escapeHtml(item.name)}">Edit</button>` : ''}</div></td>
             </tr>
           `;
   };
@@ -88,17 +66,14 @@ module.exports = function renderItemsTab(ctx) {
   }
 
   const shelfTable = (items, id, filterable = false) => `
-      <table${filterable ? ` id="${id}" data-filter="category" data-page-size="40" data-item-label="items"` : ` id="${id}"`}>
+      <table class="shop-shelf"${filterable ? ` id="${id}" data-filter="category" data-page-size="40" data-item-label="items"` : ` id="${id}"`}>
         <thead>
           <tr>
-            <th class="sortable">ID</th>
             <th class="sortable">Name</th>
             <th class="sortable">Category</th>
             <th class="sortable">Price</th>
             <th class="sortable">Stock</th>
-            <th class="sortable">Status</th>
-            <th>Action</th>
-            ${canManageShop ? '<th>Actions</th>' : ''}
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -189,6 +164,25 @@ module.exports = function renderItemsTab(ctx) {
       </details>` : ''}
       </div>
     </div>
+
+    ${canManageShop ? `<dialog id="shelfEditDialog" class="card story-dialog" aria-labelledby="shelfEditTitle">
+      <h3 id="shelfEditTitle"></h3>
+      <form method="POST" action="/admin/items/update">
+        <input type="hidden" name="id">
+        <input type="hidden" name="price">
+        <input type="hidden" name="value">
+        <label class="story-field">Price (gp) <input type="number" id="shelfEditGp" min="0" step="0.01" required>
+          <span class="muted small">0.1 = 1 sp, 0.01 = 1 cp. Before anyone's weekly discount.</span></label>
+        <label class="story-field">Stock <input type="number" name="stock" min="0" step="1" placeholder="∞">
+          <span class="muted small">Leave empty for unlimited.</span></label>
+        <div class="story-form-actions">
+          <button class="btn btn-green" name="action" value="edit">Save</button>
+          <button type="button" class="btn btn-secondary" id="shelfEditCancel">Cancel</button>
+          <button class="btn btn-secondary shelf-edit-toggle" name="action" value="toggle" formnovalidate></button>
+          <button class="btn btn-red" name="action" value="delete" formnovalidate>Delete</button>
+        </div>
+      </form>
+    </dialog>` : ''}
 
     <div id="shopItemModal" class="shop-modal" role="dialog" aria-modal="true" aria-labelledby="shopItemTitle" hidden>
       <div class="card shop-modal-card shop-item-card">
@@ -285,6 +279,34 @@ module.exports = function renderItemsTab(ctx) {
         document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.hidden) close(); });
       })();
 
+      // Shop managers: a row's Edit button opens its price, stock, Hide and Delete.
+      (function () {
+        const dialog = document.getElementById('shelfEditDialog');
+        if (!dialog) return;
+        const form = dialog.querySelector('form');
+        const gp = document.getElementById('shelfEditGp');
+        const toggle = dialog.querySelector('.shelf-edit-toggle');
+        // The table may be sorted, filtered or paged, so one listener for all rows.
+        document.addEventListener('click', event => {
+          const button = event.target.closest('.shelf-edit-button');
+          if (!button) return;
+          const { id, name, price, stock, active } = button.dataset;
+          document.getElementById('shelfEditTitle').textContent = name;
+          form.elements.id.value = id;
+          gp.value = Number(price) / 100;
+          form.elements.stock.value = stock;
+          form.elements.value.value = active === '1' ? 0 : 1;
+          toggle.textContent = active === '1' ? 'Hide from shop' : 'Show in shop';
+          dialog.showModal();
+        });
+        form.addEventListener('submit', event => {
+          form.elements.price.value = Math.round(Number(gp.value) * 100);
+          if (event.submitter && event.submitter.value === 'delete' && !confirm('Delete ' + document.getElementById('shelfEditTitle').textContent + ' from the shop?')) event.preventDefault();
+        });
+        document.getElementById('shelfEditCancel').addEventListener('click', () => dialog.close());
+        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+      })();
+
       const catalogData = ${catalogJson};
       function autofillCatalog(idx) {
         const item = catalogData[idx];
@@ -307,7 +329,7 @@ module.exports = function renderItemsTab(ctx) {
         const MAX = 15;
         let chosen = null;
         function render() {
-          const words = search.value.toLowerCase().split(/s+/).filter(Boolean);
+          const words = search.value.toLowerCase().split(' ').filter(Boolean);
           const filtered = !words.length && !category.value && !tier.value;
           const matches = catalogData
             .map((item, idx) => ({ item, idx }))

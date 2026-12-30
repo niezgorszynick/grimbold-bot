@@ -93,9 +93,10 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .btn-green { background: #23a55a; }
 .btn-red { background: #f23f43; }
 .btn-gold { background: #d4af37; color: #1e1f22; }
-.shelf-edit { display: flex; gap: 6px; align-items: flex-end; margin-bottom: 6px; }
-.shelf-edit label { font-size: 12px; }
-.shelf-edit input[type="number"] { display: block; width: 84px; padding: 4px 6px; }
+.shop-shelf th, .shop-shelf td:nth-child(n+3) { white-space: nowrap; }
+.shop-actions { display: flex; gap: 6px; align-items: center; }
+.shelf-edit-button { margin-left: auto; }
+@media (max-width: 700px) { .shop-actions { flex-wrap: wrap; } .shelf-edit-button { margin-left: 0; } }
 .btn-small { padding: 4px 8px; font-size: 12px; text-decoration: none; display: inline-block; }
 .tag { padding: 3px 6px; border-radius: 3px; font-size: 11px; font-weight: bold; background: #4e5058; }
 .tag.green { background: #23a55a; color: #fff; }
@@ -1108,8 +1109,7 @@ body.is-arranging, body.is-arranging * { user-select: none; cursor: grabbing !im
 .level-breakdown .level-xp { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Reservations at Grimbold's */
-.shop-reserve-button { margin-left: 4px; }
-.shop-reserved { margin-left: 4px; white-space: nowrap; }
+.shop-reserved { white-space: nowrap; }
 .shop-my-reservations { margin: 6px 0 12px; padding: 10px 12px; border: 1px solid #d4af3766; border-radius: 6px; background: #2a2620; }
 .shop-my-reservations ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .shop-my-reservations summary { cursor: pointer; }
