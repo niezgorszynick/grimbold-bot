@@ -9,6 +9,8 @@
 //           | 'ac' | 'spellAttack' | 'spellDc' (all bonus only)
 //           | 'beastAttack' | 'beastDamage' (bonus only: the beast's own attacks
 //             in Wild Shape, rules/wildShape.js; nothing outside it)
+//           | 'spellHealing' (bonus only, and the one that may be dice: value
+//             '1d4' or '1d4+1'; added to healing a spell of theirs rolls)
 //           | 'score:str' (kind 'bonus': raised by value, to 30 at most; 'set':
 //             the score becomes value unless it is already higher)
 //           | 'damage:Fire' (kind 'resistance' | 'immunity' | 'vulnerability')
@@ -35,7 +37,7 @@ function targetLabel(target) {
   if (type === 'score') return ABILITY_NAMES[key];
   if (type === 'damage') return `${key} damage`;
   if (type === 'condition') return key;
-  return { checks: 'all ability checks', saves: 'all saving throws', initiative: 'Initiative', ac: 'AC', spellAttack: 'spell attacks', spellDc: 'spell save DC', beastAttack: 'attack rolls in Wild Shape', beastDamage: 'attack damage in Wild Shape' }[target] || target;
+  return { checks: 'all ability checks', saves: 'all saving throws', initiative: 'Initiative', ac: 'AC', spellAttack: 'spell attacks', spellDc: 'spell save DC', spellHealing: 'healing spells', beastAttack: 'attack rolls in Wild Shape', beastDamage: 'attack damage in Wild Shape' }[target] || target;
 }
 
 function validTarget(target) {
@@ -44,13 +46,13 @@ function validTarget(target) {
   if (type === 'check' || type === 'save' || type === 'score') return ABILITIES.includes(key);
   if (type === 'damage') return DAMAGE_TYPES.includes(key);
   if (type === 'condition') return CONDITIONS.includes(key);
-  return ['checks', 'saves', 'initiative', 'ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(target);
+  return ['checks', 'saves', 'initiative', 'ac', 'spellAttack', 'spellDc', 'spellHealing', 'beastAttack', 'beastDamage'].includes(target);
 }
 
 // The kinds each target takes.
 function kindsFor(target) {
   const type = String(target || '').split(':')[0];
-  if (['ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(target)) return ['bonus'];
+  if (['ac', 'spellAttack', 'spellDc', 'spellHealing', 'beastAttack', 'beastDamage'].includes(target)) return ['bonus'];
   if (type === 'score') return ['bonus', 'set'];
   if (type === 'damage') return ['resistance', 'immunity', 'vulnerability'];
   if (type === 'condition') return ['immunity'];
@@ -61,7 +63,7 @@ function kindsFor(target) {
 // "Strength 19", "Resistance to Fire damage", "Immune to Charmed".
 function describeBonus(bonus) {
   const what = targetLabel(bonus.target);
-  const signed = `${bonus.value >= 0 ? '+' : ''}${bonus.value}`;
+  const signed = `${String(bonus.value).startsWith('-') ? '' : '+'}${bonus.value}`;
   if (bonus.kind === 'advantage') return `Advantage on ${what}`;
   if (bonus.kind === 'disadvantage') return `Disadvantage on ${what}`;
   if (bonus.kind === 'set') return `${what} ${bonus.value}`;
@@ -70,6 +72,34 @@ function describeBonus(bonus) {
   if (bonus.kind === 'immunity') return `Immune to ${what}`;
   if (bonus.target === 'ac') return `${signed} AC`;
   return `${signed} to ${what}`;
+}
+
+// "1d4", "2d6 + 1" → tidy dice, or null when it isn't dice.
+function healingDice(value) {
+  const text = String(value === undefined || value === null ? '' : value).replace(/\s+/g, '').toLowerCase();
+  const match = text.match(/^(\d{0,2})d(4|6|8|10|12|20)(?:\+(\d{1,2}))?$/);
+  if (!match) return null;
+  const count = match[1] === '' ? 1 : Number(match[1]);
+  const flat = Number(match[3] || 0);
+  if (count < 1 || count > 10 || flat > 10) return null;
+  return `${count}d${match[2]}${flat ? `+${flat}` : ''}`;
+}
+
+// What the items' healing bonuses add to a healing spell's roll, added up:
+// { formula: '2d4+1' ('' for nothing), items: ['Healer Ring'] }.
+function spellHealingBonus(sheetData) {
+  const { spellHealing, healingItems } = itemBonusTotals(sheetData);
+  const dice = {};
+  let flat = 0;
+  for (const value of spellHealing) {
+    const [, count, sides, extra] = String(value).match(/^(\d+)d(\d+)(?:\+(\d+))?$/) || [];
+    if (!sides) { flat += Number(value) || 0; continue; }
+    dice[sides] = Math.min(50, (dice[sides] || 0) + Number(count));
+    flat += Number(extra) || 0;
+  }
+  const parts = Object.entries(dice).map(([sides, count]) => `${count}d${sides}`);
+  const text = parts.join('+');
+  return { formula: flat ? `${text}${flat > 0 && text ? '+' : ''}${flat}` : text, items: healingItems };
 }
 
 // Checks a list from the sheet; returns the clean list.
@@ -87,6 +117,13 @@ function validateItemBonuses(list) {
       return { target: bonus.target, kind: 'set', value };
     }
     if (bonus.kind !== 'bonus') return { target: bonus.target, kind: bonus.kind };
+    if (bonus.target === 'spellHealing') {
+      const dice = healingDice(bonus.value);
+      if (dice) return { target: bonus.target, kind: 'bonus', value: dice };
+      if (!Number.isInteger(Number(bonus.value)) || Number(bonus.value) === 0 || Math.abs(Number(bonus.value)) > 10) {
+        throw new Error('A healing bonus is dice such as 1d4 or 1d4+1, or a whole number up to 10.');
+      }
+    }
     const value = Number(bonus.value);
     if (!Number.isInteger(value) || value === 0 || value < -10 || value > 10) throw new Error('A bonus must be a whole number from -10 to 10 (not 0).');
     return { target: bonus.target, kind: 'bonus', value };
@@ -98,12 +135,13 @@ function validateItemBonuses(list) {
 //   initiative, advantage: { 'skill:Religion': ['Holy Book'] }, disadvantage: {},
 //   ac, spellAttack, spellDc, scoreBonus: { str: 2 }, scoreSet: { str: 19 },
 //   beastAttack, beastDamage, beastItems: ['Collar'],
+//   spellHealing: ['1d4', 1], healingItems: ['Healer Ring'],
 //   acParts: [{ label, value }], scoreItems: { str: ['Belt'] },
 //   defenses: [{ kind, text, source, when }] }.
 function itemBonusTotals(sheetData) {
   const totals = {
     skills: {}, checks: {}, saves: {}, allChecks: 0, allSaves: 0, initiative: 0, advantage: {}, disadvantage: {},
-    ac: 0, spellAttack: 0, spellDc: 0, beastAttack: 0, beastDamage: 0, beastItems: [], scoreBonus: {}, scoreSet: {}, acParts: [], scoreItems: {}, defenses: []
+    ac: 0, spellAttack: 0, spellDc: 0, beastAttack: 0, beastDamage: 0, beastItems: [], spellHealing: [], healingItems: [], scoreBonus: {}, scoreSet: {}, acParts: [], scoreItems: {}, defenses: []
   };
   // Edited magic items too, while worn (required here: magicItems.js loads this one).
   for (const row of require('./magicItems').customItemRows(sheetData)) {
@@ -121,6 +159,11 @@ function itemBonusTotals(sheetData) {
         if (bonus.kind === 'set') totals.scoreSet[key] = Math.max(totals.scoreSet[key] || 0, value);
         else totals.scoreBonus[key] = (totals.scoreBonus[key] || 0) + value;
         (totals.scoreItems[key] = totals.scoreItems[key] || []).push(item);
+        continue;
+      }
+      if (bonus.target === 'spellHealing') {
+        totals.spellHealing.push(bonus.value);
+        if (!totals.healingItems.includes(item)) totals.healingItems.push(item);
         continue;
       }
       if (['ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(bonus.target)) {
@@ -169,7 +212,12 @@ function itemBonusFor(totals, roll) {
   return { value, advantage: from('advantage'), disadvantage: from('disadvantage') };
 }
 
+// What a bonus can apply to, for the editors (public/item-bonuses.js).
+const itemBonusTargets = () => ({ skills: Object.keys(SKILLS).sort(), abilities: ABILITIES, damageTypes: DAMAGE_TYPES, conditions: CONDITIONS });
+
 module.exports = {
+  itemBonusTargets,
+  spellHealingBonus,
   ITEM_BONUS_KINDS: KINDS,
   ITEM_BONUS_CONDITIONS: CONDITIONS,
   itemBonusKindsFor: kindsFor,

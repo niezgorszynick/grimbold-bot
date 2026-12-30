@@ -326,14 +326,17 @@ function spellDiceOption(character, spec) {
   const modifier = source.ability ? rules.abilityModifier(rules.effectiveAbilityScore(sheetData, source.ability)) : 0;
   const damageBonus = rules.hasAgonizingBlast(sheetData, source.key, spell.name)
     ? rules.abilityModifier(rules.effectiveAbilityScore(sheetData, 'cha')) : 0;
-  const dice = rules.spellDice(spell, { slotLevel, characterLevel, modifier, damageBonus })[Number(index)];
+  // Items in use that add to healing spells (rules/itemBonuses.js).
+  const healing = rules.spellHealingBonus(sheetData);
+  const dice = rules.spellDice(spell, { slotLevel, characterLevel, modifier, damageBonus, healingBonus: healing.formula })[Number(index)];
   if (!dice) throw new Error('That roll is not on this character sheet.');
   // Cast with Metamagic a moment ago: say so; Transmuted Spell changes the type.
   const lastCast = recentCast(sheetData);
   const metamagic = lastCast && lastCast.source === source.key && lastCast.spell === spell.name ? lastCast : null;
   const type = dice.type && metamagic && metamagic.transmuteTo && rules.TRANSMUTED_TYPES.includes(dice.type) ? metamagic.transmuteTo : dice.type;
   const label = `${spell.name}${spell.level ? ` (level ${slotLevel})` : ''}${type ? ` — ${type}` : ''}` +
-    (metamagic && metamagic.metamagic.length ? ` (${metamagic.metamagic.join(', ')})` : '');
+    (metamagic && metamagic.metamagic.length ? ` (${metamagic.metamagic.join(', ')})` : '') +
+    (dice.healing && healing.formula ? ` (with ${healing.items.join(', ')})` : '');
   return { id: 'spelldice', label: label.slice(0, MAX_LABEL), formula: dice.formula, kind: 'damage' };
 }
 

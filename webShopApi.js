@@ -700,20 +700,20 @@ router.get('/catalog/suggest', catalogRoute((req, user) => {
 
 const catalogItemView = id => {
   const { mechanics, ...item } = db.getCatalogItemById(id);
-  return { item: { ...item, known: rules.isKnownMagicItem(item.name) }, rowHtml: require('./views/tabs/catalog').catalogRowHtml({ ...item, mechanics }) };
+  const bonuses = (rules.parseMechanics(mechanics) || {}).bonuses || [];
+  return { item: { ...item, known: rules.isKnownMagicItem(item.name), bonuses }, rowHtml: require('./views/tabs/catalog').catalogRowHtml({ ...item, mechanics }) };
 };
 router.get('/catalog/:id', catalogRoute(req => catalogItemView(req.params.id)));
 
 // A new item, or a changed one: { name, category, rarity, supply, min_stock,
-// max_stock, gp, sp, cp, attunement: '' | 'any' | [classes], description }.
+// max_stock, gp, sp, cp, attunement: '' | 'any' | [classes], description,
+// bonuses: [{ target, kind, value }] (rules/itemBonuses.js) or left out }.
 const saveCatalogItem = (req, user) => {
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   if (body.supply === 'unique' && !isAdmin(user)) throw new Error('Only a DM can make a one-of-a-kind item.');
   if (!body.supply) throw new Error('Choose how players get it.');
-  const fields = { ...body, base_price_cp: coinsToCp(body) };
-  if (req.params.id === undefined) return catalogItemView(Number(db.addCatalogItem(fields).lastInsertRowid));
-  db.updateCatalogItem({ ...fields, id: req.params.id });
-  return catalogItemView(req.params.id);
+  const { bonuses, ...fields } = { ...body, base_price_cp: coinsToCp(body) };
+  return catalogItemView(db.saveCatalogItemWithBonuses({ id: req.params.id === undefined ? null : req.params.id, fields, bonuses }));
 };
 router.post('/catalog', catalogRoute(saveCatalogItem));
 router.post('/catalog/:id', catalogRoute(saveCatalogItem));

@@ -50,6 +50,7 @@ function vitalsFor(spellChar) {
 // dice in the spell text and the concentration bar.
 function spellDiceView(spellChar, sources) {
   const characterLevel = spellChar.classes.reduce((sum, row) => sum + (row.level || 0), 0) || 1;
+  const healingBonus = rules.spellHealingBonus(spellChar.sheetData).formula;
   const out = {};
   for (const source of sources) {
     const modifier = source.ability ? rules.abilityModifier(rules.effectiveAbilityScore(spellChar.sheetData, source.ability)) : 0;
@@ -62,7 +63,7 @@ function spellDiceView(spellChar, sources) {
       const damageBonus = rules.hasAgonizingBlast(spellChar.sheetData, source.key, name) ? cha : 0;
       if (!spell || !rules.spellDice(spell, { slotLevel: spell.level, characterLevel, modifier, damageBonus }).length) continue;
       spells[name] = Object.fromEntries(rules.spellDiceLevels(spell).map(level => [level,
-        rules.spellDice(spell, { slotLevel: level, characterLevel, modifier, damageBonus }).map(entry => entry.formula)]));
+        rules.spellDice(spell, { slotLevel: level, characterLevel, modifier, damageBonus, healingBonus }).map(entry => entry.formula)]));
     }
     out[source.key] = spells;
   }

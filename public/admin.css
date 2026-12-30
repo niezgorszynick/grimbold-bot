@@ -934,6 +934,10 @@ summary { padding: 3px 0; cursor: pointer; }
 .item-bonus-tag { background: #2d4a3a; color: #b9f0cf; }
 .item-bonus-tag.is-off { opacity: 0.55; text-decoration: line-through; }
 .item-bonus-fields input[hidden] { display: none; }
+#catalog-bonus-rows { display: grid; gap: 8px; }
+#catalog-bonus-rows[hidden], #catalog-bonus-add[hidden] { display: none; }
+#catalog-bonus-rows .item-bonus-fields { margin: 0; }
+#catalog-bonus-rows .inventory-qty { width: 90px; }
 /* Character portraits */
 .sheet-header { align-items: flex-start; }
 .sheet-portrait { display: grid; justify-items: center; gap: 4px; flex: 0 0 auto; }

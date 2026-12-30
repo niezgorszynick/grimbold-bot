@@ -193,12 +193,7 @@ function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }
     // What item bonuses add up to now, for the skill and save numbers.
     itemBonuses: rules.itemBonusTotals(sheetData),
     // Choices for a custom bonus.
-    bonusTargets: {
-      skills: Object.keys(rules.SKILLS).sort(),
-      abilities: ['str', 'dex', 'con', 'int', 'wis', 'cha'],
-      damageTypes: rules.DAMAGE_TYPES,
-      conditions: rules.ITEM_BONUS_CONDITIONS
-    }
+    bonusTargets: rules.itemBonusTargets()
   };
 }
 

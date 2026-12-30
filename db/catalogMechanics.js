@@ -9,6 +9,7 @@
 const { db } = require('./connection');
 const rules = require('../rules');
 const { buildInventoryView, editItemStats } = require('./inventory');
+const { addCatalogItem, updateCatalogItem } = require('./shop');
 
 function loadItem(id) {
   const item = db.prepare('SELECT id, name, mechanics FROM catalog WHERE id = ?').get(Number(id));
@@ -36,6 +37,23 @@ function changeCatalogMechanics({ id, action, params = {} }) {
   })();
 }
 
+// Adds an item from the catalog's form (id: null) or changes one, with its
+// bonuses; bonuses undefined leaves them alone. Returns its id.
+function saveCatalogItemWithBonuses({ id = null, fields, bonuses }) {
+  return db.transaction(() => {
+    const itemId = id === null ? Number(addCatalogItem(fields).lastInsertRowid) : Number(id);
+    if (id !== null) updateCatalogItem({ ...fields, id: itemId });
+    if (bonuses === undefined) return itemId;
+    const item = loadItem(itemId);
+    const list = rules.validateItemBonuses(bonuses);
+    const before = rules.parseMechanics(item.mechanics) || {};
+    if (rules.isKnownMagicItem(item.name) && list.length) throw new Error(`${item.name} is an official item with its own effects. To give it bonuses, use a name of its own.`);
+    const bundle = rules.mechanicsOf({ ...before, bonuses: list });
+    db.prepare('UPDATE catalog SET mechanics = ? WHERE id = ?').run(bundle ? JSON.stringify(bundle) : null, itemId);
+    return itemId;
+  })();
+}
+
 // The catalog row of this name (shelf items go by name), its mechanics as a
 // bundle or null; null when the catalog doesn't have it.
 function catalogRowByName(name) {
@@ -46,4 +64,4 @@ function catalogRowByName(name) {
 // The bundle an item of this name comes with, or null.
 const catalogMechanicsByName = name => (catalogRowByName(name) || { mechanics: null }).mechanics;
 
-module.exports = { getCatalogMechanics, changeCatalogMechanics, catalogRowByName, catalogMechanicsByName };
+module.exports = { getCatalogMechanics, saveCatalogItemWithBonuses, changeCatalogMechanics, catalogRowByName, catalogMechanicsByName };

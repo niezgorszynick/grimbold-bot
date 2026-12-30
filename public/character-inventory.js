@@ -627,59 +627,9 @@
     return { element: editor, value, refreshPreview };
   }
 
-  // One custom bonus: what it applies to, and what it does there (the server
-  // checks the same pairs, rules/itemBonuses.js).
   const ABILITY_NAME = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
-  const KIND_LABELS = { bonus: 'Bonus', advantage: 'Advantage', disadvantage: 'Disadvantage', set: 'Becomes', resistance: 'Resistance', immunity: 'Immunity', vulnerability: 'Vulnerability' };
-  function kindsFor(target) {
-    const type = target.split(':')[0];
-    if (['ac', 'spellAttack', 'spellDc', 'beastAttack', 'beastDamage'].includes(target)) return ['bonus'];
-    if (type === 'score') return ['bonus', 'set'];
-    if (type === 'damage') return ['resistance', 'immunity', 'vulnerability'];
-    if (type === 'condition') return ['immunity'];
-    return ['bonus', 'advantage', 'disadvantage'];
-  }
-  function bonusFields() {
-    const targets = (view && view.bonusTargets) || { skills: [], abilities: [], damageTypes: [], conditions: [] };
-    const target = el('select', { 'aria-label': 'Applies to' });
-    const group = (label, entries) => {
-      const node = el('optgroup', { label });
-      entries.forEach(([value, text]) => node.append(new Option(text, value)));
-      target.append(node);
-    };
-    group('Skills', targets.skills.map(skill => ['skill:' + skill, skill + ' checks']));
-    group('Ability checks', targets.abilities.map(ability => ['check:' + ability, ABILITY_NAME[ability] + ' checks']));
-    group('Saving throws', targets.abilities.map(ability => ['save:' + ability, ABILITY_NAME[ability] + ' saves']));
-    group('Other rolls', [['checks', 'All ability checks'], ['saves', 'All saving throws'], ['initiative', 'Initiative']]);
-    group('Armor Class and spells', [['ac', 'Armor Class'], ['spellAttack', 'Spell attacks'], ['spellDc', 'Spell save DC']]);
-    group('Wild Shape (only in beast form)', [['beastAttack', 'Beast form attack rolls'], ['beastDamage', 'Beast form attack damage']]);
-    group('Ability scores', targets.abilities.map(ability => ['score:' + ability, ABILITY_NAME[ability] + ' score']));
-    group('Damage', (targets.damageTypes || []).map(type => ['damage:' + type, type + ' damage']));
-    group('Conditions', (targets.conditions || []).map(condition => ['condition:' + condition, condition]));
-    const kind = el('select', { 'aria-label': 'Effect' });
-    const amount = el('input', { type: 'number', min: '-10', max: '10', value: '1', className: 'inventory-qty', 'aria-label': 'Bonus amount' });
-    const syncKinds = () => {
-      const kept = kind.value;
-      kind.replaceChildren(...kindsFor(target.value).map(value => new Option(KIND_LABELS[value], value)));
-      if ([...kind.options].some(option => option.value === kept)) kind.value = kept;
-      sync();
-    };
-    // "Becomes" a score: 1–30 (Gauntlets of Ogre Power: 19); bonuses -10…10.
-    const sync = () => {
-      amount.hidden = !['bonus', 'set'].includes(kind.value);
-      amount.min = kind.value === 'set' ? '1' : '-10';
-      amount.max = kind.value === 'set' ? '30' : '10';
-      if (kind.value === 'set' && Number(amount.value) < 3) amount.value = '19';
-      if (kind.value === 'bonus' && Number(amount.value) > 10) amount.value = '1';
-    };
-    target.addEventListener('change', syncKinds);
-    kind.addEventListener('change', sync);
-    syncKinds();
-    return {
-      element: el('div', { className: 'vitals-actions item-bonus-fields' }, [target, kind, amount]),
-      value: () => ({ target: target.value, kind: kind.value, value: Number(amount.value) || 0 })
-    };
-  }
+  // One custom bonus: what it applies to, and what it does (public/item-bonuses.js).
+  const bonusFields = () => window.itemBonusFields(view && view.bonusTargets);
 
   // Bonuses an item gives (a ring's +2 to History, a book's Advantage on Religion),
   // and whether it's in use so they apply.
@@ -695,9 +645,9 @@
       item.bonuses.length ? el('ul', { className: 'item-bonus-list' }, item.bonuses.map((bonus, index) => el('li', {}, [
         bonus.text, ' ',
         button('✕', () => save(current.filter((_, other) => other !== index)), 'btn btn-small btn-secondary', { 'aria-label': 'Remove ' + bonus.text, title: 'Remove' })
-      ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, +1 AC, +1 to spell attacks, Strength 19, Resistance to Fire damage, +1 to attacks in Wild Shape…' }),
+      ]))) : el('p', { className: 'muted small', text: 'For what the sheet doesn\'t know: +2 to History checks, +1 AC, +1 to spell attacks, +1d4 to healing spells, Strength 19, Resistance to Fire damage, +1 to attacks in Wild Shape…' }),
       item.host ? el('p', { className: 'muted small', text: 'They apply while the item is worn or held' + (item.needsAttunement ? ' and attuned.' : '.') }) : null,
-      item.bonuses.length && !catalogId && !item.host ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
+      item.bonuses.length && !item.host ? el('label', { className: 'creator-check' }, [inUse, ' In use (worn, held, close at hand): its bonuses apply']) : null,
       el('div', { className: 'vitals-actions' }, [fields.element, button('+ Add bonus', () => save([...current, fields.value()]))])
     ]);
   }
@@ -942,7 +892,8 @@
 
   const messageLine = () => el('p', { className: 'sheet-message' + (isError ? ' is-error' : ''), role: 'status', 'aria-live': 'polite', text: message });
 
-  // The Catalog tab: the one item's editors, without a sheet around them.
+  // The Catalog tab: the one item's editors, without a sheet around them (its
+  // bonuses are in the form there, public/catalog.js).
   function renderCatalogItem() {
     const item = view.items[0];
     const key = 'catalog';
@@ -952,8 +903,7 @@
       item.armor ? null : weaponEditor(item),
       item.weapon ? null : armorEditor(item),
       propertyEditor(item, key),
-      spellsEditor(item, key),
-      bonusEditor(item)
+      spellsEditor(item, key)
     ].filter(Boolean));
   }
 

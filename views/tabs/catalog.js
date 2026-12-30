@@ -146,6 +146,12 @@ function dialogHtml(isAdmin) {
             ${Object.keys(rules.ALL_CLASSES).map(name => `<label><input type="checkbox" name="classes" value="${escapeHtml(name)}"> ${escapeHtml(name)}</label>`).join('')}
           </div>
         </div>
+        <fieldset class="panel-field" id="catalog-bonuses" data-targets="${escapeHtml(JSON.stringify(rules.itemBonusTargets()))}">
+          <legend>Bonuses</legend>
+          <p class="panel-hint" id="catalog-bonuses-hint"></p>
+          <div id="catalog-bonus-rows"></div>
+          <div><button type="button" class="btn btn-small btn-secondary" id="catalog-bonus-add">+ Add a bonus</button></div>
+        </fieldset>
         <div class="panel-field">
           <label for="catalog-description">Description</label>
           <textarea id="catalog-description" name="description" rows="5" required></textarea>
@@ -153,12 +159,12 @@ function dialogHtml(isAdmin) {
         <p class="panel-message" id="catalog-message" role="status"></p>
         <div class="panel-actions">
           <button type="submit" class="btn btn-green" id="catalog-save" value="close">Save</button>
-          <button type="submit" class="btn btn-secondary" id="catalog-save-stay" value="stay">Save, then set what it does ⚙️</button>
+          <button type="submit" class="btn btn-secondary" id="catalog-save-stay" value="stay">Save, then add weapon stats, spells… ⚙️</button>
           <button type="button" class="btn btn-red" id="catalog-delete" hidden>Delete</button>
         </div>
       </form>
       <section id="catalog-more" hidden>
-        <h4>⚙️ What it does on the character sheet</h4>
+        <h4>⚙️ Weapon or armor stats, properties and spells</h4>
         <div id="catalog-stats"></div>
         ${isAdmin ? `<div class="panel-field catalog-give">
           <h4>🎁 Give to a character</h4>
@@ -204,6 +210,7 @@ module.exports = function renderCatalogTab(ctx) {
       </table>
     </div>
     ${dialogHtml(isAdmin)}
+    <script src="/admin/assets/item-bonuses.js" defer></script>
     <script src="/admin/assets/catalog.js" defer></script>`;
 };
 module.exports.catalogRowHtml = catalogRowHtml;

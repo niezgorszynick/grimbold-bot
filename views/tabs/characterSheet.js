@@ -383,6 +383,7 @@ module.exports = function renderCharacterSheetTab(ctx) {
               <div id="cs_magic_items" class="magic-items" data-character-id="${Number(characterToEdit.id)}" hidden>Loading magic items...</div>
               <script src="/admin/assets/character-items.js" defer></script>
               <script src="/admin/assets/rules-text.js" defer></script>
+              <script src="/admin/assets/item-bonuses.js" defer></script>
               <script src="/admin/assets/character-inventory.js" defer></script>
               <script src="/admin/assets/character-magic-items.js" defer></script>
               <label class="sheet-notes-label">Other notes (saved with the sheet)<textarea id="cs_equipment" rows="3" maxlength="10000" placeholder="Coins on the side, borrowed gear, things left at the inn..."></textarea></label>

@@ -1,7 +1,7 @@
 // public/catalog.js — The Master Catalog's window to add or edit an item
-// (views/tabs/catalog.js), saved through /api/catalog. What an item does on a
-// sheet has the sheet's own editors (character-inventory.js), which need the
-// item to exist: they and "Give to a character" show once it is saved.
+// (views/tabs/catalog.js), saved through /api/catalog, bonuses included. The
+// rest of what an item does on a sheet (weapon stats, properties, spells) has
+// the sheet's own editors (character-inventory.js), which need the item to exist: they and "Give to a character" show once it is saved.
 
 'use strict';
 
@@ -79,6 +79,48 @@
     fields.supply.forEach(radio => { radio.disabled = offShelf && ['always', 'limited', 'random'].includes(radio.value); });
   }
 
+  // ─── Bonuses: a row each, saved with the form ─────────────────────────────
+
+  const BONUS_HINT = 'What it gives while worn or held: +1 AC, +2 to History checks, +1d4 to healing spells… Ones already on a sheet stay as they are.';
+  const bonusTargets = JSON.parse(byId('catalog-bonuses').dataset.targets);
+  let bonusRows = [];
+  let official = false; // the rules know this item: no bonuses of its own
+
+  function addBonusRow(start) {
+    const fields = window.itemBonusFields(bonusTargets, start);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn-small btn-secondary';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', 'Remove this bonus');
+    remove.addEventListener('click', () => {
+      bonusRows = bonusRows.filter(row => row !== fields);
+      fields.element.remove();
+      dirty = true;
+      byId('catalog-bonus-add').focus();
+    });
+    fields.element.append(remove);
+    bonusRows.push(fields);
+    byId('catalog-bonus-rows').append(fields.element);
+    return fields;
+  }
+  function setBonuses(list) {
+    bonusRows = [];
+    byId('catalog-bonus-rows').replaceChildren();
+    list.forEach(addBonusRow);
+  }
+  function setOfficial(value) {
+    official = value;
+    byId('catalog-attunement-field').hidden = value;
+    byId('catalog-bonus-rows').hidden = value;
+    byId('catalog-bonus-add').hidden = value;
+    byId('catalog-bonuses-hint').textContent = value ? 'This is an official item with its own effects. To give it bonuses, use a name of its own, like "Mira\'s Cloak".' : BONUS_HINT;
+  }
+  byId('catalog-bonus-add').addEventListener('click', () => {
+    addBonusRow().element.querySelector('select').focus();
+    dirty = true;
+  });
+
   const defaultSupply = rarity => (!rarity ? 'always' : ['Common', 'Uncommon'].includes(rarity) ? 'random' : 'adventure');
 
   function fill(item) {
@@ -99,7 +141,8 @@
     byId('catalog-delete').hidden = !item;
     byId('catalog-save').textContent = item ? 'Save and close' : 'Add to the catalog';
     saveStay.hidden = Boolean(item);
-    byId('catalog-attunement-field').hidden = Boolean(item && item.known);
+    setBonuses(item ? item.bonuses : []);
+    setOfficial(Boolean(item && item.known));
     byId('catalog-name-hint').textContent = item ? '' : NAME_HINT;
     priceTyped = supplyChosen = Boolean(item);
     dirty = false;
@@ -124,7 +167,7 @@
     }
     const hint = document.createElement('p');
     hint.className = 'panel-hint';
-    hint.textContent = 'Weapon or armor stats, bonuses, properties, charges and spells. Each part has its own button and saves at once. Ones already on a sheet stay as they are.';
+    hint.textContent = 'Each part has its own button and saves at once. Ones already on a sheet stay as they are.';
     const root = document.createElement('div');
     root.id = 'catalog_item_stats';
     root.dataset.catalogId = current.id;
@@ -140,7 +183,7 @@
     const name = fields.name.value.trim();
     const hint = byId('catalog-name-hint');
     const number = suggestions += 1;
-    if (!name || (current && name.toLowerCase() === current.name.toLowerCase())) { hint.textContent = current ? '' : NAME_HINT; return; }
+    if (!name || (current && name.toLowerCase() === current.name.toLowerCase())) { hint.textContent = current ? '' : NAME_HINT; setOfficial(Boolean(current && current.known)); return; }
     let found;
     try {
       found = await api('/suggest?name=' + encodeURIComponent(name));
@@ -148,7 +191,7 @@
       return;
     }
     if (number !== suggestions) return;
-    byId('catalog-attunement-field').hidden = Boolean(found.official);
+    setOfficial(Boolean(found.official));
     if (found.existing && !(current && current.id === found.existing)) {
       hint.replaceChildren('"' + name + '" is already in the catalog. ');
       const open = document.createElement('button');
@@ -257,14 +300,15 @@
         min_stock: fields.min_stock.value, max_stock: fields.max_stock.value,
         gp: fields.gp.value, sp: fields.sp.value, cp: fields.cp.value,
         attunement: attunement === 'classes' ? [...form.querySelectorAll('input[name=classes]:checked')].map(box => box.value) : attunement,
-        description: fields.description.value
+        description: fields.description.value,
+        ...(official ? {} : { bonuses: bonusRows.map(row => row.value()) })
       });
       placeRow(item.id, rowHtml);
       say(byId('catalog-page-message'), wasNew ? item.name + ' is in the catalog.' : item.name + ': saved.');
       dirty = false;
       if (stay) {
         fill(item);
-        message(item.name + ' is in the catalog. Set what it does below, or give it to a character.');
+        message(item.name + ' is in the catalog. Add weapon stats, properties or spells below, or give it to a character.');
         loadPeople();
         more.scrollIntoView({ block: 'start' });
       } else {
