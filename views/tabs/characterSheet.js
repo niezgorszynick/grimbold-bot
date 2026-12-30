@@ -266,6 +266,7 @@ module.exports = function renderCharacterSheetTab(ctx) {
           <section id="cs_debug_panel" class="sheet-card sheet-debug" hidden></section>
           <script src="/admin/assets/sheet-debug.js" defer></script>
           ${levelBreakdownHtml(characterToEdit.id)}
+          ${require('../levelLog').levelLogHtml(characterToEdit.id)}
           <details class="sheet-card sheet-appearance">
             <summary><strong>Appearance</strong> <span id="cs_appearance_summary" class="muted small"></span></summary>
             <div class="sheet-appearance-fields">

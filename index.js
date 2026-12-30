@@ -221,6 +221,8 @@ for (const file of commandFiles) {
 client.once('clientReady', () => {
   // Session reminders a day before (scheduleDiscord.js).
   require('./scheduleDiscord').startScheduleReminders(client);
+  // Level-up notes in the characters' threads (levelUpNotes.js).
+  require('./levelUpNotes').startLevelNotes();
   console.log(`\n🏪  ${client.user.tag} is open for business! (SQLite Backend Active)\n`);
 });
 

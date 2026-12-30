@@ -50,5 +50,6 @@ module.exports = {
   ...require('./itemSpells'),
   ...require('./itemMechanics'),
   ...require('./vitals'),
+  ...require('./levelLog'),
   ...require('./content')
 };

@@ -1095,7 +1095,14 @@ body.is-arranging, body.is-arranging * { user-select: none; cursor: grabbing !im
 
 /* Adventures: the party under each adventure; the sheet's level breakdown */
 .adventure-party { margin-top: 3px; line-height: 1.5; }
-.level-breakdown summary { cursor: pointer; }
+.level-breakdown summary, .level-log summary { cursor: pointer; }
+.level-log-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.level-log-entry { border-left: 3px solid #5865f2; padding: 2px 0 2px 12px; font-size: 13px; }
+.level-log-entry ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.level-log-entry li { margin: 2px 0; overflow-wrap: anywhere; }
+.level-log-head { margin: 0; font-size: 14px; }
+.level-log-entry.is-undone { border-left-color: #80848e; }
+.level-log-entry.is-undone ul { opacity: 0.6; text-decoration: line-through; }
 .level-breakdown .level-table { margin: 6px 0; font-size: 13px; }
 .level-breakdown .level-table th, .level-breakdown .level-table td { padding: 5px 8px; }
 .level-breakdown .level-xp { text-align: right; font-variant-numeric: tabular-nums; }

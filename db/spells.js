@@ -7,6 +7,7 @@ const { db } = require('./connection');
 const rules = require('../rules');
 const { formatCp } = require('../currency');
 const { getCharacterClasses } = require('./characters');
+const { recordLevelPicks, settleLevelPicks } = require('./levelLog');
 const { applyBuff, buffTargets } = require('./spellEffects');
 const crypto = require('crypto');
 
@@ -159,7 +160,8 @@ function chooseCharacterSpells({ id, player_id, is_admin, source: sourceKey, req
   return db.transaction(() => {
     const character = loadCharacter(id, player_id, is_admin);
     const sheetData = readSheet(character.sheet_data);
-    const source = findSource(spellCharacter(character, sheetData), sourceKey);
+    const spellChar = spellCharacter(character, sheetData);
+    const source = findSource(spellChar, sourceKey);
     const { state, copyCostGp } = rules.chooseSpells(rules.readSpellcasting(sheetData), source, request);
     const costCp = copyCostGp * 100;
     if (costCp > character.gold_cp) {
@@ -168,6 +170,7 @@ function chooseCharacterSpells({ id, player_id, is_admin, source: sourceKey, req
     const nextSheet = { ...sheetData, spellcasting: state };
     db.prepare('UPDATE characters SET sheet_data = ?, gold_cp = gold_cp - ? WHERE id = ?')
       .run(JSON.stringify(nextSheet), costCp, character.id);
+    recordLevelPicks({ characterId: character.id, before: spellChar, after: { ...spellChar, sheetData: nextSheet } });
     return { copyCostGp, spells: buildView({ ...character, gold_cp: character.gold_cp - costCp }, nextSheet) };
   })();
 }
@@ -305,6 +308,7 @@ function chooseCharacterMetamagic({ id, player_id, is_admin, names }) {
     const chosen = rules.chooseMetamagic({ classes: spellChar.classes, sheetData, state: rules.readSpellcasting(sheetData), names });
     const nextSheet = { ...sheetData, metamagic: chosen.metamagic, spellcasting: chosen.state };
     db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?').run(JSON.stringify(nextSheet), character.id);
+    recordLevelPicks({ characterId: character.id, before: spellChar, after: { ...spellChar, sheetData: nextSheet } });
     return { spells: buildView(character, nextSheet) };
   })();
 }
@@ -365,6 +369,7 @@ function chooseCharacterInvocations({ id, player_id, is_admin, choices }) {
     });
     nextSheet.hpMax = vitalsContext.hpMax;
     db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?').run(JSON.stringify(nextSheet), character.id);
+    recordLevelPicks({ characterId: character.id, before: spellCharacter(character, sheetData), after: spellCharacter(character, nextSheet) });
     return { spells: buildView(character, nextSheet) };
   })();
 }
@@ -376,7 +381,10 @@ function spellEffectsOfVitals(character, sheetData, action, params, outcome) {
   const spellChar = spellCharacter(character, sheetData);
   let state = rules.readSpellcasting(sheetData);
   let concentration = null;
-  if (action === 'longRest') state = rules.onLongRest(state, rules.getSpellSources(spellChar));
+  if (action === 'longRest') {
+    settleLevelPicks(character.id, spellChar);
+    state = rules.onLongRest(state, rules.getSpellSources(spellChar));
+  }
   if (action === 'shortRest') state = rules.onShortRest(state, rules.getSpellSources(spellChar));
   if (action === 'damage') {
     // Strength of the Grave waiting: not at 0 HP yet, so an ordinary save.

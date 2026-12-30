@@ -1843,6 +1843,36 @@ const MIGRATIONS = [
     version: 72,
     name: 'Otherworldly Steeds given as a familiar had 1 HP; full HP by their new stat block',
     up: db => { db.exec("UPDATE companions SET hp_current = NULL WHERE kind = 'familiar' AND form = 'Otherworldly Steed'"); }
+  },
+  {
+    // Level history (db/levelLog.js): what each level-up changed, as JSON.
+    // settled: later prepared-spell changes are day-to-day, not the level's.
+    // note_*: Grimbold's note in the character's thread; version counts the
+    // changes, so one made while a note is being sent isn't missed.
+    version: 73,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS character_level_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+          level INTEGER NOT NULL,
+          class_name TEXT NOT NULL,
+          class_level INTEGER NOT NULL,
+          changes TEXT NOT NULL DEFAULT '{}',
+          changed_by TEXT,
+          settled INTEGER NOT NULL DEFAULT 0,
+          undone_at DATETIME,
+          undone_reason TEXT,
+          version INTEGER NOT NULL DEFAULT 1,
+          note_dirty INTEGER NOT NULL DEFAULT 0,
+          note_thread_id TEXT,
+          note_message_id TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS character_level_log_character ON character_level_log (character_id);
+      `);
+    }
   }
 ];
 

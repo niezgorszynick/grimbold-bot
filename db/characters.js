@@ -4,6 +4,7 @@
 
 const { db } = require('./connection');
 const rules = require('../rules');
+const { recordLevelUp, undoLevelLog } = require('./levelLog');
 const { validateCharacterOptions } = require('../dndData');
 const { parseGpToCp } = require('../currency');
 const { recordGoldChange } = require('./gold');
@@ -306,6 +307,7 @@ function writeClassRows(characterId, classes) {
 
 // Undoes recorded level-ups, newest first, until the applied level fits.
 function removeRecordedLevelsAbove(characterId, targetLevel) {
+  undoLevelLog(characterId, targetLevel, 'XP lowered');
   for (;;) {
     const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(characterId);
     const state = levelUpState(character);
@@ -339,10 +341,16 @@ function levelUpCharacter({ id, player_id, is_admin, request }) {
   return db.transaction(() => {
     const character = loadOwnedCharacter(id, player_id, is_admin);
     if (character.status !== 'alive') throw new Error('Only living characters can level up.');
-    const result = rules.applyLevelUp(levelUpState(character), request);
+    const before = levelUpState(character);
+    const result = rules.applyLevelUp(before, request);
     writeClassRows(character.id, result.classes);
     db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?')
       .run(JSON.stringify(result.sheetData), character.id);
+    const by = db.prepare('SELECT discord_tag FROM players WHERE id = ?').get(Number(player_id) || 0);
+    recordLevelUp({
+      characterId: character.id, before, after: { classes: result.classes, species: character.race, sheetData: result.sheetData },
+      entry: result.entry, by: by ? by.discord_tag : is_admin ? 'Root DM' : null
+    });
     return { entry: result.entry, classes: result.classes };
   })();
 }
@@ -472,6 +480,7 @@ function rebuildCharacter({ id, player_id, is_admin, character }) {
       INSERT INTO character_classes (character_id, class_name, subclass_name, class_level, is_primary)
       VALUES (?, ?, ?, ?, 1)
     `).run(stored.id, character.className, character.subclass, character.level);
+    undoLevelLog(stored.id, character.level, 'character rebuilt');
     return stored.id;
   })();
 }
@@ -886,6 +895,7 @@ updateCharacterWithAdventures: ({
           throw new Error('The primary class allocation must match the selected character class.');
         }
         replaceCharacterClasses(charId, normalizedAllocations, finalXp);
+        undoLevelLog(charId, finalLevel, 'XP lowered');
       } else {
         reconcileCharacterClassLevels(charId, finalLevel, canonicalClass, canonicalSubclass);
       }

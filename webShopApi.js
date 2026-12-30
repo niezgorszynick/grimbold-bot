@@ -348,6 +348,7 @@ router.post('/characters/:id/level-up', (req, res) => {
   const request = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   try {
     const result = db.levelUpCharacter({ id: req.params.id, player_id: user.id, is_admin: isAdmin(user), request });
+    require('./levelUpNotes').sendLevelNotes(); // Grimbold's note in the character's thread
     return res.json({ success: true, ...result });
   } catch (error) {
     const status = levelUpErrorStatus(error.message);
@@ -357,6 +358,16 @@ router.post('/characters/:id/level-up', (req, res) => {
     }
     return res.status(status).json({ error: error.message });
   }
+});
+
+// What each level-up changed, as the sheet's list (views/levelLog.js): { html }.
+router.get('/characters/:id/level-log', (req, res) => {
+  const user = getSessionApiUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const character = db.getCharacterById(Number(req.params.id));
+  if (!character) return res.status(404).json({ error: 'Character not found.' });
+  if (!isAdmin(user) && character.player_id !== user.id) return res.status(403).json({ error: 'Forbidden.' });
+  return res.json({ html: require('./views/levelLog').levelLogListHtml(character.id) });
 });
 
 // Armor, weapons, tools and languages: { armor, weapons, tools, languages, canEdit }.

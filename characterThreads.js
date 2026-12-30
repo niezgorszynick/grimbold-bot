@@ -98,11 +98,27 @@ async function postToCharacterThread(characterId, message) {
     if (!thread) return { ok: false, reason: 'No Discord thread found for this character: set it on the Players tab.' };
     const { text, ...payload } = message;
     const body = canEmbed(thread) || !text ? payload : { content: text };
-    await thread.send({ ...body, allowedMentions: { parse: [] } });
-    return { ok: true, thread: thread.name };
+    const sent = await thread.send({ ...body, allowedMentions: { parse: [] } });
+    return { ok: true, thread: thread.name, threadId: thread.id, messageId: (sent && sent.id) || null };
   } catch (error) {
     console.warn(`Could not post to the thread of character ${characterId}: ${error.message}`);
     return { ok: false, reason: `Discord refused the message: ${error.message}` };
+  }
+}
+
+const isConnected = () => Boolean(client && (typeof client.isReady !== 'function' || client.isReady()));
+
+// Rewrites one of Grimbold's notes (level-ups). { ok, reason }: a note someone
+// deleted is not posted again.
+async function editInCharacterThread(threadId, messageId, message) {
+  try {
+    const thread = await client.channels.fetch(threadId);
+    const { text, ...payload } = message;
+    await thread.messages.edit(messageId, { ...(canEmbed(thread) || !text ? payload : { content: text }), allowedMentions: { parse: [] } });
+    return { ok: true };
+  } catch (error) {
+    console.warn(`Could not edit a note in thread ${threadId}: ${error.message}`);
+    return { ok: false, reason: `Discord refused the edit: ${error.message}` };
   }
 }
 
@@ -339,6 +355,8 @@ module.exports = {
   untetheredThreads,
   untetheredThreadsForCharacter,
   postToCharacterThread,
+  editInCharacterThread,
+  isConnected,
   announcePurchase,
   announceGoldChange,
   announceSale,

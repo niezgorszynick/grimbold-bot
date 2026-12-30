@@ -89,6 +89,7 @@ const ADMIN_ASSETS = {
   'subclass-features.js': path.join(__dirname, 'public', 'subclass-features.js'),
   'rules-text.js': path.join(__dirname, 'public', 'rules-text.js'),
   'character-live.js': path.join(__dirname, 'public', 'character-live.js'),
+  'level-log.js': path.join(__dirname, 'public', 'level-log.js'),
   'sheet-sections.js': path.join(__dirname, 'public', 'sheet-sections.js'),
   'sheet-mode.js': path.join(__dirname, 'public', 'sheet-mode.js'),
   'sheet-help.js': path.join(__dirname, 'public', 'sheet-help.js'),

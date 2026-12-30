@@ -25,7 +25,8 @@
     { id: 'cs_attacks_auto', refresh: () => window.refreshCharacterCombat, editors: null },
     { id: 'cs_proficiencies', refresh: () => window.refreshCharacterProficiencies, editors: '.prof-editor' },
     { id: 'cs_wild_shape', refresh: () => window.refreshCharacterWildShape, editors: null },
-    { id: 'cs_familiar', refresh: () => window.refreshCharacterFamiliar, editors: '.familiar-cast' }
+    { id: 'cs_familiar', refresh: () => window.refreshCharacterFamiliar, editors: '.familiar-cast' },
+    { id: 'cs_level_log', refresh: () => window.refreshCharacterLevelLog, editors: null }
   ];
 
   function busy(section) {

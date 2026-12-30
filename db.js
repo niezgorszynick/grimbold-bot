@@ -40,6 +40,7 @@ module.exports = {
   ...require('./db/proficiencies'),
   ...require('./db/wildShape'),
   ...require('./db/familiars'),
+  ...require('./db/levelLog'),
   ...require('./db/characterPdf'),
   ...require('./db/spellEffects'),
   ...require('./db/lineup'),
