@@ -16,6 +16,7 @@ const spells = [0, 0, 1, 1, 2, 3, 4, 5, 6].map((level, index) => ({ name: `Spell
 const catalog = [
   row('Rope'), row('Torch', { tier: 'staple', min_stock: 2, max_stock: 5 }), row('Plate Armor', { min_level: 5 }), row('Inn Stay', { tier: 'service' }),
   row('Spell Scroll (Level 1: Shield)', { category: 'Spell Scroll', rarity: 'Common' }),
+  row('Spell Scroll (Cantrip: Light)', { category: 'Spell Scroll', tier: 'staple', rarity: 'Common' }),
   magic('Potion of Climbing', 'Common'), magic('Cloak of Billowing', 'Common'), magic('Hat of Wizardry', 'Common'), magic('Candle of the Deep', 'Common'),
   magic('Bag of Holding', 'Uncommon'), magic('Cloak of Protection', 'Uncommon'), magic('Boots of Elvenkind', 'Uncommon'),
   magic('Ring of Protection', 'Rare', { min_level: 5 }), magic('Amulet of Health', 'Rare', { availability: 'adventure', min_level: 5 }),
@@ -31,7 +32,7 @@ test('the restock plan: mundane counter, staples, a small magic vault and a capp
   assert.deepEqual(by('staple').map(item => [item.name, item.stock]), [['Torch', 2]]);
   assert.deepEqual(by('magic').map(item => item.rarity), ['Common', 'Common', 'Common', 'Uncommon', 'Uncommon'], 'no Rare below level 5');
   assert.ok(!by('magic').some(item => ['Flame Tongue', 'Amulet of Health'].includes(item.name)), 'adventure-only items never');
-  assert.deepEqual(by('scroll').map(item => item.name.match(/L(\d)/)[1]).map(Number).sort(), [0, 0, 1, 1, 2], 'level 3 party: scrolls up to level 2 (a short range falls back to any level)');
+  assert.deepEqual(by('scroll').map(item => item.name.match(/L(\d)/)[1]).map(Number).sort(), [1, 1, 2], 'level 3 party: scrolls up to level 2 (a short range falls back to any level), never cantrips');
   assert.equal(by('scroll').find(item => item.name.includes('L2')).price, 17000, 'scroll price with fluctuation, rounded to whole gold');
 
   const high = db.planRestock({ shelf: [], catalog, spells, config, level: 9, random: fixedRandom });

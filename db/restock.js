@@ -9,7 +9,7 @@
 //             DMs allow in the shop. Each stays two weeks unless it sells out,
 //             so about half the magic stock changes every week.
 //   scroll  — the scroll case: spell scrolls drawn from the whole spell list,
-//             spell level capped by the party level, all new each week.
+//             spell level capped by the party level, all new each week. No cantrips.
 //   artisan_magic — an artisan's random magic items (a pawn shop): so many
 //             Common / Uncommon / Rare a week from the same items Grimbold
 //             may sell, never one already on the shelf, up to the artisan's
@@ -48,7 +48,8 @@ const RARE_FROM_LEVEL = 5;
 const SCROLL_PRICE_GP = [30, 50, 200, 300, 2000, 2000, 20000, 20000, 20000, 100000];
 const SCROLL_RARITY = ['Common', 'Common', 'Uncommon', 'Uncommon', 'Rare', 'Rare', 'Very Rare', 'Very Rare', 'Very Rare', 'Legendary'];
 // The scroll case: low, low, mid, mid, high (each capped by the party level).
-const SCROLL_SLOTS = [[0, 1], [0, 1], [2, 3], [2, 3], [4, 9]];
+// Cantrip scrolls are never sold.
+const SCROLL_SLOTS = [[1, 1], [1, 1], [2, 3], [2, 3], [4, 9]];
 
 const DEFAULTS = {
   party_level: 3,
@@ -121,6 +122,7 @@ function partyLevel(config = readConfig()) {
 }
 
 const isScrollRow = row => /^(spell scroll|scroll)$/i.test(String(row.category || '').trim()) || /^spell scroll \(/i.test(row.name);
+const isCantripScroll = row => /^spell scroll \(cantrip\b/i.test(row.name);
 
 // A shopkeeper's price: whole gold from 10 gp, whole silver below that.
 const roundPrice = cp => (cp >= 1000 ? Math.round(cp / 100) * 100 : cp >= 10 ? Math.round(cp / 10) * 10 : Math.max(1, Math.round(cp)));
@@ -183,7 +185,7 @@ function drawArtisanMagic({ artisan, held = 0, catalog, level, taken, fluctuate,
 }
 
 function scrollName(spell) {
-  return spell.level === 0 ? `Spell Scroll (Cantrip: ${spell.name})` : `Spell Scroll (Level ${spell.level}: ${spell.name})`;
+  return `Spell Scroll (Level ${spell.level}: ${spell.name})`;
 }
 
 // The changes this week's restock makes. shelf: items rows (with source,
@@ -198,7 +200,7 @@ function planRestock({ shelf: wholeShelf, catalog, spells, config, level, artisa
   const shortage = event && event.kind === 'shortage' ? params.target : null;
   const fluctuate = priceCp => roundPrice(priceCp * (config.fluctuation_min + random() * (config.fluctuation_max - config.fluctuation_min)));
   const between = (min, max) => min + Math.floor(random() * (Math.max(min, max) - min + 1));
-  const allowed = catalog.filter(row => row.min_level <= level && row.availability !== 'adventure' && row.tier !== 'service');
+  const allowed = catalog.filter(row => row.min_level <= level && row.availability !== 'adventure' && row.tier !== 'service' && !isCantripScroll(row));
   const taken = new Set();
   const take = row => { taken.add(row.name.toLowerCase()); return row; };
   // Reserved items: untouched (and their names taken); the rest restocks as usual.
@@ -301,18 +303,19 @@ function planRestock({ shelf: wholeShelf, catalog, spells, config, level, artisa
   // Scroll case: all new each week, spell level capped by the party level.
   shelf.filter(item => item.source === 'scroll').forEach(item => plan.remove.push(item.id));
   const maxLevel = Math.min(9, Math.ceil(level / 2));
+  const scrollSpells = spells.filter(spell => spell.level >= 1 && spell.level <= maxLevel);
   for (let index = 0; index < (shortage === 'scroll' ? 0 : config.scroll_count); index += 1) {
-    const [low, high] = SCROLL_SLOTS[index] || [0, maxLevel];
+    const [low, high] = SCROLL_SLOTS[index] || [1, maxLevel];
     let range = [low, Math.min(high, maxLevel)];
-    if (range[0] > range[1]) range = [Math.max(0, maxLevel - 1), maxLevel];
+    if (range[0] > range[1]) range = [Math.max(1, maxLevel - 1), maxLevel];
     const free = spell => !taken.has(scrollName(spell).toLowerCase());
-    let pool = spells.filter(spell => spell.level >= range[0] && spell.level <= range[1] && free(spell));
+    let pool = scrollSpells.filter(spell => spell.level >= range[0] && spell.level <= range[1] && free(spell));
     // That level range ran out: any spell up to the cap.
-    if (!pool.length) pool = spells.filter(spell => spell.level <= maxLevel && free(spell));
+    if (!pool.length) pool = scrollSpells.filter(free);
     const spell = pool.length ? pool[Math.floor(random() * pool.length)] : null;
     if (!spell) continue;
     const school = spell.school ? ` ${spell.school.toLowerCase()}` : '';
-    const kind = spell.level === 0 ? `a${school} cantrip` : `a level ${spell.level}${school} spell`;
+    const kind = `a level ${spell.level}${school} spell`;
     plan.insert.push(take({
       name: scrollName(spell),
       category: 'Spell Scroll',
