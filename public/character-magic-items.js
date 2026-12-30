@@ -27,6 +27,8 @@
   const button = (text, onclick, className = 'btn btn-small', title) => el('button', { type: 'button', className, text, onclick, title });
   // The magic item whose gift form is open (its uid).
   let giving = null;
+  // The magic item being sold to Grimbold (its uid).
+  let selling = null;
   // A healing potion being used: { uid, mode: 'action' | 'bonus' } until it is given.
   let administering = null;
   // Items being edited: uid → what is typed but not saved yet, so a redraw
@@ -108,6 +110,8 @@
       // Custom bonuses change skills, saves and the beast form's attacks.
       if (window.applyItemBonuses) window.applyItemBonuses(view.itemBonuses);
       if (window.refreshWildShapeCard) window.refreshWildShapeCard();
+      // Coins from Grimbold go into the purse.
+      if (body.action === 'sell' && window.refreshCharacterPurse) window.refreshCharacterPurse();
       return true;
     } catch (error) {
       message = error.message;
@@ -299,8 +303,14 @@
       use.disabled = !canUse;
       controls.append(el('span', { className: 'muted small', text: 'Charges ' + item.charges.left + '/' + item.charges.max }), use);
     }
+    // Grimbold buys what a DM put a price on.
+    const canSell = Boolean(item.sale && item.sale.unitCp > 0 && window.itemSellForm);
+    if (canSell) {
+      controls.append(button('🪙', () => { selling = selling === item.uid ? null : item.uid; giving = null; render(); }, 'btn btn-small btn-secondary gift-button',
+        'Sell ' + item.name + ' to Grimbold (' + window.itemCoins(item.sale.unitCp) + (item.quantity > 1 ? ' each' : '') + ')'));
+    }
     if (window.grimboldGiftForm) {
-      controls.append(button('🎁', () => { giving = giving === item.uid ? null : item.uid; render(); }, 'btn btn-small btn-secondary gift-button', 'Give ' + item.name + ' to another character'));
+      controls.append(button('🎁', () => { giving = giving === item.uid ? null : item.uid; selling = null; render(); }, 'btn btn-small btn-secondary gift-button', 'Give ' + item.name + ' to another character'));
     }
     if (view.canGrant) {
       controls.append(button('✏️', () => {
@@ -326,6 +336,7 @@
           : '; they do not come back on their own.') }) : null,
         editing.has(key) ? editForm(item) : renderText(item.description),
         editing.has(key) ? null : customStats(item),
+        item.canPrice && window.itemPriceEditor ? window.itemPriceEditor(item, body => act(Object.assign({ action: 'setPrice', uid: item.uid }, body))) : null,
         nicknameField(item)
       ])
       : null;
@@ -340,6 +351,10 @@
         ...badges,
         controls
       ]),
+      selling === item.uid && canSell ? window.itemSellForm(item, {
+        onSell: quantity => act({ action: 'sell', uid: item.uid, quantity }).then(ok => { if (ok) selling = null; render(); }),
+        onCancel: () => { selling = null; render(); }
+      }) : null,
       giving === item.uid ? window.grimboldGiftForm({
         characterId, kind: 'magic', uid: item.uid, itemName: item.name, max: item.quantity || 1,
         onDone: afterGift, onCancel: () => { giving = null; render(); }

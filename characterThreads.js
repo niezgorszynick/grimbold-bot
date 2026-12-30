@@ -291,6 +291,7 @@ function saleMessage(sold, sellerTag) {
   const each = sold.quantity > 1 ? ` (${formatCp(sold.unitCp)} each)` : '';
   const rate = sold.fullValue
     ? ' — full value for treasure'
+    : sold.dmPrice ? (sold.share ? ` — ${Math.round(sold.share * 100)}% of its value` : ' — the price the DM set')
     : ` — ${Math.round(sold.share * 1000) / 10}% of the price${sold.roll !== null && sold.roll !== undefined ? ` (weekly roll ${sold.roll})` : ''}`;
   return {
     text: `🪙 *Grimbold buys from ${sold.characterName}:* **${sold.item}** for **${formatCp(sold.totalCp)}**${each}${rate}. Purse now: **${formatCp(sold.purseCp)}**.`,

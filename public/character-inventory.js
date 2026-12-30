@@ -68,7 +68,8 @@
   }
 
   // Selling some of a row to Grimbold: how many, his offer, then confirm.
-  function sellForm(item, key) {
+  // onSell(quantity) and onCancel() let the Magic items tab use it too.
+  function sellForm(item, { onSell, onCancel }) {
     const sale = item.sale;
     const label = item.nickname || item.name;
     const count = el('input', { type: 'number', min: '1', max: String(item.quantity), value: '1', className: 'inventory-qty', 'aria-label': 'How many ' + label + ' to sell' });
@@ -79,13 +80,12 @@
       return n;
     };
     count.addEventListener('input', update);
-    confirm.addEventListener('click', () => {
-      const n = update();
-      act({ action: 'sell', index: item.index, name: item.name, quantity: n }).then(ok => { if (ok) selling = null; render(); });
-    });
+    confirm.addEventListener('click', () => onSell(update()));
     update();
     const rate = sale.fullValue
       ? 'Treasure keeps its full value.'
+      : sale.dmPrice
+      ? (sale.share ? 'That is ' + Math.round(sale.share * 100) + '% of its value.' : 'The DM set this price.')
       : 'That is ' + (Math.round(sale.share * 1000) / 10) + '% of the shop price' +
         (view.saleRoll === null || view.saleRoll === undefined
           ? '. No haggling roll this week: /roll in Discord first and a good roll gets up to 60%.'
@@ -95,7 +95,36 @@
       el('div', { className: 'vitals-actions' }, [
         item.quantity > 1 ? el('label', { className: 'muted small' }, ['sell ', count, ' of ' + item.quantity]) : null,
         confirm,
-        button('Cancel', () => { selling = null; render(); }, 'btn btn-small btn-secondary')
+        button('Cancel', onCancel, 'btn btn-small btn-secondary')
+      ])
+    ]);
+  }
+
+  // DMs: an item's value and what Grimbold pays for it (90% of the value when
+  // left empty). save(body) posts { value, sell } or { clear: true }.
+  function priceEditor(item, save) {
+    const gp = cp => (cp ? String(cp / 100) : '');
+    const price = item.dmPrice;
+    const label = item.nickname || item.name;
+    const field = (text, input) => el('label', { className: 'weapon-field' }, [el('span', { className: 'muted small', text }), input]);
+    const value = el('input', { type: 'number', min: '0.01', step: '0.01', value: gp(price ? price.valueCp : item.suggestedValueCp), 'aria-label': 'Value of ' + label + ' in gp' });
+    const sell = el('input', { type: 'number', min: '0.01', step: '0.01', value: gp(price && price.sellCp), 'aria-label': 'Sell price of ' + label + ' in gp' });
+    const hint = () => {
+      const worth = Math.round((Number(value.value) || 0) * 100);
+      sell.placeholder = worth ? '90%: ' + Math.max(1, Math.round(worth * 0.9)) / 100 : '90% of the value';
+    };
+    value.addEventListener('input', hint);
+    hint();
+    return el('div', { className: 'item-price-editor' }, [
+      el('p', { className: 'small mb-0' }, [el('strong', { text: '🪙 Price (DM)' }),
+        price ? ' Grimbold pays ' + coins(price.sellCp || item.sale.unitCp || price.valueCp * 0.9) + ' for one.' : ' Not for sale yet. Save a value and the player can sell it to Grimbold.']),
+      el('div', { className: 'weapon-fields' }, [field('Value (gp)', value), field('Grimbold pays (gp, optional)', sell)]),
+      el('div', { className: 'vitals-actions' }, [
+        button(price ? 'Save price' : 'Set price', () => {
+          if (!value.value) { value.focus(); return; }
+          save({ value: value.value, sell: sell.value });
+        }, 'btn btn-small btn-green'),
+        price ? button('Clear price', () => save({ clear: true }), 'btn btn-small btn-secondary') : null
       ])
     ]);
   }
@@ -146,9 +175,9 @@
       if (body.action === 'sell' && window.refreshCharacterPurse) window.refreshCharacterPurse();
       // Properties with uses, charges and spells' uses are on the Resources card;
       // a removed item takes its own away. Bonuses can change scores, spell DCs and defenses.
-      if (['setProperties', 'setSpells', 'setBonuses', 'useBonuses', 'remove', 'rename'].includes(body.action) && window.refreshCharacterVitals) window.refreshCharacterVitals();
+      if (['setProperties', 'setSpells', 'setBonuses', 'useBonuses', 'remove', 'sell', 'rename'].includes(body.action) && window.refreshCharacterVitals) window.refreshCharacterVitals();
       // An item's spells are on the Spells tab; its bonuses change spell DCs and attacks.
-      if (['setSpells', 'setBonuses', 'useBonuses', 'remove', 'rename'].includes(body.action) && window.refreshCharacterSpells) window.refreshCharacterSpells();
+      if (['setSpells', 'setBonuses', 'useBonuses', 'remove', 'sell', 'rename'].includes(body.action) && window.refreshCharacterSpells) window.refreshCharacterSpells();
       return true;
     } catch (error) {
       message = error.message;
@@ -402,7 +431,10 @@
         }) : null,
         el('span', { className: 'inventory-controls' }, [wear, el('label', { className: 'inventory-have muted small' }, ['have ', quantity]), sell, giftButton(key, item.nickname || item.name), remove])
       ]),
-      selling === key && canSell ? sellForm(item, key) : null,
+      selling === key && canSell ? sellForm(item, {
+        onSell: quantity => act({ action: 'sell', index: item.index, name: item.name, quantity }).then(ok => { if (ok) selling = null; render(); }),
+        onCancel: () => { selling = null; render(); }
+      }) : null,
       giving === key ? window.grimboldGiftForm({
         characterId, kind: 'item', index: item.index, name: item.name, itemName: item.nickname || item.name, max: item.quantity,
         onDone: afterGift, onCancel: () => { giving = null; render(); }
@@ -413,6 +445,7 @@
           : (stats ? null : el('p', { className: 'muted small', text: 'No description. Custom items can have one when you add them.' })),
         item.sale && !canSell && item.sale.reason ? el('p', { className: 'muted small', text: '🪙 ' + item.sale.reason }) : null,
         saleSwitch,
+        item.canPrice ? priceEditor(item, body => act(Object.assign({ action: 'setPrice', index: item.index, name: item.name }, body))) : null,
         item.source === 'custom' && !item.armor ? weaponEditor(item) : null,
         item.source === 'custom' && !item.weapon ? armorEditor(item) : null,
         propertyEditor(item, key),
@@ -938,7 +971,7 @@
       el('div', { className: 'vitals-actions inventory-modes' }, [toggle('catalog', '+ From catalog'), toggle('custom', '+ Custom item'),
         // DMs: every catalog item the player can't sell yet, in one go.
         view.isAdmin && blockedCount() ? button('🪙 Let the player sell all ' + blockedCount() + ' blocked', () => {
-          if (window.confirm('Let the player sell these ' + blockedCount() + ' catalog items to Grimbold themselves? (Custom items still have no price.)')) act({ action: 'allowSaleAll' });
+          if (window.confirm('Let the player sell these ' + blockedCount() + ' items to Grimbold themselves? (Custom items need a price first.)')) act({ action: 'allowSaleAll' });
         }, 'btn btn-small btn-secondary', { title: 'Catalog items the sheet counts as not paid for (added by hand, starting gear after a rebuild, an old sheet)' }) : null]),
       mode === 'catalog' ? renderCatalogPicker() : null,
       mode === 'custom' ? renderCustomForm() : null,
@@ -966,6 +999,9 @@
     bonusEditor(item)
   ].filter(Boolean) : null);
   window.itemPropertyRolls = propertyRollLinks;
+  window.itemPriceEditor = priceEditor;
+  window.itemSellForm = sellForm;
+  window.itemCoins = coins;
   window.refreshWildShapeCard = refreshWildShape;
   window.drawCharacterInventory = render;
   window.refreshCharacterInventory = load;

@@ -595,6 +595,13 @@ router.get('/characters/:id/magic-items', (req, res) => {
   }
 });
 
+// An item sold to Grimbold: his note in the character's thread.
+function announceSold(sold, user) {
+  const seller = Number(user.id) > 0 ? db.prepare('SELECT discord_tag FROM players WHERE id = ?').get(user.id) : null;
+  void require('./characterThreads').announceSale(sold, { sellerTag: seller ? seller.discord_tag : 'the DM' });
+}
+
+// { action: 'setPrice', uid, value, sell | clear } (DM) | { action: 'sell', uid, quantity }
 // { action: 'grant', name, variant, quantity } (DM) | { action: 'remove', uid } (DM)
 // { action: 'equip' | 'unequip' | 'attune' | 'unattune' | 'consume', uid }
 // { action: 'administer', uid, mode: 'action' | 'bonus', targetId } (healing potions)
@@ -606,9 +613,11 @@ router.post('/characters/:id/magic-items', (req, res) => {
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   try {
-    return res.json(db.changeCharacterMagicItems({
+    const result = db.changeCharacterMagicItems({
       id: req.params.id, player_id: user.id, is_admin: isAdmin(user), action: body.action, params: body
-    }));
+    });
+    if (result.sold) announceSold(result.sold, user);
+    return res.json(result);
   } catch (error) {
     if (error instanceof TypeError) {
       console.error('Magic item action failed:', error);
@@ -687,10 +696,7 @@ router.post('/characters/:id/inventory', (req, res) => {
       id: req.params.id, player_id: user.id, is_admin: isAdmin(user), action: body.action, params: body
     });
     // Gear sold to Grimbold: his note in the character's thread.
-    if (result.sold) {
-      const seller = Number(user.id) > 0 ? db.prepare('SELECT discord_tag FROM players WHERE id = ?').get(user.id) : null;
-      void require('./characterThreads').announceSale(result.sold, { sellerTag: seller ? seller.discord_tag : 'the DM' });
-    }
+    if (result.sold) announceSold(result.sold, user);
     return res.json(result);
   } catch (error) {
     if (error instanceof TypeError) {

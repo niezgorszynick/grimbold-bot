@@ -40,6 +40,7 @@
         unattuned: ['Needs attunement', item => item.attunement.required && !item.attuned],
         consumable: ['Consumables', item => item.consumable],
         charges: ['Has charges', item => Boolean(item.charges || item.stats.charges)],
+        sellable: ['Can be sold', item => Boolean(item.sale && item.sale.unitCp > 0)],
         custom: ['Custom items', item => Boolean(item.custom)]
       }
     }

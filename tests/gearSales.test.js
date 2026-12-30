@@ -134,3 +134,91 @@ test('a DM lets the player sell gear added by hand: one item, or all blocked at 
   const blockedAgain = db.changeCharacterInventory({ ...asDm, action: 'allowSale', params: { index: 0, name: 'Longsword', allowed: false } });
   assert.equal(blockedAgain.inventory.items[0].playerSaleBlocked, true, 'and back');
 });
+
+test('a DM prices a custom item: 90% of its value, or the sell price the DM typed', () => {
+  const player = createPlayer();
+  const id = addCharacter(player, [{ name: 'Shaman bag', quantity: 2, source: 'custom' }, { name: 'Longsword', quantity: 1, source: 'shop' }], 0);
+  const asPlayer = { id, player_id: player, is_admin: false };
+  const asDm = { id, player_id: 0, is_admin: true };
+  const price = (who, params) => db.changeCharacterInventory({ ...who, action: 'setPrice', params: { index: 0, name: 'Shaman bag', ...params } });
+  assert.throws(() => price(asPlayer, { value: '100' }), /Only a DM/);
+  assert.throws(() => price(asDm, { value: '0' }), /more than 0/);
+  assert.throws(() => price(asDm, { value: '-5' }), /non-negative/);
+  assert.throws(() => db.changeCharacterInventory({ ...asDm, action: 'setPrice', params: { index: 1, name: 'Longsword', value: '100' } }), /already has a shop price/);
+
+  price(asDm, { value: '100', sell: '' });
+  assert.equal(db.getCharacterInventory(asPlayer).items[0].sale.unitCp, 9000);
+  setUserRoll(discordOf(player), 'tester', 20);
+  const { sold } = db.changeCharacterInventory({ ...asPlayer, action: 'sell', params: { index: 0, name: 'Shaman bag', quantity: 1 } });
+  assert.deepEqual([sold.totalCp, sold.roll, character(id).gold_cp], [9000, null, 9000], 'the weekly roll does not move it');
+  assert.match(saleMessage(sold, 'tester').text, /90% of its value/);
+  price(asDm, { value: '100', sell: '120.5' });
+  assert.equal(db.getCharacterInventory(asPlayer).items[0].sale.unitCp, 12050);
+
+  // A player can't grow the stack: a new one stays apart, a raised count needs the DM.
+  db.changeCharacterInventory({ ...asPlayer, action: 'add', params: { name: 'Shaman bag', quantity: 5 } });
+  assert.deepEqual(inventory(id).filter(row => row.name === 'Shaman bag').map(row => row.quantity), [1, 5]);
+  db.changeCharacterInventory({ ...asPlayer, action: 'update', params: { index: 0, name: 'Shaman bag', quantity: 9 } });
+  assert.throws(() => db.changeCharacterInventory({ ...asPlayer, action: 'sell', params: { index: 0, name: 'Shaman bag' } }), /raised by hand/);
+  db.changeCharacterInventory({ ...asDm, action: 'allowSale', params: { index: 0, name: 'Shaman bag', allowed: true } });
+  assert.equal(db.getCharacterInventory(asPlayer).items[0].sale.unitCp, 12050);
+  db.changeCharacterInventory({ ...asPlayer, action: 'update', params: { index: 0, name: 'Shaman bag', quantity: 99 } });
+  assert.equal(db.getCharacterInventory(asPlayer).items[0].sale.unitCp, 0, 'raising it again takes the permission away');
+  price(asDm, { clear: true });
+  assert.match(db.getCharacterInventory(asPlayer).items[0].sale.reason, /until a DM sets one/);
+});
+
+test('a magic item sells to Grimbold only once a DM prices it', () => {
+  const player = createPlayer();
+  const other = createPlayer();
+  const id = addCharacter(player, []);
+  const friend = addCharacter(other, []);
+  const asPlayer = { id, player_id: player, is_admin: false };
+  const asDm = { id, player_id: 0, is_admin: true };
+  const change = (who, action, params) => db.changeCharacterMagicItems({ ...who, action, params });
+  const items = who => db.getCharacterMagicItems(who).items;
+  change(asDm, 'grant', { name: 'Cloak of Protection' });
+  change(asDm, 'grant', { name: 'Potion of Healing', quantity: 2 });
+  const [cloak, potion] = items(asDm);
+  assert.equal(cloak.suggestedValueCp, 40000);
+  assert.equal(items(asPlayer)[0].canPrice, false);
+  assert.throws(() => change(asPlayer, 'sell', { uid: cloak.uid }), /until a DM sets one/);
+  assert.throws(() => change(asPlayer, 'setPrice', { uid: cloak.uid, value: '9999' }), /Only a DM/);
+
+  change(asDm, 'setPrice', { uid: cloak.uid, value: '400' });
+  const { sold, magicItems } = change(asPlayer, 'sell', { uid: cloak.uid });
+  assert.equal(sold.totalCp, 36000);
+  assert.equal(character(id).gold_cp, 36000);
+  assert.deepEqual(magicItems.items.map(item => item.uid), [potion.uid]);
+  assert.equal(db.prepare('SELECT reason FROM gold_changes WHERE character_id = ? ORDER BY id DESC').get(id).reason, 'Sold Cloak of Protection to Grimbold');
+
+  // Potions the player adds don't join the priced stack; a gift keeps its price.
+  change(asDm, 'setPrice', { uid: potion.uid, value: '50', sell: '30' });
+  change(asPlayer, 'grant', { name: 'Potion of Healing', quantity: 5 });
+  assert.deepEqual(items(asPlayer).map(item => [item.quantity, item.sale && item.sale.unitCp]), [[2, 3000], [5, null]]);
+  assert.throws(() => change(asPlayer, 'sell', { uid: potion.uid, quantity: 3 }), /Sell from 1 to 2/);
+  const unpriced = items(asPlayer)[1];
+  for (const uid of [potion.uid, unpriced.uid]) db.giveItem({ characterId: id, user: { id: player, role: 'player' }, request: { toCharacterId: friend, kind: 'magic', uid, quantity: 1 } });
+  assert.deepEqual(items({ id: friend, player_id: other, is_admin: false }).map(item => [item.quantity, item.sale && item.sale.unitCp]), [[1, 3000], [1, null]]);
+});
+
+test("an auction winner doesn't get the seller's price; a withdrawn item keeps it", () => {
+  const [player, other] = [createPlayer(), createPlayer()];
+  const id = addCharacter(player, []);
+  const bidder = addCharacter(other, [], 1000000);
+  const asDm = { id, player_id: 0, is_admin: true };
+  const seller = { id: player, role: 'player' };
+  const cloak = () => db.getCharacterMagicItems(asDm).items[0];
+  const now = Date.now();
+  db.changeCharacterMagicItems({ ...asDm, action: 'grant', params: { name: 'Cloak of Protection' } });
+  db.changeCharacterMagicItems({ ...asDm, action: 'setPrice', params: { uid: cloak().uid, value: '400' } });
+  const first = db.createAuction({ user: seller, characterId: id, uid: cloak().uid, now, random: () => 0.99 });
+  db.cancelAuction({ user: seller, auctionId: first.id });
+  assert.equal(cloak().sale.unitCp, 36000);
+
+  const second = db.createAuction({ user: seller, characterId: id, uid: cloak().uid, now, random: () => 0.99 });
+  db.placeBid({ user: { id: other, role: 'player' }, auctionId: second.id, characterId: bidder, amountCp: 20000, now });
+  db.settleAuctions({ now: now + 8 * 24 * 3600 * 1000, random: () => 0.99 });
+  const won = db.getCharacterMagicItems({ id: bidder, player_id: other, is_admin: false }).items[0];
+  assert.deepEqual([won.realName, won.sale], ['Cloak of Protection', null]);
+});

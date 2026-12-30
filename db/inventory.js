@@ -131,6 +131,19 @@ function viewStats(row, used, context) {
   };
 }
 
+// Coins from Grimbold for a sold item: into the purse and its history. Returns
+// what the notes say (characterThreads.js saleMessage).
+function payForSale({ character, userId, isAdmin, label, quantity, offer, roll = null }) {
+  const totalCp = offer.unitCp * quantity;
+  const purseCp = character.gold_cp + totalCp;
+  db.prepare('UPDATE characters SET gold_cp = ? WHERE id = ?').run(purseCp, character.id);
+  recordGoldChange({ characterId: character.id, user: { id: userId, role: isAdmin ? 'admin' : 'player' }, oldCp: character.gold_cp, newCp: purseCp, reason: `Sold ${label} to Grimbold` });
+  return {
+    characterId: character.id, characterName: character.name, item: label, quantity, unitCp: offer.unitCp, totalCp,
+    share: offer.share, fullValue: Boolean(offer.fullValue), dmPrice: Boolean(offer.dmPrice), roll: offer.fullValue || offer.dmPrice ? null : roll, purseCp
+  };
+}
+
 function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }, character = null) {
   const catalog = new Map(getCatalogForSheets().map(row => [row.name.toLowerCase(), row]));
   const context = rollContext(character, sheetData);
@@ -156,7 +169,11 @@ function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }
         sale: rules.gearOffer(row, { catalogRow: mundaneCatalogRow(row.name, catalog), discountPercent: sale.discountPercent, isAdmin }),
         // Whether the player could sell it themselves (the DM's switch).
         playerSaleBlocked: Boolean(rules.playerSaleBlock(row, mundaneCatalogRow(row.name, catalog))),
-        sellableByDm: Boolean(row.sellable)
+        sellableByDm: Boolean(row.sellable),
+        // A DM's value and sell price, whether one can be set, and where it starts.
+        dmPrice: row.dmPrice || null,
+        canPrice: Boolean(isAdmin) && rules.canPriceGear(row, mundaneCatalogRow(row.name, catalog)),
+        suggestedValueCp: known ? known.base_price_cp : null
       };
     }),
     // The owner's weekly roll behind the offers (null: not rolled this week).
@@ -273,6 +290,7 @@ function editItemStats(row, action, params) {
 //       | setArmor { index, name, armor | null } (custom items, rules/customArmor.js)
 //       | setSpells { index, name, charges, spells } (rules/itemSpells.js)
 //       | sell { index, name, quantity } (to Grimbold, see rules/gearSales.js)
+//       | setPrice { index, name, value, sell } | setPrice { index, name, clear: true } (DMs: in gp)
 //       | allowSale { index, name, allowed } | allowSaleAll (DMs: the player may sell it)
 // add with weapon stats (custom items): see rules/customWeapons.js.
 // `name` with update/remove guards against a list changed in another tab.
@@ -352,7 +370,10 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       } else {
         const quantity = cleanQuantity(params.quantity);
         // More than the list had: the extra wasn't paid for, so only the DM sells the stack.
-        if (!is_admin && quantity > (Number(row.quantity) || 1)) row.unsellable = true;
+        if (!is_admin && quantity > (Number(row.quantity) || 1)) {
+          row.unsellable = true;
+          delete row.sellable;
+        }
         row.quantity = quantity;
         message = `${row.name}: ${row.quantity}.`;
       }
@@ -375,6 +396,23 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       else delete row.nickname;
       nextSheet = { ...sheetData, inventory };
       message = row.nickname ? `${row.name} is now called ${row.nickname}.` : `${row.name} has its own name again.`;
+    } else if (action === 'setPrice') {
+      // A value for something without a shop price; the player can then sell it.
+      if (!is_admin) throw new Error('Only a DM can set the price of an item.');
+      const index = Number(params.index);
+      const row = Number.isSafeInteger(index) ? inventory[index] : null;
+      if (!row || row.name !== params.name) throw new Error('The item list changed. Reload the page and try again.');
+      if (params.clear) {
+        delete row.dmPrice;
+        message = `${row.name} has no price now.`;
+      } else {
+        const catalog = new Map(getCatalogForSheets().map(entry => [entry.name.toLowerCase(), entry]));
+        if (!rules.canPriceGear(row, mundaneCatalogRow(row.name, catalog))) throw new Error(`${row.name} already has a shop price.`);
+        row.dmPrice = rules.validateDmPrice(params);
+        delete row.unsellable;
+        message = `${row.name}: Grimbold pays ${formatCp(rules.dmPriceOffer(row.dmPrice).unitCp)}.`;
+      }
+      nextSheet = { ...sheetData, inventory };
     } else if (action === 'allowSale' || action === 'allowSaleAll') {
       // The DM lets the player sell gear the sheet counts as not paid for
       // (added by hand, starting gear after a rebuild, an old sheet).
@@ -408,15 +446,12 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       if (quantity === have) inventory.splice(index, 1);
       else row.quantity = have - quantity;
       nextSheet = { ...sheetData, inventory };
+      if (quantity === have) nextSheet.resourcesUsed = withoutStaleUses(nextSheet);
       // Remembered, so rebuilding the character doesn't hand out a new set to sell.
       if (row.source === 'class' || row.source === 'background') nextSheet.soldStartingGear = true;
-      const totalCp = offer.unitCp * quantity;
-      const purseCp = character.gold_cp + totalCp;
-      db.prepare('UPDATE characters SET gold_cp = ? WHERE id = ?').run(purseCp, character.id);
       const label = `${quantity > 1 ? `${quantity} × ` : ''}${row.nickname ? `${row.nickname} (${row.name})` : row.name}`;
-      recordGoldChange({ characterId: character.id, user: { id: player_id, role: is_admin ? 'admin' : 'player' }, oldCp: character.gold_cp, newCp: purseCp, reason: `Sold ${label} to Grimbold` });
-      sold = { characterId: character.id, characterName: character.name, item: label, quantity, unitCp: offer.unitCp, totalCp, share: offer.share, fullValue: Boolean(offer.fullValue), roll: offer.fullValue ? null : context.roll, purseCp };
-      message = `Sold ${label} to Grimbold for ${formatCp(totalCp)}.`;
+      sold = payForSale({ character, userId: player_id, isAdmin: is_admin, label, quantity, offer, roll: context.roll });
+      message = `Sold ${label} to Grimbold for ${formatCp(sold.totalCp)}.`;
     } else if (action === 'wear') {
       const index = Number(params.index);
       const row = Number.isSafeInteger(index) ? inventory[index] : null;
@@ -439,4 +474,4 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
   })();
 }
 
-module.exports = { buildInventoryView: buildView, itemStatsView: viewStats, itemRollContext: rollContext, withoutStaleUses, STAT_ACTIONS, editItemStats, getCatalogForSheets, getCharacterInventory, changeCharacterInventory };
+module.exports = { buildInventoryView: buildView, itemStatsView: viewStats, itemRollContext: rollContext, withoutStaleUses, payForSale, STAT_ACTIONS, editItemStats, getCatalogForSheets, getCharacterInventory, changeCharacterInventory };

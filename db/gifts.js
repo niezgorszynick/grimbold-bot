@@ -142,7 +142,8 @@ function receiveMagicItem(sheetData, entry, quantity) {
   const info = rules.magicItemEntryInfo(entry);
   const consumable = Boolean(info.item && info.item.consumable);
   const stack = consumable && !entry.nickname && !entry.custom && list.find(item => !item.custom && item.name === entry.name &&
-    (item.variant || null) === (entry.variant || null) && (item.label || null) === (entry.label || null) && !item.nickname);
+    (item.variant || null) === (entry.variant || null) && (item.label || null) === (entry.label || null) && !item.nickname &&
+    rules.samePrice(item, entry));
   if (stack) stack.quantity = (stack.quantity || 1) + quantity;
   else list.push({ ...entry, uid: newUid(), quantity, equipped: false, attuned: false, source: 'gift' });
   return { ...sheetData, magicItems: list };

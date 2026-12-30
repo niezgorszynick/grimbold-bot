@@ -1,7 +1,7 @@
-// commands/sellgear.js — /sellgear <character> <item> [quantity]: sells mundane
-// gear from a character's equipment list to Grimbold on the spot, for half
-// its price moved by the weekly roll (rules in rules/gearSales.js). Magic
-// items go to auction with /sell instead.
+// commands/sellgear.js — /sellgear <character> <item> [quantity]: sells gear to
+// Grimbold on the spot: mundane gear for half its price moved by the weekly
+// roll, custom and magic items at the price a DM set on them (rules in
+// rules/gearSales.js). Other magic items go to auction with /sell instead.
 
 const { SlashCommandBuilder } = require('discord.js');
 const db = require('../db');
@@ -17,12 +17,18 @@ function resolveCharacter(playerId, value) {
 
 // Rows Grimbold would buy, with his offer.
 function sellableRows(player, character) {
-  return db.getCharacterInventory({ id: character.id, player_id: player.id, is_admin: false }).items
-    .filter(item => item.sale && item.sale.unitCp > 0);
+  const who = { id: character.id, player_id: player.id, is_admin: false };
+  return [
+    ...db.getCharacterInventory(who).items.map(item => ({ ...item, value: `${item.index}|${item.name}` })),
+    ...db.getCharacterMagicItems(who).items.map(item => ({ ...item, value: `magic:${item.uid}` }))
+  ].filter(item => item.sale && item.sale.unitCp > 0);
 }
 
-// The item option's value: "index|name", so a changed list is noticed.
+// The item option's value: "index|name", so a changed list is noticed, or
+// "magic:uid" for a magic item.
 function parseItem(value) {
+  const magic = String(value || '').match(/^magic:(.+)$/);
+  if (magic) return { uid: magic[1] };
   const match = String(value || '').match(/^(\d+)\|(.+)$/);
   return match ? { index: Number(match[1]), name: match[2] } : null;
 }
@@ -30,7 +36,7 @@ function parseItem(value) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('sellgear')
-    .setDescription('Sell mundane gear to Grimbold for coin (half price, better with a good weekly roll)')
+    .setDescription('Sell gear to Grimbold: mundane at half price, custom and magic items at the price a DM set')
     .addStringOption(option => option.setName('character').setDescription('Who is selling').setRequired(true).setAutocomplete(true))
     .addStringOption(option => option.setName('item').setDescription('The item from their equipment list').setRequired(true).setAutocomplete(true))
     .addIntegerOption(option => option.setName('quantity').setDescription('How many to sell (default: 1)').setRequired(false).setMinValue(1)),
@@ -52,7 +58,7 @@ module.exports = {
         .filter(item => (item.nickname || item.name).toLowerCase().includes(query)).slice(0, 25)
         .map(item => ({
           name: `${item.nickname || item.name}${item.quantity > 1 ? ` (have ${item.quantity})` : ''} — ${formatCp(item.sale.unitCp)}${item.quantity > 1 ? ' each' : ''}`.slice(0, 100),
-          value: `${item.index}|${item.name}`.slice(0, 100)
+          value: item.value.slice(0, 100)
         })));
     } catch {
       return interaction.respond([]);
@@ -68,9 +74,10 @@ module.exports = {
     const item = parseItem(interaction.options.getString('item'));
     if (!item) return interaction.editReply('*Grimbold taps the counter.* "Pick the item from the list, so I know which one you mean."');
     try {
-      const result = db.changeCharacterInventory({
+      const change = item.uid ? db.changeCharacterMagicItems : db.changeCharacterInventory;
+      const result = change({
         id: character.id, player_id: player.id, is_admin: false, action: 'sell',
-        params: { index: item.index, name: item.name, quantity: interaction.options.getInteger('quantity') || 1 }
+        params: { ...item, quantity: interaction.options.getInteger('quantity') || 1 }
       });
       require('../characterThreads').announceSale(result.sold, { sellerTag: interaction.user.tag });
       const sold = result.sold;

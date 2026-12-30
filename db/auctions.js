@@ -161,6 +161,8 @@ function giveItem(characterId, auction) {
   const character = loadCharacter(characterId);
   const sheetData = readSheet(character.sheet_data);
   const entry = { ...JSON.parse(auction.item_data), uid: crypto.randomBytes(8).toString('hex'), source: 'auction' };
+  // A DM's price was for the seller: a cheap win can't be resold at it.
+  if (character.id !== auction.seller_character_id) delete entry.dmPrice;
   const next = { ...sheetData, magicItems: [...rules.readMagicItems(sheetData), entry] };
   db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?').run(JSON.stringify(next), character.id);
 }

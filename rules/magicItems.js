@@ -476,7 +476,7 @@ function grantMagicItem(sheetData, request, catalog = getMagicItemCatalog()) {
   }
   const list = readMagicItems(sheetData).map(entry => ({ ...entry }));
   const stack = item.consumable && list.find(entry => entry.name === item.name &&
-    (entry.variant || null) === (variant ? variant.label : null) && (entry.label || null) === label && !entry.nickname && !entry.custom);
+    (entry.variant || null) === (variant ? variant.label : null) && (entry.label || null) === label && !entry.nickname && !entry.custom && !entry.dmPrice);
   if (stack) stack.quantity = (stack.quantity || 1) + quantity;
   else list.push(newEntry(item, variant, quantity, body.source, label));
   return list;

@@ -9,7 +9,8 @@ const rules = require('../rules');
 const { getCharacterClasses } = require('./characters');
 const { combatWithArmorClass } = require('./combat');
 const { buffTargets } = require('./spellEffects');
-const { itemStatsView, itemRollContext, withoutStaleUses, STAT_ACTIONS, editItemStats } = require('./inventory');
+const { itemStatsView, itemRollContext, withoutStaleUses, payForSale, STAT_ACTIONS, editItemStats } = require('./inventory');
+const { formatCp } = require('../currency');
 
 const ABILITY_NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 // Actions only an admin (DM) may take.
@@ -97,6 +98,16 @@ function originalView(entry, info, catalog) {
   };
 }
 
+// Where a DM's price for a magic item starts: the catalog's price for its
+// name, else the price of its rarity.
+function suggestedValueCp(entry, info) {
+  const row = db.prepare('SELECT base_price_cp FROM catalog WHERE name = ? COLLATE NOCASE').get(info.realName);
+  if (row && row.base_price_cp > 0) return row.base_price_cp;
+  const rarity = (info.variant && info.variant.rarity) || (info.item && info.item.rarity);
+  const gp = rules.MAGIC_ITEM_PRICE_GP[rarity];
+  return gp ? Math.round(gp * (info.item.consumable ? 0.5 : 1) * 100) : null;
+}
+
 function buildView(character, sheetData, isAdmin) {
   const catalog = rules.getMagicItemCatalog();
   const owner = itemCharacter(character, sheetData);
@@ -121,6 +132,11 @@ function buildView(character, sheetData, isAdmin) {
       equipped: Boolean(entry.equipped),
       attuned: Boolean(entry.attuned),
       source: entry.source || 'dm',
+      // A DM's value and sell price (rules/gearSales.js): Grimbold buys it then.
+      dmPrice: entry.dmPrice || null,
+      sale: entry.dmPrice ? rules.dmPriceOffer(entry.dmPrice) : null,
+      canPrice: Boolean(isAdmin),
+      suggestedValueCp: isAdmin ? suggestedValueCp(entry, info) : null,
       known: Boolean(item),
       // Edited on the sheet: its own name, text, rarity and attunement.
       custom: entry.custom ? { attunement: entry.custom.attunement, originalEffects: info.keepsOriginal } : null,
@@ -198,6 +214,8 @@ function withHpMax(character, sheetData) {
 //       | setBase { uid, base } (DM: which weapon or armor the item is)
 //       | equip | unequip | attune | unattune | consume { uid }
 //       | useCharges | restoreCharges { uid, count }
+//       | setPrice { uid, value, sell } | setPrice { uid, clear: true } (DMs: in gp)
+//       | sell { uid, quantity } (to Grimbold, at the DM's price)
 //       | customize { uid, name, description, rarity, attunement, originalEffects }
 //       | restoreOriginal { uid } | the stat actions of db/inventory.js
 //         (setWeapon, setArmor, setBonuses, setProperties, setSpells) { uid, … }:
@@ -258,6 +276,7 @@ function changeCharacterMagicItems({ id, player_id, is_admin, action, params = {
     let message;
     let baseSheet = sheetData;
     let healing = null;
+    let sold = null;
     if (action === 'administer') {
       const result = administerPotion(character, sheetData, params, player_id);
       ({ magicItems, message, healing } = result);
@@ -274,6 +293,38 @@ function changeCharacterMagicItems({ id, player_id, is_admin, action, params = {
       }
       entry.base = params.base;
       message = `${rules.magicItemDisplayName(entry)} is a ${params.base}.`;
+    } else if (action === 'setPrice') {
+      if (!is_admin) throw new Error('Only a DM can set the price of an item.');
+      magicItems = rules.readMagicItems(sheetData).map(entry => ({ ...entry }));
+      const entry = magicItems.find(item => item.uid === params.uid);
+      if (!entry) throw new Error('This character does not have that magic item.');
+      const name = rules.magicItemDisplayName(entry);
+      if (params.clear) {
+        delete entry.dmPrice;
+        message = `${name} has no price now.`;
+      } else {
+        entry.dmPrice = rules.validateDmPrice(params);
+        message = `${name}: Grimbold pays ${formatCp(rules.dmPriceOffer(entry.dmPrice).unitCp)}.`;
+      }
+    } else if (action === 'sell') {
+      const list = rules.readMagicItems(sheetData).map(entry => ({ ...entry }));
+      const entry = list.find(item => item.uid === params.uid);
+      if (!entry) throw new Error('This character does not have that magic item.');
+      if (character.status !== 'alive') throw new Error(`${character.name} can't sell anything now.`);
+      if (!entry.dmPrice) throw new Error('Grimbold has no price for this until a DM sets one. It can go to auction instead.');
+      const have = Number(entry.quantity) || 1;
+      const quantity = params.quantity === undefined || params.quantity === '' ? 1 : Number(params.quantity);
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > have) throw new Error(`Sell from 1 to ${have}.`);
+      const real = rules.magicItemRealName(entry);
+      const label = `${quantity > 1 ? `${quantity} × ` : ''}${entry.nickname ? `${entry.nickname} (${real})` : real}`;
+      if (quantity === have) magicItems = list.filter(item => item !== entry);
+      else {
+        entry.quantity = have - quantity;
+        magicItems = list;
+      }
+      baseSheet = { ...sheetData, resourcesUsed: withoutStaleUses({ ...sheetData, magicItems }) };
+      sold = payForSale({ character, userId: player_id, isAdmin: is_admin, label, quantity, offer: rules.dmPriceOffer(entry.dmPrice) });
+      message = `Sold ${label} to Grimbold for ${formatCp(sold.totalCp)}.`;
     } else if (action === 'rename') {
       // A nickname ("Ambassador") for the sheet only; the item stays what it is. Empty clears it.
       magicItems = rules.readMagicItems(sheetData).map(entry => ({ ...entry }));
@@ -332,7 +383,7 @@ function changeCharacterMagicItems({ id, player_id, is_admin, action, params = {
     }
     nextSheet = combatWithArmorClass(character, withHpMax(character, nextSheet));
     db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?').run(JSON.stringify(nextSheet), character.id);
-    return { message, healing, magicItems: buildView(character, nextSheet, is_admin) };
+    return { message, healing, magicItems: buildView(character, nextSheet, is_admin), ...(sold ? { sold } : {}) };
   })();
 }
 
