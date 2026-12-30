@@ -112,3 +112,16 @@ test('every button that opens a window has its window, and every field in one ha
   const roster = renderAdminPage({ session: { user: users.player }, query: { tab: 'players' } });
   assert.doesNotMatch(roster, /data-open-dialog|\/admin\/players\/delete/, 'players get none of the DM windows');
 });
+
+test('the NPC page: everyone can search and sort, only DMs get availability, status and owner', () => {
+  db.saveNpc({ name: 'Filter Freya', affiliation: 'Harpers', plans: 'free', status: 'dead' });
+  db.saveNpc({ name: 'Filter Rurik', plans: 'reserved' });
+  const page = user => renderAdminPage({ session: { user }, query: { tab: 'npcs' } });
+  const forDm = page(users.admin);
+  assert.match(forDm, /data-npc-filter="plans"/);
+  assert.match(forDm, /data-name="Filter Freya"[^>]*data-plans="free" data-status="dead"/);
+  const forPlayer = page(users.player);
+  assert.match(forPlayer, /data-npc-filter="sort"/);
+  assert.match(forPlayer, /data-name="Filter Freya"/);
+  assert.doesNotMatch(forPlayer, /data-npc-filter="(plans|status|owner)"|data-(plans|status|owner|owner-id)="|Sort: availability/);
+});

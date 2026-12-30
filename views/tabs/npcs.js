@@ -45,9 +45,55 @@ function plansHtml(npc) {
   return `<div class="npc-plans">${tag} ${owner}${npc.plansNote ? `<p class="small">${escapeHtml(npc.plansNote)}</p>` : ''}</div>`;
 }
 
+// What public/npc-filter.js searches, filters and sorts by. Availability,
+// status and the owning DM are for DMs only: they stay out of a player's page.
+function cardData(npc, isAdmin) {
+  const data = {
+    id: npc.id,
+    name: npc.name,
+    role: npc.affiliation || '',
+    search: [npc.name, npc.affiliation, ...npc.adventures.map(adventure => adventure.title), isAdmin && npc.owner ? npc.owner.tag : ''].filter(Boolean).join(' ').toLowerCase(),
+    adventures: npc.adventures.map(adventure => adventure.id).join(' '),
+    appearances: npc.adventures.length,
+    seen: Math.max(0, ...npc.adventures.map(adventure => adventure.id)),
+    ...(isAdmin ? { plans: npc.plans || 'unsaid', status: npc.status, owner: npc.owner ? npc.owner.tag : '', 'owner-id': npc.owner ? npc.owner.id : 'none' } : {})
+  };
+  return Object.entries(data).map(([key, value]) => `data-${key}="${escapeHtml(String(value))}"`).join(' ');
+}
+
+function filterBar(npcs, isAdmin) {
+  const select = (key, label, options) => `<select data-npc-filter="${key}" aria-label="${label}">${options.map(([value, text]) => `<option value="${escapeHtml(String(value))}">${escapeHtml(text)}</option>`).join('')}</select>`;
+  const counted = (value, text, test) => [value, `${text} (${npcs.filter(test).length})`];
+  const adventures = [...new Map(npcs.flatMap(npc => npc.adventures).map(adventure => [adventure.id, adventure])).values()].sort((a, b) => b.id - a.id);
+  const owners = isAdmin ? [...new Map(npcs.filter(npc => npc.owner).map(npc => [npc.owner.id, npc.owner])).values()].sort((a, b) => a.tag.localeCompare(b.tag)) : [];
+  return `
+      <div class="table-filter" id="npc-filter" role="search" aria-label="Filter and sort NPCs">
+        <input type="search" data-npc-filter="search" placeholder="Search name, role${isAdmin ? ', adventure or DM' : ' or adventure'}…" aria-label="Search NPCs" autocomplete="off">
+        ${isAdmin ? select('plans', 'Filter by availability', [['', 'Any availability'],
+    counted('free', 'Free to use', npc => npc.plans === 'free'),
+    counted('reserved', 'Reserved', npc => npc.plans === 'reserved'),
+    counted('unsaid', 'Not said', npc => !npc.plans)]) : ''}
+        ${isAdmin ? select('status', 'Filter by status', [['', 'Any status'],
+    counted('alive', 'Alive', npc => npc.status === 'alive'),
+    counted('dead', 'Dead', npc => npc.status === 'dead'),
+    counted('unknown', 'Whereabouts unknown', npc => npc.status === 'unknown')]) : ''}
+        ${isAdmin ? select('owner', 'Filter by DM', [['', 'All DMs'],
+    ...owners.map(owner => counted(owner.id, owner.tag, npc => npc.owner && npc.owner.id === owner.id)),
+    counted('none', 'No owning DM', npc => !npc.owner)]) : ''}
+        ${adventures.length ? select('adventure', 'Filter by adventure', [['', 'All adventures'], ...adventures.map(adventure => [adventure.id, adventure.title])]) : ''}
+        ${select('sort', 'Sort NPCs', [['name', 'Sort: name A–Z'], ['name-desc', 'Sort: name Z–A'],
+    ...(isAdmin ? [['availability', 'Sort: availability']] : []),
+    ['role', 'Sort: role'],
+    ...(isAdmin ? [['owner', 'Sort: DM']] : []),
+    ['seen', 'Sort: latest adventure'], ['appearances', 'Sort: most adventures'], ['newest', 'Sort: newest NPC']])}
+        <button type="button" class="btn btn-small btn-secondary" id="npcFilterClear">Clear</button>
+        <span id="npcFilterCount" class="muted small table-filter-count" role="status"></span>
+      </div>`;
+}
+
 function npcCard(npc, isAdmin) {
   return `
-    <article class="card npc-card" id="npc-${npc.id}" data-search="${escapeHtml(`${npc.name} ${npc.affiliation}`.toLowerCase())}">
+    <article class="card npc-card" id="npc-${npc.id}" ${cardData(npc, isAdmin)}>
       <header class="npc-card-header">
         ${npc.portraitUrl ? `<img class="npc-portrait" src="${escapeHtml(npc.portraitUrl)}" alt="" loading="lazy">` : ''}
         <div class="npc-card-title">
@@ -355,20 +401,12 @@ module.exports = function renderNpcsTab(ctx) {
         ${isAdmin && !editing && !creating ? '<a class="btn btn-green btn-small" href="/admin?tab=npcs&new_npc=1">+ Add NPC</a>' : ''}
       </div>
       <p class="muted small">The people the party keeps running into: who they are and where they turned up.${isAdmin ? ' Players see only the name, role, portrait and adventures; everything else here is for DMs. 🔒 Reserved NPCs have long-term plans: ask their DM before using them. Add an NPC to a running adventure from its table.' : ''}</p>
-      ${npcs.length > 4 ? '<input type="search" id="npc-search" placeholder="Search by name or role…" aria-label="Search NPCs">' : ''}
+      ${npcs.length > 1 ? filterBar(npcs, isAdmin) : ''}
     </section>
     ${editing || creating ? npcForm(editing, adventures, owners, currentUserId, startMonster) : ''}
     ${npcs.length
       ? `<section class="npc-grid">${npcs.map(npc => npcCard(npc, isAdmin)).join('')}</section>`
       : '<section class="card"><p class="muted">No NPCs yet.</p></section>'}
-    <script>
-      (() => {
-        const search = document.getElementById('npc-search');
-        if (!search) return;
-        search.addEventListener('input', () => {
-          const query = search.value.trim().toLowerCase();
-          document.querySelectorAll('.npc-card').forEach(card => { card.hidden = Boolean(query) && !card.dataset.search.includes(query); });
-        });
-      })();
-    </script>`;
+    <section class="card" id="npc-none" hidden><p class="muted">No NPC matches. Try fewer filters, or press Clear.</p></section>
+    <script src="/admin/assets/npc-filter.js" defer></script>`;
 };

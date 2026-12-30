@@ -760,6 +760,7 @@ summary { padding: 3px 0; cursor: pointer; }
 /* Notable NPCs (tab and adventure table). */
 .npc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 20px; }
 .npc-card { display: grid; gap: 8px; align-content: start; margin: 0; }
+.npc-card[hidden] { display: none; }
 .npc-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .npc-card h3 { margin: 0; }
 .npc-description { margin: 0; white-space: pre-wrap; font-size: 14px; }
@@ -781,7 +782,6 @@ summary { padding: 3px 0; cursor: pointer; }
 .npc-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .npc-form-abilities { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
 .npc-delete { margin-top: 10px; }
-#npc-search { width: 100%; box-sizing: border-box; margin-top: 8px; }
 .adventure-npcs { margin-top: 20px; }
 .npc-table-card { border-style: dashed; }
 .npc-table-description { margin: 4px 0; }
