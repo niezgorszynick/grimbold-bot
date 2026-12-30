@@ -240,7 +240,17 @@ summary { padding: 3px 0; cursor: pointer; }
   body.sheet-slim .container.is-wide { max-width: 1240px; }
 }
 /* The character sheet's Speak in Discord card (public/character-speak.js); phones: below. */
-.character-sheet-full > #cs_speak { margin: 12px 0 14px; padding: 10px 12px; }
+/* Levels, appearance, chronicles, art, tokens, speak: a row of small buttons.
+   An open one moves under the row, full width. */
+@media (min-width: 901px) {
+  .sheet-extras { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 0 0 14px; }
+  .sheet-extras > .sheet-card { margin: 0; padding: 0; }
+  .sheet-extras > .sheet-card:has(> summary:hover), .sheet-extras > #cs_speak:has(summary:hover) { border-color: #80848e; }
+  .sheet-extras summary { padding: 7px 12px; }
+  .sheet-extras > details[open], .sheet-extras > #cs_speak:has(> details[open]) { order: 1; flex: 1 0 100%; padding: 0 12px 12px; }
+  .sheet-extras > details[open] > summary, .sheet-extras > #cs_speak > details[open] > summary { margin: 0 -12px; }
+}
+.sheet-extras > .sheet-card > summary { cursor: pointer; }
 .sheet-card { min-width: 0; background: #1e1f22; border: 1px solid #3f4147; border-radius: 8px; padding: 12px; }
 .sheet-card h4 { margin: 0 0 10px; color: #f1c40f; text-transform: uppercase; font-size: 14px; }
 .point-buy-card { margin: 0 0 16px; padding: 16px 20px; }
@@ -709,7 +719,9 @@ summary { padding: 3px 0; cursor: pointer; }
   .character-sheet-full .point-buy-card { order: 10; }
   .character-sheet-full .sheet-features-card { order: 11; }
   .character-sheet-full .sheet-equipment { order: 12; }
-  .character-sheet-full > #cs_speak { order: 14; margin: 0; }
+  .character-sheet-full > .sheet-extras { display: contents; }
+  .sheet-extras > .sheet-card { order: 13; margin: 0; }
+  .sheet-extras > #cs_speak { order: 14; }
 
   /* Dice: a slim bar along the bottom; Adv/Dis stay visible when it's folded. */
   .dice-bar { left: 8px; right: 8px; bottom: 8px; width: auto; }
@@ -2048,3 +2060,5 @@ button.shop-item-name:hover, button.shop-item-name:focus-visible { color: #e0b65
 .dice-bar .dice-bar-row:first-child, .dice-bar .dice-toggles { flex-wrap: nowrap; }
 .dice-bar .dice-toggle { padding-left: 6px; padding-right: 6px; }
 th.sortable { white-space: nowrap; }
+/* No message: no gap under the sheet header. */
+#cs_message:empty { margin: 0; min-height: 0; }

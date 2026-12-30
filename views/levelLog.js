@@ -21,7 +21,7 @@ function levelLogListHtml(characterId) {
 function levelLogHtml(characterId) {
   return `
     <details class="sheet-card level-log" data-character-id="${Number(characterId)}">
-      <summary><strong>Level history</strong> <span class="muted small">— what changed at each level?</span></summary>
+      <summary title="What changed at each level?"><strong>Level history</strong></summary>
       <p class="muted small">Spells picked after a level-up are added to that level. Grimbold keeps the same list in the character's thread.</p>
       <div id="cs_level_log">${levelLogListHtml(characterId)}</div>
     </details>

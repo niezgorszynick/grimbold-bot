@@ -86,13 +86,14 @@ function artistHtml(image) {
 }
 
 // A row of thumbnails, newest first, with a link to the rest in the tab.
+// Folded on a character sheet, open on an adventure.
 function artStripHtml({ characterId, adventureId, title = '🎨 Art', limit = 12 }) {
   const images = db.listArtImages({ characterId, adventureId, limit: limit + 1 });
   if (!images.length) return '';
   const filter = characterId ? `&character=${Number(characterId)}` : `&adventure=${Number(adventureId)}`;
   const total = characterId ? db.artCounts().byCharacter.get(Number(characterId)) : db.artCounts().byAdventure.get(Number(adventureId));
   return `
-    <details class="sheet-card art-strip" open>
+    <details class="sheet-card art-strip"${characterId ? '' : ' open'}>
       <summary><strong>${title}</strong> <span class="muted small">${Number(total) || images.length} image${(Number(total) || images.length) === 1 ? '' : 's'}</span></summary>
       <div class="art-grid art-grid-small">
         ${images.slice(0, limit).map(image => `<figure>${thumb(image, `/admin?tab=art${filter}&art=${image.id}#art-viewer`)}</figure>`).join('')}

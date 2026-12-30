@@ -173,7 +173,7 @@ function levelBreakdownHtml(characterId) {
     : 'Level 20: the highest there is.';
   return `
     <details class="sheet-card level-breakdown">
-      <summary><strong>Level ${breakdown.level}</strong> · ${breakdown.xp} XP <span class="muted small">— how was this level reached?</span></summary>
+      <summary title="How was this level reached?"><strong>Level ${breakdown.level}</strong> <span class="muted small">${breakdown.xp} XP</span></summary>
       <p class="muted small">Every adventurer starts at level 3. Level 4 comes at 3 XP, then a level every 4 XP (level 5 at 7, level 6 at 11, …). Each finished adventure gives its XP; a DM's reward gives +1.</p>
       ${rows || other ? `<table class="level-table">
         <thead><tr><th>Date</th><th>Adventure</th><th class="level-xp">XP</th><th class="level-xp">Total</th><th></th></tr></thead>
@@ -261,10 +261,11 @@ module.exports = function renderCharacterSheetTab(ctx) {
               <label class="sheet-debug-toggle" title="Debug mode (this browser): each roll shows how it is calculated, and numbers on the sheet that differ from what the roll uses are marked"><input type="checkbox" id="cs_debug"> 🐞 Debug</label>
             </div>
           </header>
-          ${isAdmin ? `<details class="sheet-card sheet-tokens"><summary>🎭 Tokens (DMs)</summary>${tokenStripHtml(db.listTokens(currentUser, { characterId: characterToEdit.id }), { kind: 'character', characterId: characterToEdit.id, name: characterToEdit.name })}</details>` : ''}
           <p id="cs_message" class="sheet-message" role="status" aria-live="polite"></p>
           <section id="cs_debug_panel" class="sheet-card sheet-debug" hidden></section>
           <script src="/admin/assets/sheet-debug.js" defer></script>
+          <!-- One row of small buttons; an open one takes the full width below them (admin.css .sheet-extras). -->
+          <div class="sheet-extras">
           ${levelBreakdownHtml(characterToEdit.id)}
           ${require('../levelLog').levelLogHtml(characterToEdit.id)}
           <details class="sheet-card sheet-appearance">
@@ -283,11 +284,13 @@ module.exports = function renderCharacterSheetTab(ctx) {
           ${chroniclesHtml(characterToEdit.id)}
           ${require('./backstories').backstoryCardHtml(characterToEdit.id, currentUser)}
           ${require('./art').artStripHtml({ characterId: characterToEdit.id })}
-          <!-- Speak in Discord as the character: one folded line, above everything in every layout. -->
+          ${isAdmin ? `<details class="sheet-card sheet-tokens"><summary><strong>🎭 Tokens</strong> <span class="muted small">DMs</span></summary>${tokenStripHtml(db.listTokens(currentUser, { characterId: characterToEdit.id }), { kind: 'character', characterId: characterToEdit.id, name: characterToEdit.name })}</details>` : ''}
+          <!-- Speak in Discord as the character. -->
           ${characterToEdit.status === 'alive' ? `<section id="cs_speak" class="sheet-card" data-collapse="speak" data-character-id="${Number(characterToEdit.id)}"></section>
           <script src="/admin/assets/discord-editor.js" defer></script>
           <script src="/admin/assets/post-files.js" defer></script>
           <script src="/admin/assets/character-speak.js" defer></script>` : ''}
+          </div>
           <!-- Ability scores, combat stats and senses side by side (a band on wide screens). -->
           <div class="sheet-topband">
           <section class="sheet-card point-buy-card" data-collapse="abilities">
