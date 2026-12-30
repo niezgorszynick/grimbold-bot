@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="news-date" content="2026-12-30">
+<title>Level History, Feats, Find Steed and Selling to Grimbold</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: one readable column, a shop-ledger feel; brass for the shop, slate ink for text, a DM section set apart by a tinted band. */
+  :root {
+    --bg: #f6f5f1;
+    --surface: #ffffff;
+    --ink: #22262b;
+    --muted: #5d636b;
+    --line: #dcd8cd;
+    --brass: #9a6b12;
+    --brass-soft: #f3e8cf;
+    --dm-band: #eceff3;
+    --code-bg: #efece4;
+    --font-display: "Alegreya SC", Georgia, "Times New Roman", serif;
+    --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+      --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17191c; --surface: #1f2226; --ink: #e8e6e1; --muted: #a2a7ad; --line: #34383e;
+    --brass: #e2b24f; --brass-soft: #3a3220; --dm-band: #1c2229; --code-bg: #2a2d31; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+  .wrap { max-width: 760px; margin: 0 auto; padding-block: 40px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+  .band { background: var(--dm-band); border-block: 1px solid var(--line); }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.2; text-wrap: balance; margin: 0; }
+  h1 { font-size: 2.3rem; }
+  h2 { font-size: 1.6rem; color: var(--brass); }
+  h3 { font-size: 1.15rem; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 1.3em; display: grid; gap: 6px; }
+  section { display: grid; gap: 14px; }
+  .lede { color: var(--muted); font-size: 1.08rem; max-width: 62ch; }
+  .eyebrow { font: 600 0.78rem var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  .note { background: var(--brass-soft); border-left: 3px solid var(--brass); padding: 12px 14px; border-radius: 0 6px 6px 0; }
+  .cmds { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: baseline; }
+  .cmds dt { margin: 0; } .cmds dd { margin: 0; color: var(--muted); min-width: 0; }
+  .kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .kind { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+  .kind strong { font-family: var(--font-display); font-size: 1.05rem; }
+  .kind span { color: var(--muted); font-size: 0.92rem; }
+  .ask { font-size: 1.05rem; }
+  figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
+  figure img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #111214; }
+  figcaption { color: var(--muted); font-size: 0.9rem; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 480px) { h1 { font-size: 1.8rem; } .cmds { grid-template-columns: 1fr; } }
+</style>
+<style>body{margin:0} section[id]{border-top:1px solid var(--line);padding-top:24px} header ul{padding-left:1.1em;gap:2px}</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:grid;gap:10px">
+    <span class="eyebrow">Grimbold's Emporium · 30 December 2026</span>
+    <h1>Level History, Feats, Find Steed and Selling to Grimbold</h1>
+    <p class="lede">Everything new since 10 December. Your sheet now remembers what each level-up changed, feats do what they say, Paladins get a proper steed, and Grimbold buys custom and magic items.</p>
+    <ul>
+      <li><a href="#levels">Level history</a></li>
+      <li><a href="#feats">Feats on the sheet</a></li>
+      <li><a href="#companions">Find Steed and undead familiars</a></li>
+      <li><a href="#selling">Selling custom and magic items</a></li>
+      <li><a href="#items">Items and inventory</a></li>
+      <li><a href="#fixes">Fixes</a></li>
+      <li><a href="#dms">For DMs and shop managers</a></li>
+    </ul>
+  </header>
+
+  <section id="levels">
+    <h2>Level History</h2>
+    <p>Each time you level up, the sheet writes down what changed. Grimbold posts the same list in your character's Discord thread.</p>
+    <figure>
+      <img src="/news/images/level-history.png" alt="The Level history section of a Wizard's sheet. Level 5: max HP 26 to 32, Proficiency Bonus +2 to +3, the feature Memorize Spell, two level 3 spell slots, and Misty Step always prepared. Level 4: max HP 20 to 26, Intelligence 17 to 19, a third level 2 slot, a new cantrip, a new spell and two spellbook spells." width="1129" height="360" loading="lazy">
+      <figcaption>Level history on a Wizard's sheet.</figcaption>
+    </figure>
+    <ul>
+      <li>It lists HP, new features, your feat or ability scores, spell slots, proficiencies, and new and swapped spells, invocations and Metamagic.</li>
+      <li>Spells you pick <strong>after</strong> levelling up are added to that level, and Grimbold updates his note.</li>
+      <li>If you prepare spells each day, your daily changes stop counting after a Long Rest with all your spells chosen, or after 14 days.</li>
+      <li>Levels you gained before this update are listed too, but without spells, and Grimbold posts no notes for them.</li>
+    </ul>
+  </section>
+
+  <section id="feats">
+    <h2>Feats on the Sheet</h2>
+    <p>A player noticed that Telekinetic had no shove on the sheet. Many other feats were missing their actions too, so we went through all of them.</p>
+    <ul>
+      <li>A new <strong>Feats</strong> row, next to your class and species features, opens each feat's text and shows what you chose for it.</li>
+      <li>The <strong>Resources</strong> card now shows what your feats let you do: Bonus Actions, Reactions, uses per rest, dice and save DCs. Examples are Telekinetic's shove, Battle Medic, Shield Bash and the Epic Boons.</li>
+      <li>Skulker and Blind Fighting now give you Blindsight 10 ft.</li>
+    </ul>
+  </section>
+
+  <section id="companions">
+    <h2>Find Steed and Undead Familiars</h2>
+    <h3>Find Steed</h3>
+    <ul>
+      <li>If you have the spell (Paladins do from level 5), summon an <strong>Otherworldly Steed</strong> from the companion card with <strong>✨ Cast Find Steed</strong>.</li>
+      <li>Its AC, HP and flight follow the spell level you choose. Its attack and save DC follow yours.</li>
+      <li>Choose Celestial, Fey or Fiend: this sets its damage type and its Bonus Action.</li>
+      <li>In a fight it shares your initiative. You can have a familiar or a steed, one at a time.</li>
+    </ul>
+    <p class="note">Steeds that a DM had given as a familiar used to have 1 HP and no attack. They now have their proper stats and full HP.</p>
+    <h3>Necromancers</h3>
+    <ul>
+      <li>From Wizard level 3, <strong>Find Familiar</strong> is in your spellbook for free, and it doesn't use up a free pick.</li>
+      <li>Your familiar can be a Skeleton or a Zombie, and any other form can be Undead. It can attack with its Reaction.</li>
+      <li>From level 6, using Arcane Recovery on the sheet also lowers your Exhaustion by 1 (Grave Resilience).</li>
+    </ul>
+  </section>
+
+  <section id="selling">
+    <h2>Selling Custom and Magic Items</h2>
+    <p>Grimbold used to buy only ordinary gear. Now he also buys custom and magic items, once a DM has set a price for them.</p>
+    <ul>
+      <li>Unless your DM sets another price, he pays <strong>90%</strong> of the item's value. Your weekly roll doesn't change it.</li>
+      <li>Sell with <strong>🪙</strong> next to the item on your sheet, or with <code>/sellgear</code> in Discord.</li>
+      <li>No 🪙 on your item? Ask your DM to price it. You can still put magic items up for auction.</li>
+    </ul>
+  </section>
+
+  <section id="items">
+    <h2>Items and Inventory</h2>
+    <ul>
+      <li><strong>Equipment</strong> and <strong>Magic items</strong> are now two tabs of one card, with a search across both, filters and sorting.</li>
+      <li><strong>Magic items can be edited</strong> on the sheet: name, rarity, text, attunement and stats. An edited item counts as custom, and <strong>Back to the original</strong> undoes the edits.</li>
+      <li><strong>Wild Shape:</strong> a custom item can add to your beast form's attack and damage rolls, such as a Spiked Collar +1.</li>
+      <li><strong>Loot:</strong> when an adventure finishes, the DM can send gold and items straight to your sheet. Grimbold notes it in your thread.</li>
+    </ul>
+  </section>
+
+  <section id="fixes">
+    <h2>Fixes</h2>
+    <ul>
+      <li>About 25 items in the shop and on sheets showed another item's description. A Bell, a Club and a Lance, for example, were all described as Acid. They now have the right text.</li>
+      <li>The shop table is easier to read: the ID and Status columns are gone, and the buttons sit side by side.</li>
+    </ul>
+  </section>
+</div>
+
+<div class="band">
+    <div class="wrap">
+      <section id="dms">
+        <span class="eyebrow">For DMs and shop managers</span>
+        <h2>Prices, Loot and the Shelf</h2>
+        <h3>DMs</h3>
+        <ul>
+          <li><strong>Pricing items:</strong> open a custom or magic item on a character's sheet and set its value in gp. Leave the sell price empty for 90%. Magic items start from the catalog price, but can't be sold until you save one.</li>
+          <li><strong>Adventure loot:</strong> the finish form gives gold and items to the party. You get one share for your own characters; what you don't hand out waits in the <strong>💰 DM gold bank</strong> on the Adventures tab. Loot is final: editing or deleting the adventure doesn't take it back.</li>
+          <li><strong>NPC voices:</strong> conversations show the newest message first, and you can clear one conversation or all of them.</li>
+          <li><strong>Lowering XP:</strong> levels you take back stay in the level history, crossed out.</li>
+        </ul>
+        <h3>DMs and shop managers</h3>
+        <ul>
+          <li><strong>Edit</strong> on a shop row opens its price (in gp), stock, Hide and Delete.</li>
+          <li>You can put sold-out and hidden items back on the shelf by adding them again.</li>
+          <li>Items in the Master Catalog can have weapon or armor stats, bonuses, charges and spells. Whoever gets the item gets the stats with it. Copies already owned don't change.</li>
+        </ul>
+      </section>
+    </div>
+</div>
+</body>
+</html>
