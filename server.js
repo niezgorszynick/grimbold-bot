@@ -270,6 +270,19 @@ router.post('/adventures/start', (req, res) => {
   }
 });
 
+// POST /admin/adventures/add-thread — open an adventure from a Discord thread
+// the bot didn't pick up by itself (a pasted link or ID).
+router.post('/adventures/add-thread', async (req, res) => {
+  try {
+    const adventure = await require('./adventureThreads').addAdventureThread({
+      thread: req.body.thread, dmPlayerId: req.body.dm_player_id || null, announce: req.body.announce === '1'
+    });
+    res.redirect(`/admin?tab=adventures&table=${adventure.id}`);
+  } catch (err) {
+    res.redirect(`/admin?tab=adventures&err=${encodeURIComponent(err.message)}`);
+  }
+});
+
 // POST /admin/adventures/dm-gold — banked DM gold (from finished adventures)
 // into one of the DM's own characters' purses (db/adventureLoot.js).
 router.post('/adventures/dm-gold', (req, res) => {

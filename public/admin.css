@@ -518,6 +518,7 @@ input, textarea, select { background: #1e1f22; border: 1px solid #3b3e45; color:
 .adventure-table-header p { margin: 4px 0 0; }
 .adventure-refresh { display: flex; align-items: center; gap: 6px; }
 .adventure-start { margin: 14px 0 0; }
+.adventure-start input[type=text] { flex: 1 1 260px; min-width: 0; }
 .adventure-finish h4 { margin: 0; color: #f1c40f; }
 .adventure-finish textarea { width: 100%; padding: 7px; background: #2b2d31; border: 1px solid #3f4147; border-radius: 4px; color: #dbdee1; }
 .adventure-finish input[type=text] { width: 260px; padding: 6px; background: #1e1f22; border: 1px solid #3f4147; border-radius: 4px; color: #dbdee1; }

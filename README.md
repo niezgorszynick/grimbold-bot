@@ -46,7 +46,7 @@ A Discord bot and web campaign panel for a D&D 2024 one-shot community. Grimbold
 - Auctions (`/sell`, `/bid`) with NPC bidders, settled automatically, and a sales ledger.
 
 ### Adventures & encounters
-- A new thread in the adventures channel opens an adventure run by its starter; the panel's adventure table shows the party live and the thread is closed with Grimbrandt's summary when it ends (0 XP allowed, with a confirmation).
+- A new thread in the adventures channel opens an adventure run by its starter; the panel's adventure table shows the party live and the thread is closed with Grimbrandt's summary when it ends (0 XP allowed, with a confirmation). A thread the bot didn't pick up can be added by its link or ID.
 - Encounters built from a monster catalog (5etools imports, book filters, homebrew statblocks per adventure) against the 2024 XP budget, run with initiative, HP tracking and monster rolls the DM reveals when they choose.
 - Notable NPCs with portraits, who can speak in a thread.
 

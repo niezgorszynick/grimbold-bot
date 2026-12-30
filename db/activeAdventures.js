@@ -28,12 +28,14 @@ function threadUrl(adventure) {
 }
 
 // A new thread in the adventures channel: one active adventure per thread.
-// The DM is the player whose Discord account started the thread.
-function createAdventureFromThread({ threadId, guildId, title, ownerDiscordId }) {
+// The DM is the player whose Discord account started the thread, unless dmPlayerId names one.
+function createAdventureFromThread({ threadId, guildId, title, ownerDiscordId, dmPlayerId }) {
   return db.transaction(() => {
     const existing = db.prepare('SELECT * FROM adventures WHERE discord_thread_id = ?').get(String(threadId));
     if (existing) return { adventure: existing, created: false };
-    const dm = ownerDiscordId
+    const dm = dmPlayerId
+      ? db.prepare('SELECT id FROM players WHERE id = ?').get(Number(dmPlayerId))
+      : ownerDiscordId
       ? db.prepare('SELECT id FROM players WHERE discord_id = ?').get(String(ownerDiscordId))
       : null;
     const id = Number(db.prepare(`

@@ -105,6 +105,15 @@ function renderActiveAdventures({ isAdmin, currentUser, allPlayers }) {
             ${allPlayers.map(player => `<option value="${player.id}">${escapeHtml(player.discord_tag)}</option>`).join('')}
           </select>
           <button type="submit" class="btn btn-small btn-green">Start adventure</button>
+        </form>
+        <form method="POST" action="/admin/adventures/add-thread" class="table-filter adventure-start">
+          <input type="text" name="thread" maxlength="200" placeholder="Add a missing Discord thread: link or ID…" required aria-label="Discord thread link or ID">
+          <select name="dm_player_id" aria-label="Dungeon Master of the thread">
+            <option value="">DM: whoever started the thread</option>
+            ${allPlayers.map(player => `<option value="${player.id}">${escapeHtml(player.discord_tag)}</option>`).join('')}
+          </select>
+          <label class="small"><input type="checkbox" name="announce" value="1"> Grimbrandt greets the thread</label>
+          <button type="submit" class="btn btn-small btn-green">Add thread</button>
         </form>` : ''}
     </div>`;
 }

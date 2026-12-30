@@ -378,12 +378,47 @@ async function logAdventureThread(thread, { announce = true } = {}) {
     ownerDiscordId: thread.ownerId
   });
   if (!created) return adventure;
+  await welcomeThread(thread, adventure, announce);
+  return adventure;
+}
+
+async function welcomeThread(thread, adventure, announce) {
   console.log(`📜 Adventure #${adventure.id} "${adventure.title}" opened from a Discord thread.`);
   // Join the thread, so the bot follows it (renames, archiving) like a member.
   if (thread.joinable && !thread.joined && typeof thread.join === 'function') {
     await thread.join().catch(error => console.warn(`Could not join thread ${thread.id}: ${error.message}`));
   }
   if (announce) await postAsGrimbrandt(thread, openingMessage(adventure, thread));
+}
+
+// The thread's ID from what a DM pastes: the ID itself, or a link to the
+// thread or to a message in it (…/channels/server/thread[/message]).
+function threadIdFrom(text) {
+  const value = String(text || '').trim();
+  const link = value.match(/^https?:\/\/(?:\w+\.)?discord(?:app)?\.com\/channels\/\d+\/(\d+)(?:\/(?:threads\/)?(\d+))?/i);
+  if (link) return /\/threads\//.test(value) ? link[2] : link[1];
+  return /^\d{15,22}$/.test(value) ? value : null;
+}
+
+// A thread the bot didn't pick up by itself (older than the feature, archived,
+// tagged as closed), added by a DM. Same result as an automatic one.
+async function addAdventureThread({ thread: pasted, dmPlayerId, announce = false }) {
+  const threadId = threadIdFrom(pasted);
+  if (!threadId) throw new Error('Paste the thread\'s link or its ID (right-click the thread in Discord → Copy Link).');
+  if (!client) throw new Error('The bot is not connected to Discord right now.');
+  const taken = db.prepare('SELECT title, status FROM adventures WHERE discord_thread_id = ?').get(threadId);
+  if (taken) throw new Error(`That thread is already in the panel: "${taken.title}" (${taken.status}).`);
+  const thread = await client.channels.fetch(threadId).catch(() => null);
+  if (!thread) throw new Error('Grimbold cannot find that thread. Check the link, and that he can see the thread.');
+  if (thread.parentId !== channelId()) throw new Error('That is not a thread in the adventures channel.');
+  const { adventure, created } = db.createAdventureFromThread({
+    threadId: thread.id,
+    guildId: thread.guildId,
+    title: stripStatusTag(thread.name),
+    ownerDiscordId: thread.ownerId,
+    dmPlayerId
+  });
+  if (created) await welcomeThread(thread, adventure, announce);
   return adventure;
 }
 
@@ -517,6 +552,7 @@ module.exports = {
   botIdentity,
   unlinkedAdventureThreads,
   linkAdventureThread,
+  addAdventureThread,
   stripStatusTag,
   channelId,
   setClientForTests

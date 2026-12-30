@@ -350,6 +350,36 @@ test('an adventure made in the panel is tied to an open thread later', async () 
   threads.setClientForTests(null);
 });
 
+test('a DM adds a missing thread by its link or ID, however old', async () => {
+  const dm = createPlayer();
+  const other = createPlayer();
+  const make = (id, options) => Object.assign(fakeThread({ ownerId: discordIdOf(dm), createdTimestamp: 1000, ...options }), { id });
+  const byId = new Map([
+    make('151202774278118200', { name: '[ZAMKNIĘTE] Old one' }), make('151202774278118201'), make('151202774278118202'),
+    make('151202774278118203', { parentId: 'other-channel' })
+  ].map(thread => [thread.id, thread]));
+  threads.setClientForTests({ user: { id: 'bot' }, channels: { fetch: async id => { if (!byId.has(id)) throw new Error('Unknown Channel'); return byId.get(id); } } });
+
+  const old = byId.get('151202774278118200');
+  assert.equal(await threads.logAdventureThread(old), null, 'not picked up by itself');
+  const adventure = await threads.addAdventureThread({ thread: ` ${old.id} ` });
+  assert.deepEqual([adventure.title, adventure.status, adventure.dm_player_id, adventure.discord_thread_id], ['Old one', 'active', dm, old.id]);
+  assert.equal(old.joined, true);
+  assert.equal(old.sent.length, 0, 'quiet unless asked');
+  await assert.rejects(threads.addAdventureThread({ thread: old.id }), /already in the panel: "Old one"/);
+
+  const linked = await threads.addAdventureThread({ thread: 'https://discord.com/channels/1413015368590426000/151202774278118201/151202774278118999', dmPlayerId: String(other), announce: true });
+  assert.deepEqual([linked.discord_thread_id, linked.dm_player_id], ['151202774278118201', other], 'a message link works; a chosen DM wins');
+  assert.equal(byId.get('151202774278118201').sent.length, 1);
+  assert.equal((await threads.addAdventureThread({ thread: 'https://discord.com/channels/1413015368590426000/1413015368590426272/threads/151202774278118202' })).discord_thread_id, '151202774278118202');
+
+  await assert.rejects(threads.addAdventureThread({ thread: '151202774278118203' }), /not a thread in the adventures channel/);
+  await assert.rejects(threads.addAdventureThread({ thread: '151202774278118204' }), /cannot find that thread/);
+  await assert.rejects(threads.addAdventureThread({ thread: 'wolves' }), /link or its ID/);
+  threads.setClientForTests(null);
+  await assert.rejects(threads.addAdventureThread({ thread: '151202774278118204' }), /not connected/);
+});
+
 test("an adventure's secrets are for its DM and the Root DM; other admins can take over", () => {
   const dm = createPlayer('admin');
   const otherDm = createPlayer('admin');
