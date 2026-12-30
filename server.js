@@ -1,6 +1,7 @@
 // server.js — Admin panel routes: authentication, form actions (shop, catalog,
 // restock, players, characters, adventures) and the page itself (views/adminPage.js).
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const router = express.Router();
 const { REST, Routes, EmbedBuilder } = require('discord.js');
@@ -65,48 +66,12 @@ router.use((req, res, next) => {
   return req.method === 'POST' ? requireAdmin(req, res, next) : next();
 });
 
-// Client scripts for the admin panel (only files listed here are served).
-const ADMIN_ASSETS = {
-  'character-creator.js': path.join(__dirname, 'public', 'character-creator.js'),
-  'character-vitals.js': path.join(__dirname, 'public', 'character-vitals.js'),
-  'admin.css': path.join(__dirname, 'public', 'admin.css'),
-  'admin-ui.js': path.join(__dirname, 'public', 'admin-ui.js'),
-  'sheet-debug.js': path.join(__dirname, 'public', 'sheet-debug.js'),
-  'character-levelup.js': path.join(__dirname, 'public', 'character-levelup.js'),
-  'character-spells.js': path.join(__dirname, 'public', 'character-spells.js'),
-  'character-magic-items.js': path.join(__dirname, 'public', 'character-magic-items.js'),
-  'character-items.js': path.join(__dirname, 'public', 'character-items.js'),
-  'character-inventory.js': path.join(__dirname, 'public', 'character-inventory.js'),
-  'gift-form.js': path.join(__dirname, 'public', 'gift-form.js'),
-  'character-combat.js': path.join(__dirname, 'public', 'character-combat.js'),
-  'adventure-table.js': path.join(__dirname, 'public', 'adventure-table.js'),
-  'campaigns.js': path.join(__dirname, 'public', 'campaigns.js'),
-  'world-map.js': path.join(__dirname, 'public', 'world-map.js'),
-  'story-threads.js': path.join(__dirname, 'public', 'story-threads.js'),
-  'lineup.js': path.join(__dirname, 'public', 'lineup.js'),
-  'dice.js': path.join(__dirname, 'public', 'dice.js'),
-  'character-purse.js': path.join(__dirname, 'public', 'character-purse.js'),
-  'feature-choices.js': path.join(__dirname, 'public', 'feature-choices.js'),
-  'character-features.js': path.join(__dirname, 'public', 'character-features.js'),
-  'subclass-features.js': path.join(__dirname, 'public', 'subclass-features.js'),
-  'rules-text.js': path.join(__dirname, 'public', 'rules-text.js'),
-  'character-live.js': path.join(__dirname, 'public', 'character-live.js'),
-  'level-log.js': path.join(__dirname, 'public', 'level-log.js'),
-  'sheet-sections.js': path.join(__dirname, 'public', 'sheet-sections.js'),
-  'sheet-mode.js': path.join(__dirname, 'public', 'sheet-mode.js'),
-  'sheet-help.js': path.join(__dirname, 'public', 'sheet-help.js'),
-  'character-proficiencies.js': path.join(__dirname, 'public', 'character-proficiencies.js'),
-  'character-wild-shape.js': path.join(__dirname, 'public', 'character-wild-shape.js'),
-  'character-familiar.js': path.join(__dirname, 'public', 'character-familiar.js'),
-  'auctions.js': path.join(__dirname, 'public', 'auctions.js'),
-  'character-speak.js': path.join(__dirname, 'public', 'character-speak.js'),
-  'discord-editor.js': path.join(__dirname, 'public', 'discord-editor.js'),
-  'discord-preview.js': path.join(__dirname, 'public', 'discord-preview.js'),
-  'npc-voice.js': path.join(__dirname, 'public', 'npc-voice.js'),
-  'post-files.js': path.join(__dirname, 'public', 'post-files.js'),
-  'xmas-banner.js': path.join(__dirname, 'public', 'xmas-banner.js'),
-  'xmas-sprites.png': path.join(__dirname, 'public', 'xmas-sprites.png')
-};
+// Client scripts, styles and images for the admin panel: every such file directly
+// in public/ (nothing else there, and no subfolders), read once at start.
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const ADMIN_ASSETS = Object.fromEntries(fs.readdirSync(PUBLIC_DIR)
+  .filter(name => /\.(js|css|png)$/.test(name))
+  .map(name => [name, path.join(PUBLIC_DIR, name)]));
 router.get('/assets/:file', (req, res) => {
   const file = Object.hasOwn(ADMIN_ASSETS, req.params.file) ? ADMIN_ASSETS[req.params.file] : null;
   if (!file) return res.status(404).send('Not found');
