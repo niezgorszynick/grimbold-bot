@@ -524,7 +524,8 @@ function classResources(classRows, scoreOf) {
   return result;
 }
 
-// Uses that come from feats (the Paths of Villainy). feats: the character's
+// Uses that come from feats: Luck Points and the Paths of Villainy here, the
+// rest in rules/featActions.js. feats: the character's
 // feats (rules/feats.js collectCharacterFeats); same shape as classResources.
 function featResources(feats, classRows, scoreOf) {
   const { featName } = require('./feats');
@@ -570,6 +571,7 @@ function featResources(feats, classRows, scoreOf) {
       text: 'When Soul Siphon consumes a soul: recover spell slots with a combined level of up to 4.', rolls: []
     });
   }
+  result.push(...require('./featActions').featActions(feats, classRows, scoreOf));
   return result;
 }
 

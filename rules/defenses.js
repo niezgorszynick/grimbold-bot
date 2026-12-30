@@ -179,6 +179,9 @@ function featDefenses(feats) {
   for (const name of names) {
     for (const type of featGrants(name).resistances || []) list.push(entry('resistance', type, name));
   }
+  for (const feat of ['Skulker', 'Blind Fighting']) {
+    if (names.has(feat)) list.push(entry('sense', 'Blindsight 10 ft.', feat));
+  }
   if (names.has('Aberrant Anatomy')) list.push(entry('sense', 'Blindsight 15 ft.', 'Aberrant Anatomy'));
   return list;
 }

@@ -171,7 +171,8 @@ function classFeatureLines(classes, vitals) {
     entry.features.forEach(feature => add(feature.name + usesOf(feature.name)));
   }
   // Uses from features named differently in the class table (Channel Divinity, ...).
-  resources.filter(resource => !lines.some(line => line.startsWith(resource.name)))
+  // What feats do without uses stays with the feats.
+  resources.filter(resource => !(resource.feat && !resource.max) && !lines.some(line => line.startsWith(resource.name)))
     .forEach(resource => add(resource.name + usesOf(resource.name)));
   return lines;
 }

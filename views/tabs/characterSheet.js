@@ -390,7 +390,7 @@ module.exports = function renderCharacterSheetTab(ctx) {
             <!-- Features and spells: a third column on wide screens, under the other two below that. -->
             <div class="sheet-col sheet-col-side">
               <section class="sheet-card sheet-features-card" data-collapse="features">
-              <h4>Class Features &amp; Species Traits</h4>
+              <h4>Class Features, Feats &amp; Species Traits</h4>
               <div id="cs_auto_features" class="sheet-auto-features" aria-live="polite"></div>
               <div id="cs_subclass_features" data-character-id="${Number(characterToEdit.id)}" hidden></div>
               <script src="/admin/assets/subclass-features.js" defer></script>
@@ -860,6 +860,7 @@ module.exports = function renderCharacterSheetTab(ctx) {
           const groups = [
             group(classSelect.value || 'Class', [...featureNames, ...extraClassFeatures].map(name => chip(name, textOf(name), 'class:' + name))),
             group('Subclass', subclassChips),
+            group('Feats', (texts.feats || []).map((feat, index) => chip(feat.name, feat.text, 'feat:' + index + feat.name, feat.note))),
             // Book text (species.md) for the saved species; the summary otherwise.
             group(speciesSelect.value || 'Species', (speciesData.traits || []).map(trait => chip(trait.name, (texts.species && texts.species.name === speciesSelect.value && texts.species.traits[trait.name]) || trait.description, 'species:' + trait.name)))
           ].filter(Boolean);

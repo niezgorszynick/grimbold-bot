@@ -387,18 +387,21 @@
     if (!vitals.resources || !vitals.resources.length) return null;
     const rows = vitals.resources.map(resource => {
       const left = resource.max - resource.used;
+      // A feat's entry says which feat, and what kind of action it takes.
+      const action = resource.feat && (String(resource.text).match(/^(Bonus Action|Reaction|Magic action|Utilize action)/) || [])[1];
+      const from = resource.feat ? el('span', { className: 'muted small', text: [resource.source !== resource.name ? resource.source : 'Feat', action].filter(Boolean).join(' · ') }) : null;
       let control;
       // Dice of the feature (Infernal Wound, Hellfire Orb, Soul Siphon, ...).
       const rolls = (resource.rolls || []).length
         ? el('p', { className: 'small vitals-resource-rolls' }, resource.rolls.flatMap((roll, index) => [
           index ? ' · ' : '',
-          el('button', { type: 'button', className: 'roll-link', 'data-roll': 'resource:' + resource.key + ':' + roll.key, title: 'Roll ' + roll.label, text: roll.label + ' ' + roll.formula })
+          el('button', { type: 'button', className: 'roll-link', 'data-roll': 'resource:' + resource.key + ':' + roll.key, title: 'Roll ' + roll.label, text: (resource.feat ? roll.label.replace(resource.name + ': ', '') : roll.label) + ' ' + roll.formula })
         ]))
         : null;
       if (!resource.max) {
         // No uses to count: only what it does, and its dice.
         return el('div', { className: 'vitals-resource' }, [
-          el('div', { className: 'vitals-slot-row' }, [el('span', { className: 'vitals-slot-label' }, [el('strong', { text: resource.name })])]),
+          el('div', { className: 'vitals-slot-row' }, [el('span', { className: 'vitals-slot-label' }, [el('strong', { text: resource.name })]), from]),
           el('p', { className: 'muted small vitals-resource-text sheet-help', text: resource.text }),
           rolls
         ]);
@@ -442,6 +445,7 @@
       return el('div', { className: 'vitals-resource' }, [
         el('div', { className: 'vitals-slot-row' }, [
           el('span', { className: 'vitals-slot-label' }, [el('strong', { text: resource.name })]),
+          from,
           control,
           el('span', { className: 'muted small', text: left + ' / ' + resource.max + ' left' })
         ]),
@@ -453,7 +457,7 @@
       ]);
     });
     return el('div', { className: 'vitals-slots vitals-resources' }, [
-      el('h5', { text: 'Class Features' }),
+      el('h5', { text: vitals.resources.some(resource => resource.feat) ? 'Class Features & Feats' : 'Class Features' }),
       el('p', { className: 'muted small sheet-help', text: 'Tick a box to spend a use; rests bring them back.' }),
       ...rows
     ]);

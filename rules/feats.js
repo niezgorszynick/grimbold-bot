@@ -265,6 +265,25 @@ function collectCharacterFeats(sheetData) {
   ];
 }
 
+// Every feat on a sheet with its text (rules/content/feats.md; '' without it),
+// for the feature chips: [{ name, note, text }]. Ability Score Improvements
+// are not listed; note: what was chosen with the feat.
+function characterFeatTexts(sheetData) {
+  const texts = require('./content').loadContent('feats');
+  const ABILITY = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+  return collectCharacterFeats(sheetData).map(feat => {
+    const name = featName(feat);
+    if (!name || name === 'Ability Score Improvement') return null;
+    const chosen = typeof feat === 'string' ? {} : feat;
+    const note = [
+      chosen.spellList && `${chosen.spellList} spell list`,
+      ABILITY[chosen.ability] && `+1 ${ABILITY[chosen.ability]}`,
+      ABILITY[chosen.spellAbility] && `cast with ${ABILITY[chosen.spellAbility]}`
+    ].filter(Boolean).join(' · ');
+    return { name, note, text: (texts[name] && texts[name].description) || '' };
+  }).filter(Boolean);
+}
+
 function hpPerLevelFromFeats(feats = []) {
   return feats.reduce((total, feat) => total + (featGrants(feat).hpPerLevel || 0), 0);
 }
@@ -291,6 +310,7 @@ module.exports = {
   featData,
   featGrants,
   collectCharacterFeats,
+  characterFeatTexts,
   hpPerLevelFromFeats,
   hpFlatFromFeats
 };
