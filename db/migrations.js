@@ -1833,6 +1833,11 @@ const MIGRATIONS = [
       add.run('Drow', 'violet', 'The dark elves of the Underdark: their houses, their schemes and their goddess Lolth.', 1);
       add.run('Moander', 'moss', 'The Darkbringer, god of rot and corruption, and everything his decay has touched.', 2);
     }
+  },
+  {
+    version: 71,
+    name: "Catalog items that carried another item's description (or a chatbot's reply) get their own",
+    up: db => { require('./catalogTextFixes').fixCatalogTexts(db); }
   }
 ];
 
