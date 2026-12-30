@@ -64,7 +64,7 @@ function lootLine(adventure) {
   if (!rows.some(row => row.gold_cp > 0)) return '';
   const same = rows.every(row => row.gold_cp === rows[0].gold_cp);
   const coin = same ? `**${formatCp(rows[0].gold_cp)}** each` : rows.map(row => `${row.name} **${formatCp(row.gold_cp)}**`).join(', ');
-  const dm = Number(adventure.dm_gold_cp) > 0 ? ", and the DM's share set aside" : '';
+  const dm = Number(adventure.dm_gold_cp) > 0 ? ", and the DM's own set aside" : '';
   return `\n💰 *He counts the coin onto the table:* ${coin}${dm}.`;
 }
 

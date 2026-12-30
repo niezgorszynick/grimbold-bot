@@ -1873,6 +1873,21 @@ const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS character_level_log_character ON character_level_log (character_id);
       `);
     }
+  },
+  {
+    // DMs get 200 gp for every finished adventure (db/adventureLoot.js); those
+    // already finished are brought up to it, into their DM gold banks. A share
+    // given since migration 69 counts towards it, and a bigger one stays.
+    version: 74,
+    up(db) {
+      const dm = 'COALESCE(a.dm_player_id, (SELECT c.player_id FROM characters c WHERE c.id = a.dm_character_id))';
+      const short = db.prepare(`SELECT a.id, 20000 - a.dm_gold_cp AS missing, ${dm} AS player_id FROM adventures a
+        WHERE a.status = 'completed' AND a.dm_gold_cp < 20000 AND ${dm} IS NOT NULL`).all();
+      for (const row of short) {
+        db.prepare('UPDATE players SET dm_gold_cp = dm_gold_cp + ? WHERE id = ?').run(row.missing, row.player_id);
+        db.prepare('UPDATE adventures SET dm_gold_cp = 20000 WHERE id = ?').run(row.id);
+      }
+    }
   }
 ];
 

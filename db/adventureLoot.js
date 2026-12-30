@@ -1,7 +1,8 @@
 // db/adventureLoot.js — Loot when an adventure finishes: gold for each party
-// member, items handed to them, and the DM's share of the gold. The DM gets
-// one party member's base amount, to split across their own characters (not
-// ones in the party); the rest goes to their DM gold bank, to hand out later.
+// member, items handed to them, and gold for the DM. The DM gets 200 gp for
+// every finished adventure, or the amount chosen when finishing it, to split
+// across their own characters (not ones in the party); the rest goes to their
+// DM gold bank, to hand out later.
 // Loot is final: editing or deleting the adventure later does not take it back.
 
 'use strict';
@@ -12,6 +13,8 @@ const { formatCp } = require('../currency');
 // At most a million gold per character per adventure: a typo guard, not a rule.
 const MAX_GOLD_CP = 100000000;
 const MAX_ITEMS = 50;
+// What a DM gets for a finished adventure unless another amount is given.
+const DM_GOLD_CP = 20000;
 const ITEM_KINDS = ['catalog', 'magic', 'custom'];
 
 function cleanCp(value, label) {
@@ -20,10 +23,21 @@ function cleanCp(value, label) {
   return cp;
 }
 
-// loot: { gold: { each, characters: { [id]: cp } }, dmGold: [{ characterId, cp }],
+// The DM's gold for an adventure, in cp: as given, else the usual 200 gp.
+function dmGoldFor(value) {
+  return value === undefined || value === null || value === '' ? DM_GOLD_CP : cleanCp(value, "The DM's gold");
+}
+
+// Puts a DM's gold for a finished adventure in their bank (one recorded by hand).
+function bankDmGold({ adventureId, playerId, cp }) {
+  db.prepare('UPDATE players SET dm_gold_cp = dm_gold_cp + ? WHERE id = ?').run(cp, playerId);
+  db.prepare('UPDATE adventures SET dm_gold_cp = ? WHERE id = ?').run(cp, adventureId);
+}
+
+// loot: { gold: { each, dm, characters: { [id]: cp } }, dmGold: [{ characterId, cp }],
 // items: [{ characterId, kind, catalogId | name, variant, description, quantity }] }.
 // Checks everything before anything is given. party: character ids;
-// dmPlayerId: who gets the DM's share (none if the DM has no panel account).
+// gold.dm: the DM's gold, dmGold: where it goes. dmPlayerId: who gets it (none if the DM has no panel account).
 function planLoot({ loot, party, dmPlayerId }) {
   const source = loot && typeof loot === 'object' ? loot : {};
   const gold = source.gold && typeof source.gold === 'object' ? source.gold : {};
@@ -39,8 +53,7 @@ function planLoot({ loot, party, dmPlayerId }) {
     cp: Object.prototype.hasOwnProperty.call(overrides, String(id)) ? cleanCp(overrides[id], `Gold for ${names.get(id)}`) : each
   }));
 
-  // The DM's share: the base amount, the same as one party member.
-  const share = dmPlayerId ? each : 0;
+  const share = dmPlayerId ? dmGoldFor(gold.dm) : 0;
   const allocations = [];
   for (const entry of Array.isArray(source.dmGold) ? source.dmGold : []) {
     const cp = cleanCp(entry && entry.cp, "The DM's gold");
@@ -55,7 +68,7 @@ function planLoot({ loot, party, dmPlayerId }) {
     else allocations.push({ characterId: character.id, cp });
   }
   const allocated = allocations.reduce((sum, row) => sum + row.cp, 0);
-  if (allocated > share) throw new Error(`The DM's share is ${formatCp(share)}; ${formatCp(allocated)} is more than that.`);
+  if (allocated > share) throw new Error(`The DM's gold is ${formatCp(share)}; ${formatCp(allocated)} is more than that.`);
 
   const items = (Array.isArray(source.items) ? source.items : []).map(item => {
     const entry = item && typeof item === 'object' ? item : {};
@@ -140,19 +153,21 @@ function getDmGoldBank(playerId) {
 
 // The banks with gold in them: every one for the Root DM, else only the user's own.
 function listDmGoldBanks(user) {
-  if (!user || user.role !== 'admin') return [];
-  if (Number(user.id) === 0) {
+  if (!user) return [];
+  if (user.role === 'admin' && Number(user.id) === 0) {
     return db.prepare('SELECT id FROM players WHERE dm_gold_cp > 0 ORDER BY discord_tag COLLATE NOCASE').all().map(row => getDmGoldBank(row.id));
   }
   const own = getDmGoldBank(user.id);
-  return own ? [own] : [];
+  // Players can run adventures too: theirs shows once there is gold in it.
+  return own && (user.role === 'admin' || own.cp > 0) ? [own] : [];
 }
 
 // Hands banked DM gold to one of the DM's own characters (the DM, or the Root DM).
 function spendDmGold({ playerId, characterId, cp, user }) {
   return db.transaction(() => {
     const owner = Number(playerId);
-    if (!user || user.role !== 'admin' || (Number(user.id) !== 0 && Number(user.id) !== owner)) throw new Error('Forbidden.');
+    const isRoot = user && user.role === 'admin' && Number(user.id) === 0;
+    if (!user || (!isRoot && Number(user.id) !== owner)) throw new Error('Forbidden.');
     const player = db.prepare('SELECT id, dm_gold_cp FROM players WHERE id = ?').get(owner);
     if (!player) throw new Error('Player not found.');
     const amount = cleanCp(cp, 'Gold');
@@ -167,4 +182,4 @@ function spendDmGold({ playerId, characterId, cp, user }) {
   })();
 }
 
-module.exports = { planLoot, giveLoot, getDmGoldBank, listDmGoldBanks, spendDmGold, MAX_LOOT_GOLD_CP: MAX_GOLD_CP };
+module.exports = { DM_GOLD_CP, dmGoldFor, bankDmGold, planLoot, giveLoot, getDmGoldBank, listDmGoldBanks, spendDmGold, MAX_LOOT_GOLD_CP: MAX_GOLD_CP };

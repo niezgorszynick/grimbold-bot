@@ -57,6 +57,8 @@ router.use((req, res, next) => {
   if (req.path.startsWith('/legends/')) {
     return db.canEditLegends(req.session.user) ? next() : res.status(403).send('Forbidden.');
   }
+  // DM gold: players who run adventures hand out their own (db/adventureLoot.js checks).
+  if (req.method === 'POST' && req.path === '/adventures/dm-gold') return next();
   // Shop managers (players on the Root DM's list) run the catalog, the restock
   // and the shelf as DMs do.
   if (req.method === 'POST' && SHOP_MANAGER_POSTS.some(pattern => pattern.test(req.path)) && db.canManageShop(req.session.user)) return next();
@@ -892,7 +894,7 @@ router.post('/players/assign-dm-point', (req, res) => {
 // POST: record a finished adventure and award XP / DM point
 router.post('/adventures/add', (req, res) => {
   try {
-    const { title, description, xp_awarded, dm_player_id, dm_character_id, character_ids } = req.body;
+    const { title, description, xp_awarded, dm_player_id, dm_character_id, character_ids, dm_gold_gp } = req.body;
     
     // HTML checkboxes send a string (one checked) or an array (several)
     let assignedCharIds = [];
@@ -906,7 +908,8 @@ router.post('/adventures/add', (req, res) => {
       xp_awarded,
       dm_player_id: dm_player_id ? parseInt(dm_player_id, 10) : null,
       dm_character_id: dm_character_id ? parseInt(dm_character_id, 10) : null,
-      character_ids: assignedCharIds
+      character_ids: assignedCharIds,
+      dm_gold_cp: String(dm_gold_gp ?? '').trim() ? require('./currency').parseGpToCp(String(dm_gold_gp).replace(',', '.')) : undefined
     });
 
     res.redirect('/admin?tab=adventures&status=adventure_recorded');

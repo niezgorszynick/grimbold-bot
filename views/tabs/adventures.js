@@ -109,16 +109,15 @@ function renderActiveAdventures({ isAdmin, currentUser, allPlayers }) {
     </div>`;
 }
 
-// The DM gold bank: each DM's share of adventure gold not yet handed to one of
-// their characters. Their own for a DM; every bank with gold for the Root DM.
-function renderDmGoldBanks({ isAdmin, currentUser }) {
-  if (!isAdmin) return '';
+// The DM gold bank: each DM's gold for finished adventures not yet handed to
+// one of their characters. Their own for whoever ran one; every bank with gold for the Root DM.
+function renderDmGoldBanks({ currentUser }) {
   const banks = db.listDmGoldBanks(currentUser).filter(bank => bank.cp > 0);
   if (!banks.length) return '';
   return `
     <div class="card">
       <h3>💰 DM gold bank</h3>
-      <p class="muted small">Your share of the gold from adventures you ran, not yet given to one of your characters. Hand out as much as you like, whenever you like.</p>
+      <p class="muted small">Gold for the adventures you ran (${escapeHtml(formatCp(db.DM_GOLD_CP))} each, unless you chose another amount), not yet given to your characters. Hand out as much as you like, whenever you like.</p>
       ${banks.map(bank => `
         <form method="POST" action="/admin/adventures/dm-gold" class="table-filter">
           <input type="hidden" name="player_id" value="${bank.playerId}">
@@ -214,7 +213,7 @@ module.exports = function renderAdventuresTab(ctx) {
 
   contentHtml = `
     ${renderActiveAdventures({ isAdmin, currentUser, allPlayers })}
-    ${renderDmGoldBanks({ isAdmin, currentUser })}
+    ${renderDmGoldBanks({ currentUser })}
     <div class="adventure-layout" style="${isAdmin ? '' : 'grid-template-columns: minmax(0, 1fr);'}">
       
       ${isAdmin ? `
@@ -256,6 +255,12 @@ module.exports = function renderAdventuresTab(ctx) {
                 </select>
                 <small style="display: block; color: #949ba4; margin-top: 4px;">The DM gets the same XP as the party, and at least 1 even for a 0 XP adventure. Choose one of the DM's characters to give it to directly, or leave empty to bank it as DM points (1 point = 1 XP) with the selected host.</small>
               </div>
+
+              ${editingAdventure ? '' : `<div style="margin-bottom: 10px;">
+                <label>DM gold (gp):</label><br>
+                <input type="text" name="dm_gold_gp" inputmode="decimal" value="${db.DM_GOLD_CP / 100}" required style="width: 100%; margin-top: 4px;">
+                <small style="display: block; color: #949ba4; margin-top: 4px;">Goes to the host's DM gold bank, to hand out to their characters. Change it if this adventure should give more or less.</small>
+              </div>`}
 
               <div style="margin-bottom: 10px;">
                 <label>Session Summary / Notes:</label><br>

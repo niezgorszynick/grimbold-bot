@@ -317,7 +317,7 @@ function setPartyMember({ adventureId, user, characterId, inParty }) {
 
 // Awards the adventure XP to the party and the same XP to the DM: to one of the
 // DM's own characters, or +1 DM point banked with the DM. loot (optional):
-// gold and items for the party and the DM's share of the gold (db/adventureLoot.js).
+// gold and items for the party and the DM's gold, 200 gp unless given (db/adventureLoot.js).
 function finishAdventure({ adventureId, user, xp, dmCharacterId, notes, title, loot }) {
   return db.transaction(() => {
     const adventure = loadAdventure(adventureId);

@@ -67,7 +67,8 @@
   async function act(path, body, success) {
     try {
       const result = await api(path, body);
-      if (result && result.party) data = result;
+      // A whole table, not the finish's reply (its party is a number).
+      if (result && Array.isArray(result.party)) data = result;
       message = typeof success === 'function' ? success(result) : (success || '');
       isError = false;
       return result;
@@ -1598,7 +1599,7 @@
   function startFinishing() {
     finishDraft = {
       xp: String(data.adventure.xp ?? 1), title: data.adventure.title, notes: data.adventure.notes || '', reward: '',
-      each: '', gold: {}, dmGold: {}, items: [], add: { kind: 'catalog', name: '', variant: '', quantity: '1', description: '', characterId: '' }
+      each: '', dm: '200', gold: {}, dmGold: {}, items: [], add: { kind: 'catalog', name: '', variant: '', quantity: '1', description: '', characterId: '' }
     };
     finishing = true;
     loadLootLists();
@@ -1649,7 +1650,6 @@
     };
 
     // Gold for each party member: the base amount, or their own.
-    const share = el('span', { className: 'small' });
     const memberInputs = party.map(member => {
       const own = Object.prototype.hasOwnProperty.call(draft.gold, member.id);
       const input = gpInput(own ? draft.gold[member.id] : draft.each, 'Gold for ' + member.name, value => { draft.gold[member.id] = value; update(); });
@@ -1664,20 +1664,20 @@
       update();
     });
 
-    // The DM's share: the base amount, split across their characters; the rest is banked.
+    // The DM's gold: 200 gp unless changed, split across their characters; the rest is banked.
     const dmLinked = Boolean(data.adventure.dmPlayerId);
     const dmInputs = (data.dmCharacters || []).map(character => ({
       character,
       input: gpInput(draft.dmGold[character.id] || '', 'DM gold for ' + character.name, value => { draft.dmGold[character.id] = value; update(); })
     }));
+    const dmTotal = gpInput(draft.dm, 'Gold for the DM (gp)', value => { draft.dm = value; update(); });
     const bankLine = el('p', { className: 'small muted' });
     function update() {
-      const shareCp = gpToCp(draft.each) || 0;
-      share.textContent = dmLinked ? "DM's share: " + cpText(shareCp) : 'No DM share (DM not linked to a player)';
+      const shareCp = gpToCp(draft.dm) || 0;
       const given = Object.values(draft.dmGold).reduce((sum, value) => sum + (gpToCp(value) || 0), 0);
       const left = shareCp - given;
-      bankLine.textContent = !dmLinked ? '' : left < 0
-        ? '⚠ That is ' + cpText(-left) + ' more than the share.'
+      bankLine.textContent = !dmLinked ? 'No gold for the DM: the DM is not linked to a player.' : left < 0
+        ? '⚠ That is ' + cpText(-left) + ' more than the DM\'s gold.'
         : left ? cpText(left) + ' goes to ' + (data.adventure.dm || 'the DM') + "'s DM gold bank, to hand out later." : 'Nothing left for the bank.';
       bankLine.classList.toggle('is-error', left < 0);
     }
@@ -1731,10 +1731,14 @@
 
     return el('div', { className: 'adventure-loot' }, [
       el('h5', { text: '💰 Loot' }),
-      el('div', { className: 'table-filter' }, [el('label', { className: 'table-filter-level' }, ['Gold each (gp) ', each]), share]),
+      el('div', { className: 'table-filter' }, [el('label', { className: 'table-filter-level' }, ['Gold each (gp) ', each])]),
       party.length ? el('div', { className: 'loot-members' }, memberInputs.map(row => el('label', { className: 'small' }, [row.member.name + ' ', row.input]))) : null,
+      dmLinked ? el('div', { className: 'table-filter' }, [
+        el('label', { className: 'table-filter-level' }, ['Gold for the DM (gp) ', dmTotal]),
+        el('span', { className: 'small muted', text: '200 gp per adventure. Change it if this one should give more or less.' })
+      ]) : null,
       dmLinked && dmInputs.length ? el('div', { className: 'loot-members' }, [
-        el('span', { className: 'small muted', text: "DM's share to:" }),
+        el('span', { className: 'small muted', text: 'Give it to:' }),
         ...dmInputs.map(row => el('label', { className: 'small' }, [row.character.name + ' ', row.input]))
       ]) : null,
       bankLine,
@@ -1779,6 +1783,8 @@
       const fail = text => { message = text; isError = true; render(); };
       const each = gpToCp(draft.each);
       if (each === null) return fail('Gold each: an amount in gp, like 25 or 12.5.');
+      const dm = String(draft.dm).trim() ? gpToCp(draft.dm) : null;
+      if (data.adventure.dmPlayerId && dm === null) return fail('Gold for the DM: an amount in gp, like 200 (or 0 for none).');
       const characters = {};
       for (const [id, value] of Object.entries(draft.gold)) {
         if (!partyIds.includes(Number(id))) continue;
@@ -1797,13 +1803,14 @@
       const partyGold = partyIds.reduce((sum, id) => sum + goldOf(id), 0);
       if (Number(draft.xp) === 0 && !window.confirm(ZERO_XP_QUESTION)) return;
       const lines = ['Finish "' + draft.title + '"? ' + count + ' character' + (count === 1 ? '' : 's') + ' get ' + draft.xp + ' XP each.'];
-      if (partyGold) lines.push('Gold: ' + cpText(partyGold) + ' for the party' + (data.adventure.dmPlayerId ? ', ' + cpText(each) + ' for the DM.' : '.'));
+      if (partyGold) lines.push('Gold: ' + cpText(partyGold) + ' for the party.');
+      if (data.adventure.dmPlayerId) lines.push('Gold for the DM' + (data.adventure.dm ? ' (' + data.adventure.dm + ')' : '') + ': ' + cpText(dm) + '.');
       if (items.length) lines.push(items.length + ' item' + (items.length === 1 ? '' : 's') + ' handed out.');
-      if (partyGold || items.length) lines.push('Gold and items stay given, even if the adventure is edited later.');
+      if (partyGold || items.length || dm) lines.push('Gold and items stay given, even if the adventure is edited later.');
       if (!window.confirm(lines.join('\n'))) return;
       const result = await act('/finish', {
         xp: Number(draft.xp), dmCharacterId: draft.reward ? Number(draft.reward) : null, notes: draft.notes, title: draft.title,
-        loot: { gold: { each, characters }, dmGold, items: items.map(({ label, ...item }) => item) }
+        loot: { gold: { each, dm, characters }, dmGold, items: items.map(({ label, ...item }) => item) }
       }, res => 'Adventure finished: ' + res.party + ' character(s) got ' + res.xp + ' XP' +
         (res.loot && res.loot.gold ? ', ' + res.loot.gold + ' purse(s) filled' : '') +
         (res.loot && res.loot.items ? ', ' + res.loot.items + ' item(s) given' : '') +

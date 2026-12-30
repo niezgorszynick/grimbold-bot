@@ -166,6 +166,11 @@ module.exports = {
         SET title = ?, description = ?, xp_awarded = ?, dm_player_id = ?, dm_character_id = ?, dm_reward_xp = ?
         WHERE id = ?
       `).run(title, description || '', newXp, newDmPlayerId, newDmCharId, dmRewardXp, advId);
+      // A DM named only now gets the usual gold. Gold once given stays where it is.
+      if (!oldDmPlayerId && newDmPlayerId && !oldAdv.dm_gold_cp) {
+        const { bankDmGold, DM_GOLD_CP } = require('./adventureLoot');
+        bankDmGold({ adventureId: advId, playerId: newDmPlayerId, cp: DM_GOLD_CP });
+      }
     });
 
     return run();
@@ -260,7 +265,8 @@ module.exports = {
     WHERE a.status = 'completed'
     ORDER BY COALESCE(a.completed_at, a.created_at) DESC
   `).all(),
-recordAdventure: ({ title, description, xp_awarded, dm_player_id, dm_character_id, character_ids }) => {
+// dm_gold_cp: the DM's gold, banked for them; 200 gp unless given.
+recordAdventure: ({ title, description, xp_awarded, dm_player_id, dm_character_id, character_ids, dm_gold_cp }) => {
     const run = db.transaction(() => {
       const xp = xpOrOne(xp_awarded);
       const targetDmCharId = dm_character_id ? Number(dm_character_id) : null;
@@ -292,6 +298,10 @@ recordAdventure: ({ title, description, xp_awarded, dm_player_id, dm_character_i
       // DM reward: the adventure's XP (at least 1), to a character or banked as DM points.
       const dmRewardXp = giveDmReward({ dmCharacterId: targetDmCharId, dmPlayerId: targetDmPlayerId, xp: dmRewardFor(xp) });
       db.prepare('UPDATE adventures SET dm_reward_xp = ? WHERE id = ?').run(dmRewardXp, adventureId);
+      if (targetDmPlayerId) {
+        const { bankDmGold, dmGoldFor } = require('./adventureLoot');
+        bankDmGold({ adventureId, playerId: targetDmPlayerId, cp: dmGoldFor(dm_gold_cp) });
+      }
 
       return adventureId;
     });
