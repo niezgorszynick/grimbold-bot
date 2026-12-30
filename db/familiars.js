@@ -5,6 +5,9 @@
 // cast again. Used by the sheet's familiar card, the dice (db/dice.js), the
 // adventure table (db/roster.js) and the fights (db/encounters.js).
 //
+// Find Steed's Otherworldly Steed (rules/steed.js) is kept in the same row: a
+// character has a familiar or a steed here, one at a time.
+//
 // Casting Find Familiar (action 'summon') doesn't spend a spell slot here:
 // the hour-long ritual or the free cast is the player's to note.
 //
@@ -85,6 +88,7 @@ function familiarState(character, sheetData = readSheet(character.sheet_data)) {
     anyForm: Boolean(row && row.any_form),
     hp: block ? { current: hpCurrent, max: hpMax, temp: row.hp_temp || 0 } : null,
     block,
+    isSteed: Boolean(block && block.steed),
     missing: Boolean(form && !block)
   };
 }
@@ -134,6 +138,7 @@ function view(character, user) {
     canEdit: isAdmin || character.player_id === Number(user && user.id),
     forms: rules.familiarForms(state.rules, { anyForm: state.anyForm }),
     types: rules.familiarTypes(state.rules),
+    steedTypes: rules.FAMILIAR_TYPES,
     elementalTypes: state.rules.elemental ? rules.ELEMENTAL_TYPES : [],
     otherworldlyTypes: state.rules.otherworldly ? rules.OTHERWORLDLY_TYPES : [],
     chainMasterMoves: state.rules.chainMaster ? rules.CHAIN_MASTER_MOVES : []
@@ -225,17 +230,21 @@ function changeCharacterFamiliar({ id, user, change = {} }) {
 
     const sheetData = readSheet(character.sheet_data);
     const state = familiarState(character, sheetData);
-    if (!state) throw new Error(`${character.name} has no way to cast Find Familiar.`);
+    if (!state) throw new Error(`${character.name} has no way to cast Find Familiar or Find Steed.`);
 
     if (action === 'summon') {
-      const form = String(change.form || state.form || '').trim();
+      const form = String(change.form || state.form || (state.rules.steedOnly ? rules.STEED_FORM : '')).trim();
+      const steed = rules.isSteed(form);
       if (!form) throw new Error('Choose a form for the familiar.');
       const problem = rules.familiarFormProblem(form, state.rules, { anyForm: state.anyForm });
       if (problem) throw new Error(problem);
-      const creatureType = state.rules.wildCompanionOnly ? 'Fey' : String(change.creatureType || state.creatureType || 'Fey');
-      const types = rules.familiarTypes(state.rules);
-      if (!types.includes(creatureType)) throw new Error(`A familiar is a ${types.join(', ').replace(/, ([^,]*)$/, ' or $1')}.`);
+      const creatureType = steed ? String(change.creatureType || state.creatureType || 'Celestial') : state.rules.wildCompanionOnly ? 'Fey' : String(change.creatureType || state.creatureType || 'Fey');
+      const types = rules.familiarTypes(state.rules, form);
+      if (!types.includes(creatureType)) throw new Error(`A ${steed ? 'steed' : 'familiar'} is a ${types.join(', ').replace(/, ([^,]*)$/, ' or $1')}.`);
       const options = rules.cleanFamiliarOptions({ ...state.options, ...(change.options || {}) }, state.rules);
+      if (steed && change.options && change.options.steedLevel && !rules.cleanSteedLevel(change.options.steedLevel, state.rules.steed)) {
+        throw new Error(`Cast Find Steed at level ${rules.MIN_STEED_LEVEL}${state.rules.steed && state.rules.steed.maxLevel > rules.MIN_STEED_LEVEL ? `–${state.rules.steed.maxLevel}` : ''}.`);
+      }
       const name = change.name === undefined ? row.name : cleanName(change.name);
       const block = rules.familiarBlock(form, state.rules, { name, creatureType, options });
       update(row.id, {
@@ -249,13 +258,13 @@ function changeCharacterFamiliar({ id, user, change = {} }) {
       if (change.options !== undefined) fields.options = JSON.stringify(rules.cleanFamiliarOptions({ ...state.options, ...change.options }, state.rules));
       update(row.id, fields);
     } else {
-      if (!state.form) throw new Error('Cast Find Familiar first.');
+      if (!state.form) throw new Error(`Cast ${state.rules.steedOnly ? 'Find Steed' : 'Find Familiar'} first.`);
       if (action === 'dismiss') {
         if (state.status !== 'active') throw new Error(`${state.name} is not here to dismiss.`);
         update(row.id, { status: 'dismissed' });
         events.push('dismissed');
       } else if (action === 'recall') {
-        if (state.status !== 'dismissed') throw new Error(state.status === 'gone' ? `${state.name} is gone: cast Find Familiar again.` : `${state.name} is already here.`);
+        if (state.status !== 'dismissed') throw new Error(state.status === 'gone' ? `${state.name} is gone: cast ${state.isSteed ? 'Find Steed' : 'Find Familiar'} again.` : `${state.name} is already here.`);
         update(row.id, { status: 'active' });
         events.push('recalled');
       } else if (action === 'release') {
@@ -290,7 +299,7 @@ function changeFamiliarHpById(companionId, action, amount) {
 // A Long Rest: a familiar from Wild Companion alone leaves.
 function familiarAfterLongRest(character) {
   const state = familiarState(character);
-  if (!state || !state.rules.wildCompanionOnly || state.status === 'gone') return false;
+  if (!state || state.isSteed || !state.rules.wildCompanionOnly || state.status === 'gone') return false;
   update(state.id, { status: 'gone' });
   db.prepare('DELETE FROM encounter_combatants WHERE companion_id = ?').run(state.id);
   return true;

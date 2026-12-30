@@ -259,9 +259,11 @@ function rollOptions(character) {
     for (const option of rules.creatureRollOptions(familiar.block).values()) {
       const attackRoll = option.id.startsWith('actions:') || option.id.startsWith('bonusActions:') || option.id.startsWith('reactions:');
       if (attackRoll && !familiar.block.canAttack) continue;
+      // A steed shares its rider's initiative (rollForCharacter records it).
+      if (option.kind === 'initiative' && familiar.isSteed) continue;
       add(`familiar:${option.id}`, `${name}: ${option.label}`.slice(0, MAX_LABEL), option.formula, option.kind, { companionId: familiar.id });
     }
-    for (const entry of familiar.block.reactions) {
+    for (const entry of [...familiar.block.bonusActions, ...familiar.block.reactions]) {
       if (entry.roll) add(entry.roll.id, `${name}: ${entry.name.replace(/ \(.*\)$/, '')} (${entry.roll.type})`.slice(0, MAX_LABEL), entry.roll.formula, 'damage');
     }
   }
@@ -467,6 +469,8 @@ function rollForCharacter({ characterId, user, request = {} }) {
     require('./encounters').recordFamiliarInitiative(option.companionId, character.id, result.total);
   } else if (option.kind === 'initiative') {
     require('./encounters').recordInitiativeRoll(character.id, result.total);
+    const companion = activeFamiliar(character, readSheet(character.sheet_data));
+    if (companion && companion.isSteed) require('./encounters').recordFamiliarInitiative(companion.id, character.id, result.total);
     // A running skill challenge's turn order too.
     require('./skillChallenges').recordChallengeInitiative(character.id, result.total);
   }

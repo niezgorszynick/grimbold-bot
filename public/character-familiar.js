@@ -1,5 +1,5 @@
 // public/character-familiar.js — "Familiar" card on the sheet of a character
-// who can cast Find Familiar (or was given a familiar by the DM): cast it
+// who can cast Find Familiar or Find Steed (or was given a familiar by the DM): cast it
 // (form, name, Celestial / Fey / Fiend, feat choices), its own Hit Points,
 // dismiss / recall / release, and its stat block, whose numbers roll
 // (public/dice.js; ids "familiar:..."). Its initiative goes to its own row in
@@ -46,12 +46,16 @@
     return result;
   }
 
+  // What brings the companion back: the steed's spell or the familiar's.
+  const spellName = () => (view && (view.isSteed || (view.rules && view.rules.steedOnly && !view.anyForm)) ? 'Find Steed' : 'Find Familiar');
+  const noun = () => (spellName() === 'Find Steed' ? 'steed' : 'familiar');
+
   const EVENTS = {
     summoned: name => name + ' answers the call.',
     reshaped: name => name + ' takes its new form.',
     dismissed: name => name + ' slips into its pocket dimension.',
     recalled: name => name + ' is back.',
-    released: name => name + ' is gone for good (until you cast Find Familiar again).',
+    released: name => name + ' is gone for good (until you cast ' + spellName() + ' again).',
     vanished: name => name + ' drops to 0 HP and disappears.',
     petSet: () => 'Pet saved.',
     petRemoved: () => 'Pet removed.'
@@ -61,7 +65,7 @@
     try {
       const result = await request('POST', payload);
       view = result.familiar;
-      const name = view.name || (view.form ? view.form : 'Your familiar');
+      const name = view.name || (view.form ? view.form : 'Your ' + noun());
       const events = (result.events || []).map(event => EVENTS[event] ? EVENTS[event](name) : '').filter(Boolean);
       message = events.join(' ') || success || '';
       isError = false;
@@ -102,7 +106,7 @@
       el('p', { className: 'muted small', text: block.typeLine + (block.hpBonus ? ' · +' + block.hpBonus + ' HP from Familiar Friend' : '') }),
       el('div', { className: 'beast-stats' }, [
         el('div', {}, [el('small', { text: 'AC' }), el('strong', { text: String(block.armorClass ?? '—') })]),
-        el('div', {}, [el('small', { text: 'Initiative' }), roll('initiative', signed(block.initiative), 'Roll its initiative (it joins a running fight)')]),
+        el('div', {}, [el('small', { text: 'Initiative' }), block.steed ? el('span', { text: 'Yours', title: "It shares its rider's initiative" }) : roll('initiative', signed(block.initiative), 'Roll its initiative (it joins a running fight)')]),
         el('div', {}, [el('small', { text: 'Speed' }), el('span', { text: block.speed })]),
         el('div', {}, [el('small', { text: 'Passive Perception' }), el('span', { text: String(10 + perception) })])
       ]),
@@ -145,11 +149,18 @@
     view.forms.forEach(form => { (groups[form.group] = groups[form.group] || []).push(form); });
     Object.entries(groups).forEach(([group, forms]) => {
       const optgroup = el('optgroup', { label: group });
-      forms.forEach(form => optgroup.append(el('option', { value: form.name, text: form.name + ' · ' + form.size + (form.type !== 'Beast' ? ' ' + form.type : '') + ' · CR ' + form.crText, selected: form.name === view.form ? true : null })));
+      forms.forEach(form => optgroup.append(el('option', { value: form.name, text: form.name + ' · ' + form.size + (form.type !== 'Beast' ? ' ' + form.type : '') + (form.steed ? '' : ' · CR ' + form.crText), selected: form.name === view.form ? true : null })));
       formSelect.append(optgroup);
     });
     const name = el('input', { type: 'text', maxlength: '60', placeholder: 'Name (optional)', value: view.name && view.name !== view.form ? view.name : '', 'aria-label': 'Familiar name' });
-    const type = select(view.types, view.creatureType || 'Fey', 'Creature type');
+    let type = null;
+    const typeSpot = el('span', { className: 'familiar-type' });
+    // Find Steed: the level it is cast at sets its AC, HP, damage and flight.
+    const steed = view.rules.steed;
+    const levels = Array.from({ length: (steed ? steed.maxLevel : 9) - 1 }, (_, index) => index + 2);
+    const level = select(levels.map(n => ({ value: String(n), text: 'Level ' + n + ' · AC ' + (10 + n) + ', ' + (5 + 10 * n) + ' HP' + (n >= 4 ? ', flies' : '') })),
+      String((view.isSteed && view.block.steedLevel) || 2), 'Find Steed spell level');
+    const isSteed = () => view.forms.some(form => form.steed && form.name === formSelect.value);
     const extra = [];
     const options = {};
     if (view.elementalTypes.length) {
@@ -168,20 +179,41 @@
       options.chainMasterMove = () => pick.value || null;
     }
     const cast = el('button', {
-      type: 'button', className: 'btn btn-small btn-green', text: '✨ Cast Find Familiar',
+      type: 'button', className: 'btn btn-small btn-green',
       onclick: () => act({
         action: 'summon', form: formSelect.value, name: name.value, creatureType: type.value,
-        options: Object.fromEntries(Object.entries(options).map(([key, read]) => [key, read()]))
+        options: isSteed() ? { steedLevel: Number(level.value) } : Object.fromEntries(Object.entries(options).map(([key, read]) => [key, read()]))
       })
     });
-    return el('div', { className: 'spell-picker familiar-cast' }, [
-      el('p', { className: 'muted small', text: 'Find Familiar: 1 hour, or 10 minutes longer as a Ritual' +
+    const help = el('p', { className: 'muted small' });
+    const steedHelp = 'Find Steed: an action and a spell slot of the level you choose' +
+      (steed && steed.faithful ? '; Faithful Steed casts it once per Long Rest without a slot, at level 2' : '') +
+      (steed && steed.spectral ? '; Unholy Steed casts it for 1 Death Point at level 2, as a Fiend' : '') +
+      '. Spend the slot or use on the sheet yourself. Casting it again replaces the steed (full HP).';
+    const familiarHelp = 'Find Familiar: 1 hour, or 10 minutes longer as a Ritual' +
         (view.rules.chain ? '; Pact of the Chain casts it as a Magic action without a slot' : '') +
         (view.rules.friend ? '; Familiar Friend casts it once per Long Rest without a slot' : '') +
         (view.rules.undeadFamiliar ? '; Undead Familiar: a Skeleton or Zombie is always Undead, any other form may be, and it attacks with its Reaction when you give up one of your attacks' : '') +
         (view.rules.wildCompanionOnly ? '; Wild Companion: a Magic action and a spell slot or Wild Shape use, and it leaves at your next Long Rest' : '') +
-        '. Spend the slot or use on the sheet yourself. Casting it while you have a familiar changes its form (back to full HP).' }),
-      el('div', { className: 'familiar-cast-row' }, [formSelect, name, type, ...extra, cast]),
+        '. Spend the slot or use on the sheet yourself. Casting it while you have a familiar changes its form (back to full HP).';
+    // What there is to choose follows the form.
+    const sync = () => {
+      const on = isSteed();
+      const types = on ? view.steedTypes : view.types;
+      const current = type ? type.value : view.creatureType;
+      type = select(types, types.includes(current) ? current : on ? 'Celestial' : 'Fey', 'Creature type');
+      typeSpot.replaceChildren(type);
+      level.hidden = !on;
+      extra.forEach(node => { node.hidden = on; });
+      cast.textContent = on ? '✨ Cast Find Steed' : '✨ Cast Find Familiar';
+      help.textContent = on ? steedHelp : familiarHelp;
+    };
+    formSelect.addEventListener('change', sync);
+    formSelect.hidden = view.forms.length === 1;
+    sync();
+    return el('div', { className: 'spell-picker familiar-cast' }, [
+      help,
+      el('div', { className: 'familiar-cast-row' }, [formSelect, name, typeSpot, level, ...extra, cast]),
       view.status !== 'gone' ? el('button', { type: 'button', className: 'link-button small', text: 'Cancel', onclick: () => { picking = false; render(); } }) : null
     ]);
   }
@@ -265,35 +297,37 @@
       return;
     }
     root.hidden = false;
+    const heading = root.querySelector('[data-familiar-heading]');
+    if (heading) heading.textContent = view.available && noun() === 'steed' ? 'Steed' : 'Familiar';
     const status = message ? el('p', { className: 'sheet-message' + (isError ? ' is-error' : ''), role: 'status', text: message }) : null;
     if (!view.available) {
       body.replaceChildren(...[
-        view.canGrant || !view.pet ? el('p', { className: 'muted small', text: 'No Find Familiar on this character.' }) : null,
+        view.canGrant || !view.pet ? el('p', { className: 'muted small', text: 'No Find Familiar or Find Steed on this character.' }) : null,
         petSection(), adminTools(), status
       ].filter(Boolean));
       return;
     }
-    const parts = [el('p', { className: 'muted small', text: 'From ' + view.rules.ways.join(', ') + (view.rules.spellcasting ? ' · ' + view.rules.spellcasting.label + ' DC ' + view.rules.spellcasting.saveDc : '') })];
+    const parts = [el('p', { className: 'muted small', text: 'From ' + view.rules.ways.join(', ') + (view.rules.spellcasting && !view.isSteed ? ' · ' + view.rules.spellcasting.label + ' DC ' + view.rules.spellcasting.saveDc : '') })];
     if (view.missing) parts.push(el('p', { className: 'sheet-message is-error', text: view.form + ' is not in the monster list on this server any more. Cast Find Familiar again.' }));
     if (view.status === 'gone' || !view.block) {
-      parts.push(el('p', { className: 'small', text: view.form ? (view.name + ' is gone. Cast Find Familiar to call it back.') : 'You have no familiar yet.' }));
+      parts.push(el('p', { className: 'small', text: view.form ? (view.name + ' is gone. Cast ' + spellName() + ' to call it back.') : 'You have no ' + noun() + ' yet.' }));
       if (view.canEdit) parts.push(castForm());
     } else {
       const block = view.block;
       parts.push(el('div', { className: 'familiar-head' }, [
-        el('strong', { text: '🐾 ' + view.name }),
+        el('strong', { text: (view.isSteed ? '🐴 ' : '🐾 ') + view.name }),
         el('span', { className: 'muted small', text: ' ' + (view.name !== block.form ? block.form + ', ' : '') + view.creatureType }),
         view.status === 'dismissed' ? el('span', { className: 'tag', text: 'In its pocket dimension' }) : null
       ]));
       if (view.status === 'active') parts.push(hpControls());
       if (view.canEdit) {
         parts.push(el('div', { className: 'vitals-actions' }, [
-          view.status === 'active'
+          view.status === 'active' && view.isSteed ? null : view.status === 'active'
             ? el('button', { type: 'button', className: 'btn btn-small btn-secondary', text: 'Dismiss', title: 'Magic action: into its pocket dimension (it drops what it carries)', onclick: () => act({ action: 'dismiss' }) })
             : el('button', { type: 'button', className: 'btn btn-small btn-green', text: 'Recall', title: 'Magic action: it reappears within 30 ft.', onclick: () => act({ action: 'recall' }) }),
-          el('button', { type: 'button', className: 'btn btn-small', text: 'Change form', title: 'Cast Find Familiar again', onclick: () => { picking = true; render(); } }),
-          el('button', { type: 'button', className: 'btn btn-small btn-red', text: 'Release', title: 'Dismiss it forever', onclick: () => { if (window.confirm('Dismiss ' + view.name + ' forever? Casting Find Familiar brings a familiar again.')) act({ action: 'release' }); } }),
-          el('button', { type: 'button', className: 'link-button small', text: 'Rename', onclick: () => { const name = window.prompt('Name your familiar', view.name || ''); if (name !== null) act({ action: 'update', name }, 'Renamed.'); } })
+          el('button', { type: 'button', className: 'btn btn-small', text: view.isSteed ? 'Cast again' : 'Change form', title: 'Cast ' + spellName() + ' again', onclick: () => { picking = true; render(); } }),
+          el('button', { type: 'button', className: 'btn btn-small btn-red', text: 'Release', title: 'Dismiss it forever', onclick: () => { if (window.confirm('Dismiss ' + view.name + ' forever? Casting ' + spellName() + ' brings a ' + noun() + ' again.')) act({ action: 'release' }); } }),
+          el('button', { type: 'button', className: 'link-button small', text: 'Rename', onclick: () => { const name = window.prompt('Name your ' + noun(), view.name || ''); if (name !== null) act({ action: 'update', name }, 'Renamed.'); } })
         ]));
       }
       if (picking && view.canEdit) parts.push(castForm());

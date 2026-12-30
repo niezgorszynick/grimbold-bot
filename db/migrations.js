@@ -1838,6 +1838,11 @@ const MIGRATIONS = [
     version: 71,
     name: "Catalog items that carried another item's description (or a chatbot's reply) get their own",
     up: db => { require('./catalogTextFixes').fixCatalogTexts(db); }
+  },
+  {
+    version: 72,
+    name: 'Otherworldly Steeds given as a familiar had 1 HP; full HP by their new stat block',
+    up: db => { db.exec("UPDATE companions SET hp_current = NULL WHERE kind = 'familiar' AND form = 'Otherworldly Steed'"); }
   }
 ];
 

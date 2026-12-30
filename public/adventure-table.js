@@ -307,13 +307,13 @@
     return el('div', { className: 'party-familiar' + (fighter ? ' in-encounter' : '') }, [
       el('div', {}, [
         el('strong', { text: '🐾 ' + familiar.name }),
-        el('span', { className: 'muted small', text: ' ' + (familiar.name !== familiar.form ? familiar.form + ', ' : '') + familiar.creatureType + ' familiar' }),
+        el('span', { className: 'muted small', text: ' ' + (familiar.name !== familiar.form ? familiar.form + ', ' : '') + familiar.creatureType + (familiar.isSteed ? ' steed' : ' familiar') }),
         here ? null : el('span', { className: 'tag', text: 'dismissed' })
       ]),
       here ? el('div', { className: 'party-stats' }, [
         stat('HP', hp.current + '/' + hp.max + (hp.temp ? ' +' + hp.temp : ''), 'Hit Points'),
         stat('AC', familiar.armorClass, 'Armor Class'),
-        stat('Init', fighter && fighter.initiative !== null && fighter.initiative !== undefined ? String(fighter.initiative) : signed(familiar.initiative), 'Its own initiative (rolling it puts it in the fight)', 'familiar:initiative'),
+        stat('Init', fighter && fighter.initiative !== null && fighter.initiative !== undefined ? String(fighter.initiative) : signed(familiar.initiative), familiar.isSteed ? "Shares its rider's initiative" : 'Its own initiative (rolling it puts it in the fight)', familiar.isSteed ? undefined : 'familiar:initiative'),
         stat('Speed', familiar.speed.split(',')[0]),
         stat('PP', familiar.passivePerception, 'Passive Perception')
       ]) : null,

@@ -195,7 +195,7 @@ function encounterView(encounter, rows, secret, budget) {
 
 // A familiar's block in the shape of a catalog statblock (rules/familiars.js).
 function familiarStatblock(block) {
-  return { ...block, crText: `${block.crText} · familiar`, hitPoints: block.hpMax, hitPointsText: String(block.hpMax) };
+  return { ...block, crText: `${block.crText} · ${block.steed ? 'steed' : 'familiar'}`, hitPoints: block.hpMax, hitPointsText: String(block.hpMax) };
 }
 
 // A statblock for the table, with its dice ([{ id, label, formula, kind }]).
@@ -488,7 +488,7 @@ function activeFamiliarsOf(characterIds) {
   if (!characterIds.length) return [];
   return db.prepare(`SELECT id, character_id, name, form FROM companions WHERE kind = 'familiar' AND status = 'active' AND form IS NOT NULL
     AND character_id IN (${characterIds.map(() => '?').join(',')})`).all(...characterIds)
-    .map(row => ({ companionId: row.id, characterId: row.character_id, name: row.name || row.form }));
+    .map(row => ({ companionId: row.id, characterId: row.character_id, name: row.name || row.form, form: row.form }));
 }
 
 // The DM adds a party member's familiar to the fight: { characterId }.
@@ -502,7 +502,9 @@ function addEncounterFamiliar({ adventureId, user, encounterId, characterId }) {
     throw new Error(`${familiar.name} is already in this encounter.`);
   }
   roomFor(encounter, 1);
-  db.prepare('INSERT INTO encounter_combatants (encounter_id, companion_id) VALUES (?, ?)').run(encounter.id, familiar.companionId);
+  // A steed has its rider's initiative, if they already rolled.
+  const rider = rules.isSteed(familiar.form) && db.prepare('SELECT initiative FROM encounter_combatants WHERE encounter_id = ? AND character_id = ?').get(encounter.id, Number(characterId));
+  db.prepare('INSERT INTO encounter_combatants (encounter_id, companion_id, initiative) VALUES (?, ?, ?)').run(encounter.id, familiar.companionId, rider ? rider.initiative : null);
   return table(adventure, user);
 }
 

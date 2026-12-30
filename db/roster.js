@@ -124,7 +124,7 @@ function snapshot(character, storedClasses, { detail = false } = {}) {
       const state = familiarState(character, sheetData);
       if (!state || !state.block || state.status === 'gone') return null;
       return {
-        id: state.id, name: state.name, form: state.form, creatureType: state.creatureType, status: state.status,
+        id: state.id, name: state.name, form: state.form, creatureType: state.creatureType, status: state.status, isSteed: state.isSteed,
         hp: state.hp, armorClass: state.block.armorClass, initiative: state.block.initiative, speed: state.block.speed,
         passivePerception: 10 + ((state.block.skills || {}).Perception ?? rules.abilityModifier(state.block.abilities.wis || 10))
       };

@@ -21,6 +21,9 @@
 // (Undead Vitality; Withering Strike at 6; Harvest Undead at 10; Extinguish
 // Undead at 14).
 //
+// Find Steed (Paladin 5, Unholy Steed, ...) uses the same card and slot: the
+// form Otherworldly Steed, with its own numbers (rules/steed.js).
+//
 // Familiar Friend: +2 × character level HP. Elemental, Otherworldly and
 // Soothing Familiar add their effects; Warlike Familiar its Intercept Attack
 // (and the Battle Familiar spell, rules/bookFeats.js). Investment of the
@@ -29,6 +32,8 @@
 
 const { getMonster, listMonsters } = require('./monsters');
 const { getSpellSources, listOf, readSpellcasting } = require('./spellbook');
+const { getSpellSlots } = require('./spellcasting');
+const { STEED_FORM, FIND_STEED, isSteed, steedRules, cleanSteedLevel, steedBlock } = require('./steed');
 const { collectCharacterFeats, featName } = require('./feats');
 const { proficiencyBonus, abilityModifier } = require('./util');
 
@@ -45,9 +50,8 @@ const FIND_FAMILIAR = 'Find Familiar';
 
 const spellName = entry => (typeof entry === 'string' ? entry : entry && entry.name);
 
-// The spell sources that let this character cast Find Familiar, best first:
-// Familiar Friend (its chosen ability), then the rest as the sheet lists them.
-function findFamiliarSources(character) {
+// The spell sources that let this character cast this spell.
+function sourcesWith(character, spell) {
   const sheetData = character.sheetData || {};
   const state = readSpellcasting(sheetData);
   let sources = [];
@@ -56,13 +60,17 @@ function findFamiliarSources(character) {
   } catch {
     return [];
   }
-  const found = sources.filter(source => {
+  return sources.filter(source => {
     const lists = listOf(state, source);
     // A Wizard casts it as a ritual straight from the spellbook.
-    return [...lists.prepared, ...(lists.spellbook || [])].map(spellName).includes(FIND_FAMILIAR);
+    return [...lists.prepared, ...(lists.spellbook || [])].map(spellName).includes(spell);
   });
-  return found.sort((a, b) => (b.key === 'Familiar Friend') - (a.key === 'Familiar Friend'));
 }
+
+// For Find Familiar, best first: Familiar Friend (its chosen ability), then
+// the rest as the sheet lists them.
+const findFamiliarSources = character => sourcesWith(character, FIND_FAMILIAR)
+  .sort((a, b) => (b.key === 'Familiar Friend') - (a.key === 'Familiar Friend'));
 
 // What the character's familiar can be and gets. character: { classes,
 // species, sheetData }; dmGranted: the DM gave them one. null when they have
@@ -84,7 +92,11 @@ function familiarRules(character, { dmGranted = false } = {}) {
     druid ? 'Wild Companion (Druid)' : null,
     dmGranted ? 'granted by the DM' : null
   ].filter(Boolean);
-  if (!ways.length) return null;
+  const steedSources = sourcesWith(character, FIND_STEED);
+  const steed = steedRules(steedSources, steedSources.length ? getSpellSlots(classes) : null, {
+    faithful: classes.some(row => row.className === 'Paladin' && row.level >= 5), spectral: feats.has('Unholy Steed')
+  });
+  if (!ways.length && !steed) return null;
 
   // The spellcasting the familiar's features use (Energy Pulse's DC).
   const druidSource = druid ? (getSpellSourcesSafe(character).find(source => source.key === 'Druid') || null) : null;
@@ -93,7 +105,10 @@ function familiarRules(character, { dmGranted = false } = {}) {
   const warlockSource = chainMaster ? getSpellSourcesSafe(character).find(source => source.key === 'Warlock') : null;
   const wizardSource = necromancer ? getSpellSourcesSafe(character).find(source => source.key === 'Wizard') : null;
   return {
-    ways: [...new Set(ways)],
+    ways: [...new Set([...ways, ...(steed ? [`Find Steed (${steed.label})`] : [])])],
+    steed,
+    // Only Find Steed: no familiar forms.
+    steedOnly: !ways.length,
     totalLevel,
     proficiencyBonus: pb,
     chain,
@@ -124,9 +139,11 @@ function getSpellSourcesSafe(character) {
 
 // Why this statblock can't be the familiar's form, or null if it can.
 function familiarFormProblem(name, status, { anyForm = false } = {}) {
+  if (isSteed(name)) return anyForm || status.steed ? null : `${STEED_FORM} needs the Find Steed spell.`;
   const monster = getMonster(name);
   if (!monster) return `There is no "${name}" in the monster list.`;
   if (anyForm) return null;
+  if (status.steedOnly) return `${monster.name} is a familiar's form, and this character has Find Steed only.`;
   if (UNDEAD_FORMS.includes(monster.name) && status.undeadFamiliar) return null;
   if (CHAIN_FORMS.includes(monster.name)) {
     return status.chain ? null : `${monster.name} is a special form for Pact of the Chain warlocks${monster.name === 'Skeleton' ? ' and Necromancers' : ''}.`;
@@ -140,10 +157,14 @@ function familiarFormProblem(name, status, { anyForm = false } = {}) {
 // then the Pact of the Chain forms; with anyForm, every catalog statblock.
 function familiarForms(status, { anyForm = false } = {}) {
   const row = (monster, group) => ({ name: monster.name, crText: monster.crText, type: monster.type, size: monster.size, group });
-  const all = listMonsters();
+  const all = listMonsters().filter(monster => !isSteed(monster.name));
+  const steed = status.steed || anyForm
+    ? [{ name: STEED_FORM, crText: '—', type: 'Celestial, Fey or Fiend', size: 'Large', group: FIND_STEED, steed: true }] : [];
+  if (status.steedOnly && !anyForm) return steed;
   const beasts = all.filter(monster => monster.type === 'Beast' && monster.cr === 0 && !CHAIN_FORMS.includes(monster.name));
   const undead = status.undeadFamiliar ? all.filter(monster => UNDEAD_FORMS.includes(monster.name)) : [];
   const forms = [
+    ...steed,
     ...beasts.filter(monster => NAMED_FORMS.includes(monster.name)).map(monster => row(monster, 'Find Familiar')),
     ...beasts.filter(monster => !NAMED_FORMS.includes(monster.name)).map(monster => row(monster, 'Other CR 0 Beasts')),
     ...undead.map(monster => row(monster, 'Undead Familiar (Necromancer)')),
@@ -157,8 +178,9 @@ function familiarForms(status, { anyForm = false } = {}) {
 }
 
 // The creature types the familiar can be: a Wild Companion is Fey; a
-// Necromancer's can also be Undead.
-function familiarTypes(status) {
+// Necromancer's can also be Undead. A steed is any of the three.
+function familiarTypes(status, form) {
+  if (isSteed(form)) return FAMILIAR_TYPES;
   if (status && status.wildCompanionOnly) return ['Fey'];
   return status && status.undeadFamiliar ? [...FAMILIAR_TYPES, 'Undead'] : FAMILIAR_TYPES;
 }
@@ -169,7 +191,8 @@ function cleanFamiliarOptions(options, status) {
   return {
     elementalType: status && status.elemental && ELEMENTAL_TYPES.includes(value.elementalType) ? value.elementalType : null,
     otherworldlyType: status && status.otherworldly && OTHERWORLDLY_TYPES.includes(value.otherworldlyType) ? value.otherworldlyType : null,
-    chainMasterMove: status && status.chainMaster && CHAIN_MASTER_MOVES.includes(value.chainMasterMove) ? value.chainMasterMove : null
+    chainMasterMove: status && status.chainMaster && CHAIN_MASTER_MOVES.includes(value.chainMasterMove) ? value.chainMasterMove : null,
+    steedLevel: cleanSteedLevel(value.steedLevel, status && status.steed)
   };
 }
 
@@ -188,6 +211,7 @@ const listText = (...parts) => parts.filter(Boolean).join('; ');
 // the extra Hit Points, resistances, speed and features from the character.
 // familiar: { name, creatureType, options }. null if the form is missing.
 function familiarBlock(formName, status, familiar = {}) {
+  if (isSteed(formName)) return steedBlock(status, familiar);
   const monster = getMonster(formName);
   if (!monster) return null;
   // Wild Companion's familiar is always Fey.

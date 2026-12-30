@@ -30,6 +30,7 @@ module.exports = {
   ...require('./levelUp'),
   ...require('./classResources'),
   ...require('./wildShape'),
+  ...require('./steed'),
   ...require('./familiars'),
   ...require('./effects'),
   ...require('./metamagic'),

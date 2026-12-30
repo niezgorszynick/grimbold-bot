@@ -352,7 +352,7 @@ module.exports = function renderCharacterSheetTab(ctx) {
               </section>
               <script src="/admin/assets/character-wild-shape.js" defer></script>
               <section id="cs_familiar" class="sheet-card sheet-familiar-card" data-collapse="familiar" data-character-id="${Number(characterToEdit.id)}" hidden>
-                <h4>Familiar</h4>
+                <h4><span data-familiar-heading>Familiar</span></h4>
                 <div id="cs_familiar_body" aria-live="polite"></div>
               </section>
               <script src="/admin/assets/character-familiar.js" defer></script>
