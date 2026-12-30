@@ -1,12 +1,12 @@
 // db/restock.js — The weekly restock of Grimbold's shelf. Each shelf row has a
 // source, and each source restocks by its own rules:
 //
-//   mundane — every mundane catalog item (no rarity) the party level allows,
-//             always in stock, at its catalog price.
-//   staple  — catalog items marked "staple" (Potion of Healing, rations, ...):
-//             always there, stock rolled each week, fixed price.
-//   magic   — a few Common / Uncommon (and, from party level 5, Rare) items the
-//             DMs allow in the shop. Each stays two weeks unless it sells out,
+//   mundane — every catalog item with the supply "always" (rules/shopCatalog.js):
+//             unlimited, at its catalog price.
+//   staple  — catalog items with the supply "limited" (Potion of Healing,
+//             rations, ...): always there, stock rolled each week, fixed price.
+//   magic   — a few catalog items with the supply "random": Common, Uncommon
+//             from party level 3, Rare from 5. Each stays two weeks unless it sells out,
 //             so about half the magic stock changes every week.
 //   scroll  — the scroll case: spell scrolls drawn from the whole spell list,
 //             spell level capped by the party level, all new each week. No cantrips.
@@ -121,7 +121,7 @@ function partyLevel(config = readConfig()) {
   return config.party_level_auto ? (medianCharacterLevel() || config.party_level) : config.party_level;
 }
 
-const isScrollRow = row => /^(spell scroll|scroll)$/i.test(String(row.category || '').trim()) || /^spell scroll \(/i.test(row.name);
+const isScrollRow = row => rules.standardCategory(row.category) === 'Scrolls' || /^spell scroll \(/i.test(row.name);
 const isCantripScroll = row => /^spell scroll \(cantrip\b/i.test(row.name);
 
 // A shopkeeper's price: whole gold from 10 gp, whole silver below that.
@@ -155,10 +155,10 @@ function expirePawnedItems({ now = new Date() } = {}) {
   return expired.map(item => item.name);
 }
 
-// The magic items the shop may sell at this level: Common, Uncommon, Rare
-// (the DMs allow Rare ones item by item), not staples or scrolls.
-const shopMagicPool = (catalog, level) => catalog.filter(row => row.min_level <= level && row.availability !== 'adventure' && row.tier !== 'service'
-  && row.tier !== 'staple' && !isScrollRow(row) && MAGIC_RARITIES.includes(row.rarity));
+// The magic items the shop may draw at this level (the DMs open Rare ones to
+// it item by item), without scrolls: the scroll case has its own.
+const shopMagicPool = (catalog, level) => catalog.filter(row => row.supply === 'random' && !isScrollRow(row)
+  && MAGIC_RARITIES.includes(row.rarity) && level >= rules.RANDOM_FROM_LEVEL[row.rarity]);
 
 // An artisan's random magic items this time: their weekly counts by rarity
 // (Rare only from party level 5), in random order, cut to the room left under
@@ -200,7 +200,6 @@ function planRestock({ shelf: wholeShelf, catalog, spells, config, level, artisa
   const shortage = event && event.kind === 'shortage' ? params.target : null;
   const fluctuate = priceCp => roundPrice(priceCp * (config.fluctuation_min + random() * (config.fluctuation_max - config.fluctuation_min)));
   const between = (min, max) => min + Math.floor(random() * (Math.max(min, max) - min + 1));
-  const allowed = catalog.filter(row => row.min_level <= level && row.availability !== 'adventure' && row.tier !== 'service' && !isCantripScroll(row));
   const taken = new Set();
   const take = row => { taken.add(row.name.toLowerCase()); return row; };
   // Reserved items: untouched (and their names taken); the rest restocks as usual.
@@ -261,14 +260,14 @@ function planRestock({ shelf: wholeShelf, catalog, spells, config, level, artisa
 
   // Staples: rolled again each week.
   shelf.filter(item => item.source === 'staple').forEach(item => plan.remove.push(item.id));
-  for (const row of allowed.filter(item => item.tier === 'staple' && shortage !== 'staple' && !taken.has(item.name.toLowerCase()))) {
+  for (const row of catalog.filter(item => item.supply === 'limited' && shortage !== 'staple' && !isCantripScroll(item) && !taken.has(item.name.toLowerCase()))) {
     plan.insert.push(take({ name: row.name, category: row.category, price: row.base_price_cp, stock: between(row.min_stock, row.max_stock), description: row.description, source: 'staple', rarity: row.rarity || '' }));
   }
 
   // Mundane counter: always stocked; rebuilt so catalog edits show up.
   shelf.filter(item => item.source === 'mundane').forEach(item => plan.remove.push(item.id));
-  for (const row of allowed.filter(item => !item.rarity && item.tier !== 'staple' && !isScrollRow(item) && !taken.has(item.name.toLowerCase()))) {
-    plan.insert.push(take({ name: row.name, category: row.category, price: row.base_price_cp, stock: null, description: row.description, source: 'mundane', rarity: '' }));
+  for (const row of catalog.filter(item => item.supply === 'always' && !isScrollRow(item) && !taken.has(item.name.toLowerCase()))) {
+    plan.insert.push(take({ name: row.name, category: row.category, price: row.base_price_cp, stock: null, description: row.description, source: 'mundane', rarity: row.rarity || '' }));
   }
 
   // Magic: last week's new arrivals stay one more week (unless sold out).
@@ -286,7 +285,7 @@ function planRestock({ shelf: wholeShelf, catalog, spells, config, level, artisa
     const missing = targets[rarity] - keptMagic.filter(item => item.rarity === rarity).length;
     // A magic shortage: what's left stays, nothing new arrives.
     if (missing <= 0 || shortage === 'magic') continue;
-    const pool = allowed.filter(row => row.rarity === rarity && row.tier !== 'staple' && !isScrollRow(row) && !taken.has(row.name.toLowerCase()));
+    const pool = shopMagicPool(catalog, level).filter(row => row.rarity === rarity && !taken.has(row.name.toLowerCase()));
     for (const row of shuffle(pool, random).slice(0, missing)) {
       plan.insert.push(take({ name: row.name, category: row.category, price: fluctuate(row.base_price_cp), stock: Math.max(1, between(row.min_stock, row.max_stock)), description: row.description, source: 'magic', rarity }));
     }

@@ -6,6 +6,7 @@ const { formatCp } = require('../../currency');
 const { applyModifier } = require('../../rollTracker');
 const { escapeHtml } = require('../helpers');
 const db = require('../../db');
+const rules = require('../../rules');
 const { shopItemDetails } = require('../shopItemDetails');
 
 module.exports = function renderItemsTab(ctx) {
@@ -20,11 +21,11 @@ module.exports = function renderItemsTab(ctx) {
   const catalogJson = JSON.stringify(catalogItems.map(c => ({
     name: c.name,
     category: c.category,
-    tier: c.tier,
     price: c.base_price_cp,
     description: c.description
   }))).replace(/</g, '\\u003c'); // keeps "</script>" in item text from ending the script
-  const optionsOf = values => [...new Set(values)].sort((a, b) => a.localeCompare(b))
+  // The list's categories, and any old ones still in use.
+  const categoryOptions = [...new Set([...rules.CATALOG_CATEGORIES, ...catalogItems.map(c => c.category)])]
     .map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
 
   // This week's stock (magic, scrolls, staples, DM additions) apart from the
@@ -53,7 +54,8 @@ module.exports = function renderItemsTab(ctx) {
   // What opens when someone clicks an item's name (views/shopItemDetails.js), by item id.
   const details = {};
   const shelfRow = item => {
-            const about = shopItemDetails(item, db.catalogMechanicsByName(item.name));
+            const known = db.catalogRowByName(item.name);
+            const about = shopItemDetails(item, known && known.mechanics, known ? known.attunement : '');
             if (about) details[item.id] = { name: item.name, ...about };
             const finalPrice = shopModifier ? applyModifier(item.price, shopModifier) : item.price;
             const hasPriceChange = shopModifier && shopModifier.percent !== 0 && finalPrice !== item.price;
@@ -125,8 +127,7 @@ module.exports = function renderItemsTab(ctx) {
         <label for="catalogSearch"><strong>Fill from the Master Catalog</strong> <span class="muted small">(or type an item below yourself)</span></label>
         <div class="table-filter">
           <input type="search" id="catalogSearch" placeholder="Search name, category or description…" autocomplete="off">
-          <select id="catalogCategory" aria-label="Filter by category"><option value="">All categories</option>${optionsOf(catalogItems.map(c => c.category))}</select>
-          <select id="catalogTier" aria-label="Filter by tier"><option value="">All tiers</option>${optionsOf(catalogItems.map(c => c.tier))}</select>
+          <select id="catalogCategory" aria-label="Filter by category"><option value="">All categories</option>${categoryOptions}</select>
           <span id="catalogCount" class="muted small table-filter-count"></span>
         </div>
         <ul id="catalogResults" class="catalog-results"></ul>
@@ -135,24 +136,24 @@ module.exports = function renderItemsTab(ctx) {
       <form method="POST" action="/admin/items/add">
         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
           <div>
-            <label>Name:</label><br>
+            <label for="itemName">Name:</label><br>
             <input type="text" id="itemName" name="name" required style="width: 100%;">
           </div>
           <div>
-            <label>Category:</label><br>
-            <input type="text" id="itemCat" name="category" required style="width: 100%;">
+            <label for="itemCat">Category:</label><br>
+            <select id="itemCat" name="category" required style="width: 100%;"><option value="">Choose…</option>${categoryOptions}</select>
           </div>
           <div>
-            <label>Price (in Copper Pieces - CP):</label><br>
-            <input type="number" id="itemPrice" name="price" min="0" required style="width: 100%;">
+            <label for="itemPrice">Price (gp):</label><br>
+            <input type="number" id="itemPrice" name="gp" min="0" step="0.01" required title="0.1 = 1 sp, 0.01 = 1 cp" style="width: 100%;">
           </div>
           <div>
-            <label>Stock (blank = ∞):</label><br>
+            <label for="itemStock">Stock (blank = ∞):</label><br>
             <input type="number" id="itemStock" name="stock" min="0" style="width: 100%;">
           </div>
         </div>
         <div>
-          <label>Description:</label><br>
+          <label for="itemDesc">Description:</label><br>
           <textarea id="itemDesc" name="description" rows="2" required style="width: 100%;"></textarea>
         </div>
         <button type="submit" class="btn btn-green" style="margin-top: 10px;">Put on Shelf</button>
@@ -336,7 +337,7 @@ module.exports = function renderItemsTab(ctx) {
         if (!item) return;
         document.getElementById('itemName').value = item.name;
         document.getElementById('itemCat').value = item.category;
-        document.getElementById('itemPrice').value = item.price;
+        document.getElementById('itemPrice').value = item.price / 100;
         document.getElementById('itemDesc').value = item.description;
         document.getElementById('itemStock').value = 1;
       }
@@ -346,17 +347,16 @@ module.exports = function renderItemsTab(ctx) {
         const search = document.getElementById('catalogSearch');
         if (!search) return;
         const category = document.getElementById('catalogCategory');
-        const tier = document.getElementById('catalogTier');
         const results = document.getElementById('catalogResults');
         const count = document.getElementById('catalogCount');
         const MAX = 15;
         let chosen = null;
         function render() {
           const words = search.value.toLowerCase().split(' ').filter(Boolean);
-          const filtered = !words.length && !category.value && !tier.value;
+          const filtered = !words.length && !category.value;
           const matches = catalogData
             .map((item, idx) => ({ item, idx }))
-            .filter(({ item }) => (!category.value || item.category === category.value) && (!tier.value || item.tier === tier.value) &&
+            .filter(({ item }) => (!category.value || item.category === category.value) &&
               words.every(word => (item.name + ' ' + item.category + ' ' + (item.description || '')).toLowerCase().includes(word)))
             // Names that start with the search come first.
             .sort((a, b) => (words.length ? Number(!a.item.name.toLowerCase().startsWith(words[0])) - Number(!b.item.name.toLowerCase().startsWith(words[0])) : 0) ||
@@ -377,7 +377,7 @@ module.exports = function renderItemsTab(ctx) {
             name.textContent = item.name;
             const meta = document.createElement('span');
             meta.className = 'muted small';
-            meta.textContent = item.category + ' · ' + item.tier + ' · ' + formatShopCopper(item.price);
+            meta.textContent = item.category + ' · ' + formatShopCopper(item.price);
             pick.append(name, meta);
             pick.addEventListener('click', () => {
               chosen = idx;
@@ -391,7 +391,6 @@ module.exports = function renderItemsTab(ctx) {
         }
         search.addEventListener('input', render);
         category.addEventListener('change', render);
-        tier.addEventListener('change', render);
         render();
       })();
 

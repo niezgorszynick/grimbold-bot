@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('./db');
-const { formatCp } = require('./currency');
+const { formatCp, coinsToCp } = require('./currency');
 const { DND_DATA } = require('./dndData');
 const rules = require('./rules');
 const { loadSessionUser, isAdmin } = require('./auth');
@@ -644,30 +644,94 @@ router.post('/characters/:id/magic-items', (req, res) => {
 router.get('/catalog/sheet-items', (req, res) => {
   if (!getSessionApiUser(req)) return res.status(401).json({ error: 'Unauthorized' });
   // Magic items are flagged: adding one puts it in Magic Items.
-  const items = db.getCatalogForSheets().map(({ mechanics, ...item }) => ({ ...item, magic: rules.goesToMagicItems(item.name, rules.parseMechanics(mechanics)) }));
+  // One-of-a-kind items are for DMs only.
+  const items = db.getCatalogForSheets({ forPlayer: !isAdmin(getSessionApiUser(req)) })
+    .map(({ mechanics, supply, ...item }) => ({ ...item, magic: rules.goesToMagicItems(item.name, rules.parseMechanics(mechanics), item.attunement) }));
   return res.json({ items });
 });
 
 // What a catalog item does on a sheet (db/catalogMechanics.js), for those who
 // run the shop: the same view and actions as a sheet's equipment list.
-function catalogMechanicsRoute(action) {
+// One-of-a-kind items don't exist for shop managers who aren't DMs.
+function catalogRoute(action) {
   return (req, res) => {
     const user = getSessionApiUser(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
     if (!db.canManageShop(user)) return res.status(403).json({ error: 'Forbidden.' });
     try {
-      return res.json(action(req));
+      if (req.params.id !== undefined) {
+        const item = db.getCatalogItemById(req.params.id);
+        if (!item || (item.supply === 'unique' && !isAdmin(user))) throw new Error('Catalog item not found.');
+      }
+      return res.json(action(req, user));
     } catch (error) {
       if (error instanceof TypeError) {
-        console.error('Catalog item stats failed:', error);
+        console.error('Catalog item failed:', error);
         return res.status(500).json({ error: 'Could not update the item.' });
       }
       return res.status(error.message === 'Catalog item not found.' ? 404 : 400).json({ error: error.message });
     }
   };
 }
-router.get('/catalog/:id/mechanics', catalogMechanicsRoute(req => db.getCatalogMechanics(req.params.id)));
-router.post('/catalog/:id/mechanics', catalogMechanicsRoute(req => {
+// Official magic item names, for the form's suggestions.
+router.get('/catalog/names', catalogRoute(() => ({
+  names: Object.values(rules.getMagicItemCatalog()).flatMap(item => (item.variants.length ? item.variants.map(variant => variant.name) : [item.name])).sort((a, b) => a.localeCompare(b))
+})));
+
+// What's known about a name typed in the form: { existing: catalog id | null,
+// official: { category, rarity, priceCp, attunement, description } | null }.
+router.get('/catalog/suggest', catalogRoute((req, user) => {
+  const name = String(req.query.name || '').trim();
+  const row = name ? db.catalogRowByName(name) : null;
+  const existing = row && (row.supply !== 'unique' || isAdmin(user)) ? row.id : null;
+  if (!name || !rules.isKnownMagicItem(name)) return { existing, official: null };
+  const { item, variant } = rules.matchMagicItem(name);
+  const category = rules.standardCategory(item.kind) || 'Wondrous Items';
+  const found = rules.classifyCatalogItem({ name, category, base_price_cp: 0, rarity: '', supply: 'always' });
+  return {
+    existing,
+    official: {
+      category, rarity: rules.SHOP_RARITIES.includes(found.rarity) ? found.rarity : '', supply: found.supply, priceCp: found.priceCp,
+      attunement: item.attunement.required ? `Requires attunement${item.attunement.by ? ` by ${item.attunement.by}` : ''}` : 'No attunement needed',
+      description: rules.variantDescription(item.description, variant && variant.name)
+    }
+  };
+}));
+
+const catalogItemView = id => {
+  const { mechanics, ...item } = db.getCatalogItemById(id);
+  return { item: { ...item, known: rules.isKnownMagicItem(item.name) }, rowHtml: require('./views/tabs/catalog').catalogRowHtml({ ...item, mechanics }) };
+};
+router.get('/catalog/:id', catalogRoute(req => catalogItemView(req.params.id)));
+
+// A new item, or a changed one: { name, category, rarity, supply, min_stock,
+// max_stock, gp, sp, cp, attunement: '' | 'any' | [classes], description }.
+const saveCatalogItem = (req, user) => {
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  if (body.supply === 'unique' && !isAdmin(user)) throw new Error('Only a DM can make a one-of-a-kind item.');
+  if (!body.supply) throw new Error('Choose how players get it.');
+  const fields = { ...body, base_price_cp: coinsToCp(body) };
+  if (req.params.id === undefined) return catalogItemView(Number(db.addCatalogItem(fields).lastInsertRowid));
+  db.updateCatalogItem({ ...fields, id: req.params.id });
+  return catalogItemView(req.params.id);
+};
+router.post('/catalog', catalogRoute(saveCatalogItem));
+router.post('/catalog/:id', catalogRoute(saveCatalogItem));
+router.post('/catalog/:id/delete', catalogRoute(req => {
+  db.deleteCatalogItem(req.params.id);
+  return { deleted: true };
+}));
+
+// { characterId, quantity }: a DM hands it to a character.
+router.post('/catalog/:id/give', catalogRoute((req, user) => {
+  const body = req.body || {};
+  const gift = db.giveCatalogItem({ id: Number(req.params.id), characterId: body.characterId, quantity: body.quantity, user });
+  void require('./characterThreads').announceGift(gift);
+  return { message: `${gift.quantity > 1 ? `${gift.quantity} × ` : ''}${gift.item} is on ${gift.to.name}'s sheet.` };
+}));
+
+router.get('/catalog/:id/mechanics', catalogRoute(req => db.getCatalogMechanics(req.params.id)));
+router.post('/catalog/:id/mechanics', catalogRoute(req => {
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   return db.changeCatalogMechanics({ id: req.params.id, action: body.action, params: body });
 }));

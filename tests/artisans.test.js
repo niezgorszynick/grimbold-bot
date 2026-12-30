@@ -7,8 +7,8 @@ const { db } = require('./helpers/tempDatabase');
 
 const config = { ...db.RESTOCK_DEFAULTS, scroll_count: 2, magic_common_count: 1, magic_uncommon_count: 0 };
 const catalog = [
-  { id: 1, name: 'Rope', category: 'Gear', tier: 'common', base_price_cp: 100, description: '', min_level: 1, min_stock: 1, max_stock: 1, rarity: '', availability: 'shop' },
-  { id: 2, name: 'Potion of Climbing', category: 'Potion', tier: 'magic', base_price_cp: 5000, description: '', min_level: 1, min_stock: 1, max_stock: 1, rarity: 'Common', availability: 'shop' }
+  { id: 1, name: 'Rope', category: 'Gear', supply: 'always', base_price_cp: 100, description: '', min_stock: 1, max_stock: 1, rarity: '' },
+  { id: 2, name: 'Potion of Climbing', category: 'Potion', supply: 'random', base_price_cp: 5000, description: '', min_stock: 1, max_stock: 1, rarity: 'Common' }
 ];
 const spells = [{ name: 'Light', level: 0 }, { name: 'Shield', level: 1 }];
 const plan = (extra = {}) => db.planRestock({ shelf: [], catalog, spells, config, level: 3, random: () => 0, ...extra });
@@ -75,7 +75,7 @@ test('artisans and events are saved, checked, and one event is rolled by chance 
 });
 
 test('the restock announcement data includes the event', () => {
-  db.prepare("INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock, rarity, availability) VALUES ('Rope', 'Gear', 'common', 100, 'Rope.', 1, 1, 1, '', 'shop')").run();
+  db.prepare("INSERT INTO catalog (name, category, base_price_cp, description, min_stock, max_stock, rarity, supply) VALUES ('Rope', 'Gear', 100, 'Rope.', 1, 1, '', 'always')").run();
   db.prepare("DELETE FROM shop_events WHERE title = 'Market day'").run();
   db.saveRestockConfig({ ...db.RESTOCK_DEFAULTS, event_chance: 100 });
   const summary = db.runRestock({ random: () => 0 });
@@ -99,7 +99,7 @@ test('travelling artisans visit through merchant events; shortages can hit stapl
   assert.deepEqual(result.insert.filter(row => row.source === 'event').map(row => [row.name, row.stock]), [['Dwarven Chain Shirt', 2]]);
 
   // Shortages: staples, or a whole catalog category.
-  const withStaple = [...catalog, { id: 9, name: 'Torch', category: 'Gear', tier: 'staple', base_price_cp: 1, description: '', min_level: 1, min_stock: 2, max_stock: 2, rarity: '', availability: 'shop' }];
+  const withStaple = [...catalog, { id: 9, name: 'Torch', category: 'Gear', supply: 'limited', base_price_cp: 1, description: '', min_stock: 2, max_stock: 2, rarity: '' }];
   result = db.planRestock({ shelf: [], catalog: withStaple, spells, config, level: 3, random: () => 0, event: { kind: 'shortage', params: { target: 'staple' } } });
   assert.ok(!result.insert.some(row => row.source === 'staple'));
   result = plan({ event: { kind: 'shortage', params: { target: 'category:Gear' } } });
@@ -109,9 +109,9 @@ test('travelling artisans visit through merchant events; shortages can hit stapl
   assert.throws(() => db.saveShopEvent({ kind: 'shortage', title: 'x', announcement: 'y', target: 'everything' }), /runs short/);
 
   const options = db.shortageOptions([
-    { name: 'Longsword', category: 'Weapons', tier: 'common', availability: 'shop' },
-    { name: 'Dagger', category: 'Weapons', tier: 'common', availability: 'shop' },
-    { name: 'Inn Stay', category: 'Services', tier: 'service', availability: 'shop' }
+    { name: 'Longsword', category: 'Weapons', supply: 'always' },
+    { name: 'Dagger', category: 'Weapons', supply: 'always' },
+    { name: 'Inn Stay', category: 'Services', supply: 'service' }
   ]);
   assert.deepEqual(options.map(option => option.value), ['scroll', 'magic', 'staple', 'category:Weapons']);
   assert.match(options[3].description, /Weapons.*2 items, e\.g\. Longsword/);
@@ -120,12 +120,12 @@ test('travelling artisans visit through merchant events; shortages can hit stapl
 test('a pawn shop: random magic items by rarity, up to its cap, never one already on the shelf', () => {
   const magicCatalog = [
     ...catalog,
-    { id: 3, name: 'Potion of Watchful Rest', category: 'Potion', tier: 'magic', base_price_cp: 5000, description: 'Rest.', min_level: 1, min_stock: 1, max_stock: 1, rarity: 'Common', availability: 'shop' },
-    { id: 8, name: 'Cloak of Many Fashions', category: 'Wondrous', tier: 'magic', base_price_cp: 5000, description: 'Style.', min_level: 1, min_stock: 1, max_stock: 1, rarity: 'Common', availability: 'shop' },
-    { id: 4, name: 'Bag of Holding', category: 'Wondrous', tier: 'magic', base_price_cp: 40000, description: 'Bag.', min_level: 1, min_stock: 1, max_stock: 1, rarity: 'Uncommon', availability: 'shop' },
-    { id: 5, name: 'Flame Tongue', category: 'Weapon', tier: 'magic', base_price_cp: 400000, description: 'Fire.', min_level: 1, min_stock: 1, max_stock: 1, rarity: 'Rare', availability: 'shop' },
-    { id: 6, name: 'Vorpal Sword', category: 'Weapon', tier: 'magic', base_price_cp: 9000000, description: 'Snicker-snack.', min_level: 1, min_stock: 1, max_stock: 1, rarity: 'Rare', availability: 'adventure' },
-    { id: 7, name: 'Spell Scroll (Shield)', category: 'Spell Scroll', tier: 'magic', base_price_cp: 5000, description: '', min_level: 1, min_stock: 1, max_stock: 1, rarity: 'Common', availability: 'shop' }
+    { id: 3, name: 'Potion of Watchful Rest', category: 'Potion', supply: 'random', base_price_cp: 5000, description: 'Rest.', min_stock: 1, max_stock: 1, rarity: 'Common' },
+    { id: 8, name: 'Cloak of Many Fashions', category: 'Wondrous', supply: 'random', base_price_cp: 5000, description: 'Style.', min_stock: 1, max_stock: 1, rarity: 'Common' },
+    { id: 4, name: 'Bag of Holding', category: 'Wondrous', supply: 'random', base_price_cp: 40000, description: 'Bag.', min_stock: 1, max_stock: 1, rarity: 'Uncommon' },
+    { id: 5, name: 'Flame Tongue', category: 'Weapon', supply: 'random', base_price_cp: 400000, description: 'Fire.', min_stock: 1, max_stock: 1, rarity: 'Rare' },
+    { id: 6, name: 'Vorpal Sword', category: 'Weapon', supply: 'adventure', base_price_cp: 9000000, description: 'Snicker-snack.', min_stock: 1, max_stock: 1, rarity: 'Rare' },
+    { id: 7, name: 'Spell Scroll (Shield)', category: 'Spell Scroll', supply: 'random', base_price_cp: 5000, description: '', min_stock: 1, max_stock: 1, rarity: 'Common' }
   ];
   const pawn = { id: 42, name: 'Old Wexley', common: 2, uncommon: 1, rare: 1, cap: 3, scheduled: false };
   const run = extra => db.planRestock({ shelf: [], catalog: magicCatalog, spells, config, level: 3, random: () => 0, artisanMagic: [pawn], ...extra });

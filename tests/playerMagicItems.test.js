@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const { db, createPlayer } = require('./helpers/tempDatabase');
 
 test('players add any magic item from the catalog themselves; the DM can see it was them', () => {
-  const insert = db.prepare(`INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock)
-    VALUES (?, 'Potion', 'magic', 5000, '', 1, 1, 1)`);
+  const insert = db.prepare(`INSERT INTO catalog (name, category, supply, base_price_cp, description, min_stock, max_stock)
+    VALUES (?, 'Potion', 'random', 5000, '', 1, 1)`);
   const potion = Number(insert.run('Potion of Healing').lastInsertRowid);
   const elixir = Number(insert.run('Elixir of Health').lastInsertRowid);
   const owner = createPlayer();

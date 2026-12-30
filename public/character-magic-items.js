@@ -180,7 +180,8 @@
     // "As the original" only says something of its own when it names who may attune.
     const attunement = select([['none', 'No attunement']].concat(
       originalRule ? [['any', 'Requires attunement (anyone)'], ['original', 'Requires attunement by ' + originalRule]] : [['any', 'Requires attunement']]
-    ), start.attunement === 'original' && !originalRule ? (original && original.attunement.required ? 'any' : 'none') : start.attunement);
+    // As the Master Catalog has it for homebrew: only some classes.
+    ).concat(item.custom && item.custom.attunement === 'classes' ? [['classes', 'Requires attunement by ' + item.attunement.by]] : []), start.attunement === 'original' && !originalRule ? (original && original.attunement.required ? 'any' : 'none') : start.attunement);
     const description = el('textarea', { rows: '8', maxlength: '8000', 'aria-label': 'Description of ' + item.realName });
     description.value = start.description || '';
     const keeps = el('input', { type: 'checkbox' });

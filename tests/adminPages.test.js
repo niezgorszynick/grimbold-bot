@@ -32,8 +32,8 @@ const character = rules.buildStartingCharacter({
   backgroundTool: 'Dice', languages: ['Dwarvish', 'Orc'], classEquipment: 'A', backgroundEquipment: 'A'
 });
 const characterId = db.insertStartingCharacter(player, character);
-db.prepare(`INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock)
-  VALUES ('Odd </script> Item', 'Gear', 'common', 100, 'Has a \\ backslash and a </script> tag.', 1, 1, 1)`).run();
+db.prepare(`INSERT INTO catalog (name, category, base_price_cp, description, min_stock, max_stock)
+  VALUES ('Odd </script> Item', 'Gear', 100, 'Has a \\ backslash and a </script> tag.', 1, 1)`).run();
 
 const users = {
   admin: { id: 0, discord_tag: 'admin', role: 'admin' },

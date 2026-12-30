@@ -326,7 +326,10 @@ function itemOf(entry, catalog = getMagicItemCatalog()) {
       name: keeps ? base.name : custom.name,
       description: custom.description ?? variantDescription(base.description, original.variant && original.variant.name),
       rarity: custom.rarity || (original.variant ? original.variant.rarity : base.rarity) || '',
-      attunement: custom.attunement === 'original' ? base.attunement : parseAttunement(custom.attunement === 'any' ? 'Requires Attunement' : ''),
+      attunement: custom.attunement === 'original' ? base.attunement
+        // By certain classes, as the Master Catalog has it ("Cleric, Druid").
+        : parseAttunement(custom.attunement === 'classes' ? `Requires Attunement by a ${String(custom.classes).replace(/, ([^,]*)$/, ' or $1')}`
+          : custom.attunement === 'any' ? 'Requires Attunement' : ''),
       // Charges of its own (counted on the Resources card) take the place of the original's.
       charges: keeps && !entry.charges ? base.charges : null,
       effects: keeps ? (original.variant && original.variant.effects) || base.effects : null,
@@ -425,7 +428,7 @@ function customizeMagicItem(entry, request = {}, catalog = getMagicItemCatalog()
     custom.rarity = request.rarity && request.rarity !== original ? request.rarity : null;
   }
   if (request.attunement !== undefined) {
-    if (!['none', 'any', 'original'].includes(request.attunement)) throw new Error('Choose whether the item requires attunement.');
+    if (!['none', 'any', 'original'].includes(request.attunement) && !(request.attunement === 'classes' && custom.classes)) throw new Error('Choose whether the item requires attunement.');
     custom.attunement = request.attunement === 'original' && !item ? 'none' : request.attunement;
   }
   if (request.originalEffects !== undefined) custom.originalEffects = Boolean(item) && request.originalEffects !== false && request.originalEffects !== 'false';
@@ -705,6 +708,7 @@ module.exports = {
   getMagicItemCatalog,
   matchMagicItem,
   readMagicItems,
+  newMagicItemUid: newUid,
   magicItemDisplayName: displayName,
   magicItemRealName: realName,
   magicItemCatalogName: catalogName,

@@ -87,7 +87,8 @@ module.exports = function renderAdminPage(req) {
   }
   const status = req.query.status;
   const partyLevel = db.getPartyLevel();
-  const catalogItems = canManageShop && db.getAllCatalogItems ? db.getAllCatalogItems() : [];
+  // Shop managers who aren't DMs don't see the one-of-a-kind items.
+  const catalogItems = canManageShop ? db.getAllCatalogItems().filter(item => isAdmin || item.supply !== 'unique') : [];
   const activeItems = db.getAllItemsForAdmin
     ? db.getAllItemsForAdmin().filter(item => canManageShop || item.is_active)
     : [];
@@ -103,8 +104,6 @@ module.exports = function renderAdminPage(req) {
   const errorMsg = req.query.err;
   if (errorMsg) {
     statusBanner = `<div class="alert red">⚠️ Validation Error: ${escapeHtml(errorMsg)}</div>`;
-  } else if (status === 'catalog_added') {
-    statusBanner = '<div class="alert green">✅ New item successfully added to Master Catalog!</div>';
   }
   if (status === 'restocked') {
     statusBanner = '<div class="alert green">✅ Store restocked successfully and announcement sent to Discord!</div>';
@@ -116,14 +115,12 @@ module.exports = function renderAdminPage(req) {
     statusBanner = '<div class="alert green">✅ Item added to shop shelves!</div>';
   } else if (status === 'item_updated') {
     statusBanner = '<div class="alert green">✅ Price and stock saved.</div>';
-  } else if (status === 'catalog_updated') {
-    statusBanner = '<div class="alert green">✅ Catalog item updated!</div>';
   } else if (status === 'settings_updated') {
     statusBanner = '<div class="alert green">✅ Restock settings saved.</div>';
   } else if (status === 'catalog_reviewed') {
-    statusBanner = `<div class="alert green">✅ Rarity, prices and availability updated for ${Number(req.query.changed) || 0} catalog items.</div>`;
-  } else if (status === 'catalog_deleted') {
-    statusBanner = '<div class="alert red">🗑️ Catalog item permanently deleted.</div>';
+    statusBanner = `<div class="alert green">✅ Rarity and prices updated for ${Number(req.query.changed) || 0} catalog items.</div>`;
+  } else if (status === 'categories_matched') {
+    statusBanner = `<div class="alert green">✅ ${Number(req.query.changed) || 0} old categories matched to the list.</div>`;
   } else if (status === 'player_added') {
     statusBanner = '<div class="alert green">✅ Player successfully registered!</div>';
   } else if (status === 'player_updated') {

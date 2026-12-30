@@ -16,7 +16,7 @@ const makeCharacter = (name, inventory = []) => Number(db.prepare(`
   VALUES (?, ?, 'Human', 'Fighter', '', 5, 0, 'alive', 1000000, ?)
 `).run(player, name, JSON.stringify({ inventory })).lastInsertRowid);
 const inventoryOf = id => JSON.parse(db.getCharacterById(id).sheet_data).inventory;
-const fields = { category: 'Wondrous item', tier: 'common', base_price_cp: 10000, description: 'Homebrew.', min_level: 1, min_stock: 1, max_stock: 1 };
+const fields = { category: 'Wondrous Items', supply: 'always', base_price_cp: 10000, description: 'Homebrew.' };
 const addItem = (name, extra = {}) => {
   const id = Number(db.addCatalogItem({ ...fields, name, ...extra }).lastInsertRowid);
   db.addItem({ name, category: fields.category, price: fields.base_price_cp, stock: null, description: 'Homebrew.' });
@@ -62,7 +62,6 @@ test('names the rules know keep their own effects; "… +1" alone is not one of 
   assert.equal(rules.goesToMagicItems('Spiked collar +1', { bonuses: collarBonuses }), false);
   const id = addItem('Longsword +1');
   assert.throws(() => change(id, 'Longsword +1', 'setBonuses', { bonuses: collarBonuses }), /already know/);
-  assert.match(renderAdminPage({ session: { user: root }, query: { tab: 'catalog', edit_catalog: String(id) } }), /The rules already know Longsword \+1/);
 });
 
 test('charges, spells and uses: each item counts its own', () => {
@@ -104,8 +103,7 @@ test('weapon and armor stats work from the sheet; a plain item is added as befor
 });
 
 test('the form keeps the stats, also under a new name; bad edits are refused', () => {
-  const { category, tier, base_price_cp, description, min_level, min_stock, max_stock } = fields;
-  db.updateCatalogItem({ id: collar, name: 'Studded collar', category, tier, base_price_cp, description, min_level, min_stock, max_stock });
+  db.updateCatalogItem({ ...fields, id: collar, name: 'Studded collar' });
   assert.equal(db.catalogMechanicsByName('Studded collar').bonuses[0].value, 2);
   assert.throws(() => change(collar, 'Spiked collar +1', 'setBonuses', { bonuses: [] }), /renamed/);
   assert.throws(() => change(collar, 'Studded collar', 'setBonuses', { bonuses: [{ target: 'nonsense', kind: 'bonus', value: 1 }] }), /applies to/);
@@ -113,12 +111,11 @@ test('the form keeps the stats, also under a new name; bad edits are refused', (
   assert.throws(() => db.getCatalogMechanics(99999), /not found/);
 });
 
-test('the Catalog tab has the editors, and the shop says what the item does', () => {
+test('the Catalog tab opens the item in its window, and the shop says what the item does', () => {
   const page = query => renderAdminPage({ session: { user: root }, query: { tab: 'catalog', ...query } });
   const html = page({ edit_catalog: String(collar) });
-  assert.match(html, new RegExp(`id="catalog_item_stats" data-catalog-id="${collar}"`));
-  assert.match(html, /assets\/character-inventory\.js/);
-  assert.match(page({}), /name="next" value="mechanics"/);
+  assert.match(html, new RegExp(`data-edit="${collar}"`));
+  assert.match(html, /assets\/catalog\.js/);
   assert.match(page({}), /title="\+2 to attack rolls in Wild Shape">⚙️/);
   for (const [, code] of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new vm.Script(code));
   const about = shopItemDetails({ name: 'Studded collar', description: 'A collar.' }, db.catalogMechanicsByName('Studded collar'));
@@ -127,7 +124,7 @@ test('the Catalog tab has the editors, and the shop says what the item does', ()
     ['Burst. Boom. (DEX save against your DC · 2d6 Fire; 1 use, back at dawn)']);
 });
 
-test('only those who run the shop change it; "Add, then set what it does" opens the new item', async () => {
+test('only those who run the shop change it', async () => {
   const express = require('express');
   const app = express();
   app.use(express.json());
@@ -147,12 +144,6 @@ test('only those who run the shop change it; "Add, then set what it does" opens 
     assert.equal((await call({ id: manager, role: 'player' })).status, 200, 'a shop manager');
     assert.equal((await call(root, 'POST', { action: 'setBonuses', index: 0, name: 'Studded collar', bonuses: collarBonuses })).status, 200);
     assert.equal((await call(root, 'POST', { action: 'setWeapon', index: 0, name: 'Studded collar', weapon: { damage: 'lots' } })).status, 400);
-    const added = await fetch(`${base}/admin/catalog/add`, {
-      method: 'POST', redirect: 'manual', headers: { 'x-user': JSON.stringify(root), 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ name: 'Moss Ring', category: 'Ring', tier: 'common', gp: '10', description: 'Mossy.', min_level: '1', min_stock: '1', max_stock: '1', next: 'mechanics' })
-    });
-    const { id } = db.prepare("SELECT id FROM catalog WHERE name = 'Moss Ring'").get();
-    assert.equal(added.headers.get('location'), `/admin?tab=catalog&edit_catalog=${id}&status=catalog_added#catalog-mechanics`);
   } finally {
     server.close();
   }

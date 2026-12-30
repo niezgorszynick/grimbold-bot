@@ -35,16 +35,16 @@ module.exports = function renderRestockTab(ctx) {
         <h3>Weekly Restock</h3>
         <p class="muted small">Every restock fills the shelf in four parts:</p>
         <ul class="restock-rules small">
-          <li><strong>Mundane counter</strong> — every mundane item in the Master Catalog (no rarity) up to the party level, always in stock at catalog price.</li>
-          <li><strong>Staples</strong> — catalog items with the <em>staple</em> tier (Potion of Healing, rations…): always there, stock rolled weekly.</li>
-          <li><strong>Magic vault</strong> — the counts below, drawn from Common / Uncommon items (and Rare from party level 5) that are set to <em>Shop</em>. Each item stays two weeks unless it sells out, so about half changes every week. Adventure-only items never appear.</li>
+          <li><strong>Mundane counter</strong> — every item set to <em>Always in stock</em> in the Master Catalog, unlimited, at catalog price.</li>
+          <li><strong>Limited goods</strong> — items set to <em>Limited each week</em> (Potion of Healing, rations…): always there, how many is rolled weekly.</li>
+          <li><strong>Magic vault</strong> — the counts below, drawn from items set to <em>Random magic item</em>: Common, Uncommon from party level 3, Rare from 5. Each item stays two weeks unless it sells out, so about half changes every week. <em>Adventures only</em> and <em>One of a kind</em> items never appear.</li>
           <li><strong>Artisans and events</strong> — resident artisans' goods pile up to their caps (those with their own delivery days bring them then, with an announcement), and one weekly event may happen (below).</li>
           <li><strong>Scroll case</strong> — new spell scrolls each week from the whole spell list (no cantrips): two level 1, two level 2–3, one level 4+, never above half the party level (rounded up).</li>
         </ul>
         <form method="POST" action="/admin/restock-settings" class="restock-form">
           <h4>Party level</h4>
           <label class="creator-check"><input type="checkbox" name="party_level_auto" value="1" ${cfg.party_level_auto ? 'checked' : ''}> Work it out from the characters (median level of living characters${median ? `: now <strong>${median}</strong>` : ''})</label>
-          ${numberField('party_level', 'Party level (when not worked out)', cfg.party_level, 'Gates items by their minimum level.', { min: 1, max: 20 })}
+          ${numberField('party_level', 'Party level (when not worked out)', cfg.party_level, 'Decides which magic items and scrolls can turn up.', { min: 1, max: 20 })}
           <h4>Magic vault</h4>
           <div class="restock-grid">
             ${numberField('magic_common_count', 'Common items', cfg.magic_common_count, 'On the shelf at once.')}
@@ -68,7 +68,7 @@ module.exports = function renderRestockTab(ctx) {
         <div class="card">
           <h3>Restock now</h3>
           <p class="muted small">Party level for the next restock: <strong>${level}</strong>${cfg.party_level_auto ? ' (worked out from the characters)' : ''}.</p>
-          <p class="muted small">On the shelf now: ${count('mundane')} mundane, ${count('staple')} staples, ${count('magic')} magic, ${count('scroll')} scrolls, ${count('artisan')} artisan goods, ${count('artisan_magic')} random magic at the artisans, ${count('event')} from a visiting merchant, ${count('manual')} added by hand${count('legacy') ? `, ${count('legacy')} from the old restock (cleared next time)` : ''}.</p>
+          <p class="muted small">On the shelf now: ${count('mundane')} mundane, ${count('staple')} limited goods, ${count('magic')} magic, ${count('scroll')} scrolls, ${count('artisan')} artisan goods, ${count('artisan_magic')} random magic at the artisans, ${count('event')} from a visiting merchant, ${count('manual')} added by hand${count('legacy') ? `, ${count('legacy')} from the old restock (cleared next time)` : ''}.</p>
           <p class="muted small">Last event: ${lastEvent ? (lastEvent.title ? `<strong>${escapeHtml(lastEvent.title)}</strong>` : 'none') + ` (${escapeHtml(String(lastEvent.at || '').slice(0, 10))})` : 'no restock yet'}.</p>
           <p class="muted small">Items a DM added by hand stay until they sell out or you delete them.</p>
           <form method="POST" action="/admin/restock" onsubmit="return confirm('Run the weekly restock now and announce it on Discord?');">

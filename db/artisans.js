@@ -21,6 +21,7 @@
 'use strict';
 
 const { db } = require('./connection');
+const rules = require('../rules');
 const { pickDeliveryTime, weekStart } = require('../rules/deliveryWindow');
 
 const EVENT_KINDS = ['merchant', 'shortage', 'sale', 'news'];
@@ -202,15 +203,15 @@ function travellingGoods(artisanId) {
 
 // What can run short: [{ value, label, description }]. catalog: Master Catalog
 // rows; each category gets an example item.
-function shortageOptions(catalog = db.prepare("SELECT name, category, tier, availability, rarity FROM catalog").all()) {
+function shortageOptions(catalog = db.prepare("SELECT name, category, supply, rarity FROM catalog").all()) {
   const options = [
     { value: 'scroll', label: 'Scroll case', description: 'No new spell scrolls this week (e.g. Spell Scroll (Level 1: Shield)).' },
     { value: 'magic', label: 'Magic vault', description: "No new magic items arrive; last week's stay on the shelf." },
-    { value: 'staple', label: 'Staples', description: 'No Potions of Healing, rations, rope or torches this week.' }
+    { value: 'staple', label: 'Limited goods', description: 'No Potions of Healing, rations, rope or torches this week.' }
   ];
   const byCategory = new Map();
   for (const row of catalog) {
-    if (row.tier === 'service' || row.availability === 'adventure' || /scroll/i.test(row.category)) continue;
+    if (!rules.SHELF_SUPPLIES.includes(row.supply) || /scroll/i.test(row.category)) continue;
     if (!byCategory.has(row.category)) byCategory.set(row.category, []);
     byCategory.get(row.category).push(row);
   }

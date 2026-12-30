@@ -84,9 +84,10 @@ function armorDetails(name) {
 
 // Plain weapons and armor first: "Shield" is the mundane one, not Shield +1.
 // item: a shop row { name, category, description }; mechanics: what the
-// catalog item does on a sheet (rules/itemMechanics.js), or null →
+// catalog item does on a sheet (rules/itemMechanics.js), or null; attunement:
+// what the catalog says for homebrew ('' | 'any' | class names) →
 // { summary, text } or null when there is nothing to say.
-function shopItemDetails(item, mechanics = null) {
+function shopItemDetails(item, mechanics = null, attunement = '') {
   let found = null;
   try {
     found = scrollDetails(item.name) || weaponDetails(item.name) || armorDetails(item.name) || magicDetails(item.name);
@@ -95,7 +96,8 @@ function shopItemDetails(item, mechanics = null) {
   }
   const own = String(item.description || '').trim();
   const ownUseful = own && !PLACEHOLDER.test(own) && !(found && found.text.includes(own));
-  const summary = found ? found.summary : '';
+  const attune = rules.isHomebrewMagicItem(item.name, attunement) ? rules.describeAttunement(attunement) : '';
+  const summary = attune ? [item.rarity, attune].filter(Boolean).join(', ') : found ? found.summary : '';
   const stats = mechanics && !rules.isKnownMagicItem(item.name) ? rules.describeMechanics(mechanics, item.name) : [];
   const text = [ownUseful ? own : '', found ? found.text : '', stats.length ? `**On your sheet**\n\n${stats.map(line => `- ${line}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
   return summary || text ? { summary, text } : null;

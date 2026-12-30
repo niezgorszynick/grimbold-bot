@@ -9,7 +9,7 @@ const ACID = 'When you take the Attack action, you can replace one of your attac
 const REFUSAL = "I'm still learning and can't help with that. Do you need help with anything else?";
 
 function addCatalog(name, description) {
-  db.prepare("INSERT INTO catalog (name, category, tier, base_price_cp, description) VALUES (?, 'Adventuring Gear', 'common', 100, ?)").run(name, description);
+  db.prepare("INSERT INTO catalog (name, category, base_price_cp, description) VALUES (?, 'Adventuring Gear', 100, ?)").run(name, description);
 }
 const textOf = (table, name) => db.prepare(`SELECT description FROM ${table} WHERE name = ?`).get(name).description;
 

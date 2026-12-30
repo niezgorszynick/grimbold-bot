@@ -1,17 +1,18 @@
 // views/tabs/artisansEvents.js — The Artisans and Weekly events cards of the
 // Restock Engine tab (data in db/artisans.js). Goods can be filled from the
-// Master Catalog (items set to Shop only).
+// Master Catalog (only items the shop sells).
 
 'use strict';
 
 const db = require('../../db');
+const rules = require('../../rules');
 const { formatCp } = require('../../currency');
 const { escapeHtml } = require('../helpers');
 const { DELIVERY_DAY_NAMES, describeWindow, describeMoment } = require('../../rules/deliveryWindow');
 
 const KIND_LABELS = { merchant: 'Visiting merchant', shortage: 'Shortage', sale: 'Sale', news: 'News only' };
 const MODE_LABELS = { resident: 'Resident: supplies every week', travelling: 'Travelling: only visits through a "Visiting merchant" event' };
-const SALE_LABELS = { mundane: 'Mundane counter', staple: 'Staples', scroll: 'Scroll case', artisan: 'Artisan goods' };
+const SALE_LABELS = { mundane: 'Mundane counter', staple: 'Limited goods', scroll: 'Scroll case', artisan: 'Artisan goods' };
 const gpValue = cp => String(Math.round(cp) / 100);
 const scriptJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
 
@@ -233,8 +234,8 @@ function renderArtisansAndEvents(req, cfg) {
   const openId = Number(req.query.artisan) || null;
   const travellers = artisans.filter(artisan => artisan.mode === 'travelling');
   const shortages = db.shortageOptions();
-  // Shop items only: adventure-only items stay out of artisans' and merchants' hands.
-  const catalog = db.getAllCatalogItems().filter(item => item.availability !== 'adventure' && item.tier !== 'service')
+  // Shop items only: the rest stay out of artisans' and merchants' hands.
+  const catalog = db.getAllCatalogItems().filter(item => rules.SHELF_SUPPLIES.includes(item.supply))
     .map(item => ({ name: item.name, category: item.category, gp: gpValue(item.base_price_cp), description: String(item.description || '').slice(0, 500) }));
   return `
     <div class="card" id="artisans">

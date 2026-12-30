@@ -36,10 +36,14 @@ function changeCatalogMechanics({ id, action, params = {} }) {
   })();
 }
 
-// The bundle an item of this name comes with (shelf items go by name), or null.
-function catalogMechanicsByName(name) {
-  const item = db.prepare('SELECT mechanics FROM catalog WHERE name = ? COLLATE NOCASE').get(String(name || '').trim());
-  return item ? rules.parseMechanics(item.mechanics) : null;
+// The catalog row of this name (shelf items go by name), its mechanics as a
+// bundle or null; null when the catalog doesn't have it.
+function catalogRowByName(name) {
+  const row = db.prepare('SELECT * FROM catalog WHERE name = ? COLLATE NOCASE').get(String(name || '').trim());
+  return row ? { ...row, mechanics: rules.parseMechanics(row.mechanics) } : null;
 }
 
-module.exports = { getCatalogMechanics, changeCatalogMechanics, catalogMechanicsByName };
+// The bundle an item of this name comes with, or null.
+const catalogMechanicsByName = name => (catalogRowByName(name) || { mechanics: null }).mechanics;
+
+module.exports = { getCatalogMechanics, changeCatalogMechanics, catalogRowByName, catalogMechanicsByName };

@@ -9,12 +9,12 @@ const shop = require('../shop');
 const { setUserRoll } = require('../rollTracker');
 const { saleMessage } = require('../characterThreads');
 
-const insertCatalog = db.prepare(`INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock, rarity)
-  VALUES (?, ?, ?, ?, '', 1, 1, 1, ?)`);
-insertCatalog.run('Longsword', 'Weapon', 'common', 1500, '');
-insertCatalog.run('Rope (50 feet)', 'Adventuring Gear', 'staple', 100, '');
-insertCatalog.run('Ruby', 'Gems', 'rare', 5000, '');
-insertCatalog.run('Cloak of Protection', 'Wondrous', 'magic', 40000, 'Uncommon');
+const insertCatalog = db.prepare(`INSERT INTO catalog (name, category, supply, base_price_cp, description, min_stock, max_stock, rarity)
+  VALUES (?, ?, ?, ?, '', 1, 1, ?)`);
+insertCatalog.run('Longsword', 'Weapons', 'always', 1500, '');
+insertCatalog.run('Rope (50 feet)', 'Adventuring Gear', 'limited', 100, '');
+insertCatalog.run('Ruby', 'Gems & Trade Goods', 'always', 5000, '');
+insertCatalog.run('Cloak of Protection', 'Wondrous', 'random', 40000, 'Uncommon');
 const catalogId = name => db.prepare('SELECT id FROM catalog WHERE name = ?').get(name).id;
 
 function addCharacter(playerId, inventory, goldCp = 0) {

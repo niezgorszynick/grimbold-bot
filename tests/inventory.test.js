@@ -5,11 +5,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { db, createPlayer } = require('./helpers/tempDatabase');
 
-const insertCatalog = db.prepare(`INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock)
-  VALUES (?, ?, ?, 100, ?, 1, 1, 1)`);
+const insertCatalog = db.prepare(`INSERT INTO catalog (name, category, supply, base_price_cp, description, min_stock, max_stock)
+  VALUES (?, ?, ?, 100, ?, 1, 1)`);
 const catalogId = name => db.prepare('SELECT id FROM catalog WHERE name = ?').get(name).id;
-insertCatalog.run('Rope (50 feet)', 'Adventuring Gear', 'staple', 'Hempen rope.');
-insertCatalog.run('Cloak of Protection', 'Wondrous', 'magic', 'A magic cloak.');
+insertCatalog.run('Rope (50 feet)', 'Adventuring Gear', 'limited', 'Hempen rope.');
+insertCatalog.run('Cloak of Protection', 'Wondrous', 'random', 'A magic cloak.');
 insertCatalog.run('Lodging (comfortable)', 'Services', 'service', 'A bed.');
 
 function addCharacter(playerId, sheetData = {}) {

@@ -14,6 +14,37 @@ function shelfNumbers(price, stock) {
   return values;
 }
 
+// A catalog item from the form, checked: { name, category, base_price_cp,
+// description, rarity, supply, attunement ('' | 'any' | class names), min_stock,
+// max_stock (only asked for limited goods) }. old: the row being changed, or null.
+function cleanCatalogItem(fields, old) {
+  const text = value => String(value === undefined || value === null ? '' : value).trim();
+  const name = text(fields.name).replace(/\s+/g, ' ');
+  if (!name) throw new Error('Give the item a name.');
+  if (name.length > 100) throw new Error('The name can be 100 characters at most.');
+  const taken = db.prepare('SELECT id FROM catalog WHERE name = ? COLLATE NOCASE').get(name);
+  if (taken && !(old && taken.id === old.id)) throw new Error(`"${name}" is already in the catalog.`);
+  const category = text(fields.category);
+  if (!rules.CATALOG_CATEGORIES.includes(category) && !(old && old.category === category)) throw new Error('Choose a category from the list.');
+  const price = Number(fields.base_price_cp);
+  if (!Number.isSafeInteger(price) || price < 1) throw new Error('Give it a price of at least 1 copper.');
+  const description = text(fields.description);
+  if (!description) throw new Error('Write a description.');
+  const { rarity, supply } = rules.validateShopFields(fields);
+  // Items the rules know have their own attunement.
+  const attunement = rules.isKnownMagicItem(name) ? '' : rules.validateAttunement(fields.attunement);
+
+  let stock = old ? { min_stock: old.min_stock, max_stock: old.max_stock }
+    : { min_stock: 1, max_stock: supply === 'random' && rules.isConsumable(name, category) ? 3 : 1 };
+  if (supply === 'limited') {
+    stock = { min_stock: Number(fields.min_stock), max_stock: Number(fields.max_stock) };
+    if (Object.values(stock).some(value => !Number.isInteger(value) || value < 0 || value > 999) || !stock.max_stock || stock.min_stock > stock.max_stock) {
+      throw new Error('How many a week: whole numbers, the first no bigger than the second.');
+    }
+  }
+  return { name, category, base_price_cp: price, description, rarity, supply, attunement, ...stock };
+}
+
 const queries = {
   // Rolls
   getRoll: db.prepare(`SELECT * FROM rolls WHERE user_id = ? AND week_start = ?`),
@@ -40,67 +71,21 @@ const queries = {
 };
 
 module.exports = {
-addCatalogItem: ({ name, category, tier, base_price_cp, description, min_level, min_stock, max_stock, rarity, availability }) => {
-      const trimmedName = (name || '').trim();
-      const trimmedCat = (category || '').trim();
-      const trimmedDesc = (description || '').trim();
-      const validTiers = ['staple', 'common', 'rare', 'magic', 'service'];
-
-      if (!trimmedName) throw new Error('Item name is required.');
-      if (!trimmedCat) throw new Error('Category is required.');
-      if (!validTiers.includes(tier)) throw new Error(`Invalid tier selected: ${tier}`);
-      
-      const parsedPriceCp = parseInt(base_price_cp, 10);
-      if (isNaN(parsedPriceCp) || parsedPriceCp < 0) throw new Error('Base price (in CP) must be a non-negative integer.');
-
-      const parsedMinLevel = parseInt(min_level, 10);
-      if (isNaN(parsedMinLevel) || parsedMinLevel < 1 || parsedMinLevel > 20) {
-        throw new Error('Minimum party level must be between 1 and 20.');
-      }
-
-      const parsedMinStock = parseInt(min_stock, 10);
-      const parsedMaxStock = parseInt(max_stock, 10);
-      if (isNaN(parsedMinStock) || parsedMinStock < 0) throw new Error('Minimum stock must be a non-negative number.');
-      if (isNaN(parsedMaxStock) || parsedMaxStock < parsedMinStock) {
-        throw new Error('Maximum stock must be greater than or equal to minimum stock.');
-      }
-      if (!trimmedDesc) throw new Error('Description is required.');
-      const shopFields = rules.validateShopFields({ rarity, availability });
-
-      // Names must be unique
-      const existing = db.prepare('SELECT id FROM catalog WHERE name = ? COLLATE NOCASE').get(trimmedName);
-      if (existing) {
-        throw new Error(`An item named "${trimmedName}" already exists in the Master Catalog (ID: ${existing.id}).`);
-      }
-
-      const stmt = db.prepare(`
-        INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock, rarity, availability)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
-      return stmt.run(
-        trimmedName,
-        trimmedCat,
-        tier,
-        parsedPriceCp,
-        trimmedDesc,
-        parsedMinLevel,
-        parsedMinStock,
-        parsedMaxStock,
-        shopFields.rarity,
-        shopFields.availability
-      );
-    },
-  // Party level, used to filter the catalog by min_level
+// A new catalog item (fields: cleanCatalogItem). Returns the insert's result.
+  addCatalogItem: fields => {
+    const item = cleanCatalogItem(fields, null);
+    return db.prepare(`
+      INSERT INTO catalog (name, category, base_price_cp, description, min_stock, max_stock, rarity, supply, attunement)
+      VALUES (@name, @category, @base_price_cp, @description, @min_stock, @max_stock, @rarity, @supply, @attunement)
+    `).run(item);
+  },
+  // Party level: what magic items the restock draws (db/restock.js)
   getPartyLevel: () => {
     const row = db.prepare("SELECT value FROM config WHERE key = 'party_level'").get();
     return row ? parseInt(row.value, 10) : 1;
   },
 setPartyLevel: (level) => {
     return db.prepare("INSERT INTO config (key, value) VALUES ('party_level', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(level));
-  },
-getCatalogItemsByLevel: (maxLevel) => {
-    return db.prepare("SELECT * FROM catalog WHERE min_level <= ?").all(maxLevel);
   },
   // Rolls
   hasRolledThisWeek: (userId, weekStart) => queries.getRoll.get(userId, weekStart),
@@ -114,74 +99,19 @@ findItemByName: (name) => queries.getItemByName.get(name),
     return db.prepare('SELECT * FROM catalog WHERE id = ?').get(parseInt(id, 10));
   },
   // Update a catalog entry and sync it to the counter (items) immediately
-  updateCatalogItem: db.transaction(({ id, name, category, tier, base_price_cp, description, min_level, min_stock, max_stock, rarity, availability }) => {
-    const trimmedName = (name || '').trim();
-    const trimmedCat = (category || '').trim();
-    const trimmedDesc = (description || '').trim();
-    const validTiers = ['staple', 'common', 'rare', 'magic', 'service'];
-
-    if (!trimmedName) throw new Error('Catalog item name is required.');
-    if (!trimmedCat) throw new Error('Category is required.');
-    if (!validTiers.includes(tier)) throw new Error(`Invalid tier: ${tier}`);
-    if (isNaN(base_price_cp) || base_price_cp < 0) throw new Error('Base price (cp) must be >= 0.');
-    if (isNaN(min_level) || min_level < 1) throw new Error('Min level must be >= 1.');
-    if (isNaN(min_stock) || min_stock < 0) throw new Error('Min stock must be >= 0.');
-    if (isNaN(max_stock) || max_stock < min_stock) throw new Error('Max stock must be >= min stock.');
-    if (!trimmedDesc) throw new Error('Description is required.');
-    const shopFields = rules.validateShopFields({ rarity, availability });
-
-    // 1. Look up the old name to find the matching counter item
-    const oldItem = db.prepare('SELECT name FROM catalog WHERE id = ?').get(parseInt(id, 10));
-    if (!oldItem) throw new Error('Catalog item not found.');
-
-    // 2. Update the master catalog
+  // Changes a catalog item, and its row on the shelf.
+  updateCatalogItem: db.transaction(fields => {
+    const old = db.prepare('SELECT * FROM catalog WHERE id = ?').get(Number(fields.id));
+    if (!old) throw new Error('Catalog item not found.');
+    const item = cleanCatalogItem(fields, old);
     db.prepare(`
-      UPDATE catalog
-      SET name = ?,
-          category = ?,
-          tier = ?,
-          base_price_cp = ?,
-          description = ?,
-          min_level = ?,
-          min_stock = ?,
-          max_stock = ?,
-          rarity = ?,
-          availability = ?
-      WHERE id = ?
-    `).run(
-      trimmedName,
-      trimmedCat,
-      tier,
-      parseInt(base_price_cp, 10),
-      trimmedDesc,
-      parseInt(min_level, 10),
-      parseInt(min_stock, 10),
-      parseInt(max_stock, 10),
-      shopFields.rarity,
-      shopFields.availability,
-      parseInt(id, 10)
-    );
-
-    // 3. If the item is currently on the counter (items), sync it now
-    const shelfItem = db.prepare('SELECT id FROM items WHERE name = ? COLLATE NOCASE').get(oldItem.name);
-    if (shelfItem) {
-      // Counter prices are in copper, like the catalog.
-      const newPriceCp = Math.max(1, parseInt(base_price_cp, 10));
-      db.prepare(`
-        UPDATE items
-        SET name = ?,
-            category = ?,
-            price = ?,
-            description = ?
-        WHERE id = ?
-      `).run(
-        trimmedName,
-        trimmedCat,
-        newPriceCp,
-        trimmedDesc,
-        shelfItem.id
-      );
-    }
+      UPDATE catalog SET name = @name, category = @category, base_price_cp = @base_price_cp, description = @description,
+        min_stock = @min_stock, max_stock = @max_stock, rarity = @rarity, supply = @supply, attunement = @attunement
+      WHERE id = @id
+    `).run({ ...item, id: old.id });
+    // The shelf keeps its own price (this week's fluctuation or sale) unless the catalog's changed.
+    db.prepare(`UPDATE items SET name = ?, category = ?, description = ?${item.base_price_cp === old.base_price_cp ? '' : ', price = @price'} WHERE name = ? COLLATE NOCASE`)
+      .run(item.name, item.category, item.description, old.name, ...(item.base_price_cp === old.base_price_cp ? [] : [{ price: item.base_price_cp }]));
   }),
   // Delete from the catalog and remove it from the counter
   deleteCatalogItem: db.transaction((id) => {
@@ -238,13 +168,31 @@ updateShelfItem: ({ id, price, stock }) => {
 setActive: (id, isActive) => queries.toggleActive.run(isActive ? 1 : 0, id),
 deleteItem: (id) => queries.deleteItem.run(id),
 getAllCatalogItems: () => db.prepare('SELECT * FROM catalog ORDER BY name ASC').all(),
-  // Rarity, price and availability the rules suggest for catalog rows, for a DM to approve.
+  // Categories in the catalog that aren't on the fixed list, for a DM to match:
+  // [{ category, names }].
+  unlistedCategories: () => {
+    const groups = new Map();
+    for (const row of db.prepare('SELECT name, category FROM catalog ORDER BY category COLLATE NOCASE, name COLLATE NOCASE').all()) {
+      if (rules.CATALOG_CATEGORIES.includes(row.category)) continue;
+      if (!groups.has(row.category)) groups.set(row.category, []);
+      groups.get(row.category).push(row.name);
+    }
+    return [...groups].map(([category, names]) => ({ category, names }));
+  },
+  // choices: [[old, new]]; an empty new one is left as it is. Returns how many were renamed.
+  matchCategories: db.transaction(choices => {
+    const wanted = choices.filter(([, to]) => to);
+    if (wanted.some(([, to]) => !rules.CATALOG_CATEGORIES.includes(to))) throw new Error('Choose a category from the list.');
+    wanted.forEach(([from, to]) => require('./catalogCategories').renameCategory(db, from, to));
+    return wanted.length;
+  }),
+  // Rarity, price and supply the rules suggest for catalog rows, for a DM to approve.
   reviewCatalogRarity: () => rules.reviewCatalog(db.prepare('SELECT * FROM catalog ORDER BY name ASC').all()),
   // Applies the suggested changes to the chosen catalog rows (ids). Returns how many changed.
   applyCatalogRarityReview: (ids) => {
     const wanted = new Set([].concat(ids || []).map(Number));
     const review = rules.reviewCatalog(db.prepare('SELECT * FROM catalog').all()).filter(entry => wanted.has(entry.id));
-    const columns = ['rarity', 'base_price_cp', 'availability', 'min_level'];
+    const columns = ['rarity', 'base_price_cp', 'supply'];
     db.transaction(() => {
       for (const entry of review) {
         const keys = columns.filter(key => Object.hasOwn(entry.changes, key));

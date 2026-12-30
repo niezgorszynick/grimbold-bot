@@ -1967,3 +1967,43 @@ button.shop-item-name:hover, button.shop-item-name:focus-visible { color: #e0b65
 .story-form-actions .btn-red { margin-left: auto; }
 .story-quest button:focus-visible, .story-quest a:focus-visible { outline: 2px solid #35409c; outline-offset: 2px; }
 .story-add:focus-visible { outline: 2px solid #fff; }
+
+/* ─── Master Catalog (views/tabs/catalog.js) ─────────────────────────────── */
+.catalog-dialog { width: min(720px, calc(100vw - 24px)); max-height: 92vh; overflow: auto; margin: auto; border: 1px solid #4e5058; color: #dbdee1; font-size: 16px; line-height: 1.45; }
+.catalog-dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
+.catalog-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.catalog-dialog-head h3 { margin: 0; }
+#catalog-form { display: grid; gap: 20px; margin-top: 16px; }
+.catalog-field { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.catalog-field[hidden], .catalog-coins[hidden], .catalog-classes[hidden], #catalog-form [hidden] { display: none; }
+.catalog-field > label, .catalog-field > legend { font-weight: 600; color: #f2f3f5; padding: 0; margin-bottom: 6px; }
+.catalog-field > label { margin-bottom: 0; }
+.catalog-dialog input[type=text], .catalog-dialog input[type=number], .catalog-dialog select, .catalog-dialog textarea { padding: 9px 10px; background: #1e1f22; border: 1px solid #80848e; border-radius: 4px; color: #f2f3f5; font: inherit; }
+.catalog-field > input[type=text], .catalog-field > select, .catalog-field > textarea { width: 100%; }
+.catalog-dialog :focus-visible, #catalog-page :focus-visible { outline: 3px solid #8ea1ff; outline-offset: 2px; }
+.catalog-hint { margin: 0; color: #b5bac1; font-size: 14px; font-weight: normal; }
+.catalog-hint:empty, .catalog-message:empty { display: none; }
+.catalog-message { margin: 0; color: #7ee2a8; font-weight: 600; }
+.catalog-message.is-error { color: #ff9a9c; }
+.catalog-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.catalog-supplies { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.catalog-supply { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #4e5058; border-radius: 6px; cursor: pointer; }
+.catalog-supply:has(:checked) { border-color: #d4af37; background: #35322a; }
+.catalog-supply:has(:disabled) { opacity: 0.5; cursor: not-allowed; }
+.catalog-supply input { margin-top: 4px; }
+.catalog-supply .catalog-hint { display: block; }
+.catalog-coins { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.catalog-coins input[type=number] { width: 90px; }
+.catalog-classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 12px; padding: 10px 12px; border: 1px solid #4e5058; border-radius: 6px; }
+.catalog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.catalog-actions .btn-red { margin-left: auto; }
+#catalog-more { margin-top: 24px; padding-top: 8px; border-top: 1px solid #4e5058; }
+#catalog-more[hidden] { display: none; }
+.catalog-give { margin-top: 20px; }
+.catalog-give h4 { margin-bottom: 0; }
+.catalog-categories > summary { cursor: pointer; }
+.catalog-category-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid #3f4147; }
+.catalog-category-row > span { flex: 1 1 300px; }
+.catalog-categories .btn { margin-top: 12px; }
+#master-catalog td:last-child { text-align: right; }
+@media (max-width: 600px) { .catalog-two, .catalog-supplies { grid-template-columns: 1fr; } }

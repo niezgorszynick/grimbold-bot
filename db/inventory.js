@@ -53,16 +53,22 @@ function cleanQuantity(value) {
 }
 
 // Shop catalog items a sheet can add (services such as lodging excluded).
-function getCatalogForSheets() {
+// Players don't get the one-of-a-kind ones: pass forPlayer for their lists.
+function getCatalogForSheets({ forPlayer = false } = {}) {
   return db.prepare(`
-    SELECT id, name, category, description, base_price_cp, rarity, tier, mechanics FROM catalog WHERE tier != 'service' ORDER BY name COLLATE NOCASE
+    SELECT id, name, category, description, base_price_cp, rarity, supply, attunement, mechanics FROM catalog
+    WHERE supply != 'service' ${forPlayer ? "AND supply != 'unique'" : ''} ORDER BY name COLLATE NOCASE
   `).all();
 }
+
+// Homebrew with a value of its own: what a DM gives out can be sold for it
+// (rules/gearSales.js), with no price to set again on the sheet.
+const isValuedHomebrew = row => Boolean(row.rarity || row.attunement || row.supply === 'unique') && !rules.isKnownMagicItem(row.name);
 
 // The catalog row Grimbold prices a piece of mundane gear by (none for magic items).
 function mundaneCatalogRow(name, catalog) {
   const known = catalog.get(String(name || '').toLowerCase());
-  if (!known || known.rarity || known.tier === 'magic' || rules.matchMagicItem(known.name)) return null;
+  if (!known || known.rarity || known.attunement || ['random', 'unique'].includes(known.supply) || rules.matchMagicItem(known.name)) return null;
   return known;
 }
 
@@ -311,10 +317,14 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       let source = 'custom';
       // What a catalog item does, set on the Catalog tab (rules/itemMechanics.js).
       let mechanics = null;
+      let catalogRow = null;
+      let dmPrice = null;
       if (params.catalogId !== undefined && params.catalogId !== null && params.catalogId !== '') {
-        const row = db.prepare("SELECT * FROM catalog WHERE id = ? AND tier != 'service'").get(Number(params.catalogId));
-        if (!row) throw new Error('That item is not in the catalog.');
+        const row = db.prepare("SELECT * FROM catalog WHERE id = ? AND supply != 'service'").get(Number(params.catalogId));
+        if (!row || (row.supply === 'unique' && !is_admin)) throw new Error('That item is not in the catalog.');
         ({ name, category } = row);
+        catalogRow = row;
+        if (is_admin && row.base_price_cp > 0 && isValuedHomebrew(row)) dmPrice = { valueCp: row.base_price_cp, sellCp: null };
         source = 'catalog';
         mechanics = rules.parseMechanics(row.mechanics);
       } else {
@@ -326,9 +336,12 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       const customWeapon = source === 'custom' && params.weapon ? rules.validateCustomWeapon(params.weapon) : null;
       const bonuses = rules.validateItemBonuses(params.bonuses);
 
-      if (source === 'catalog' && rules.goesToMagicItems(name, mechanics)) {
+      if (source === 'catalog' && rules.goesToMagicItems(name, mechanics, catalogRow.attunement)) {
         // Items a player adds are marked, so the DM can see where they came from.
-        const magicItems = rules.grantMagicItem(sheetData, { name, quantity, source: is_admin ? 'dm' : 'player' });
+        const from = is_admin ? 'dm' : 'player';
+        const magicItems = rules.isHomebrewMagicItem(name, catalogRow.attunement)
+          ? rules.grantHomebrewItem(sheetData, { ...catalogRow, mechanics }, { quantity, source: from, dmPrice })
+          : rules.grantMagicItem(sheetData, { name, quantity, source: from });
         nextSheet = { ...sheetData, magicItems };
         message = `${name} added to Magic Items.`;
       } else {
@@ -336,6 +349,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
         const added = { name, quantity, source };
         // The DM's additions (loot) can be sold; a player's own can't.
         if (source === 'catalog' && is_admin) added.addedBy = 'dm';
+        if (dmPrice) added.dmPrice = dmPrice;
         // Only onto a row that does the same (not a Rapier with a Sylvan Talon),
         // and never when uses or charges are counted.
         const same = rules.mechanicsSignature(mechanics);

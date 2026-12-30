@@ -128,13 +128,15 @@ function setupTableFilter(table) {
   bar.appendChild(search);
 
   const selects = {};
-  fields.forEach(field => {
+  // data-filter-labels: what each filter says when nothing is chosen, if not "All …s".
+  const labels = (table.dataset.filterLabels || '').split(',');
+  fields.forEach((field, index) => {
     const values = [...new Set(rows().map(row => row.dataset[field]).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
     const select = make('select');
     select.setAttribute('aria-label', 'Filter by ' + field);
     const plural = field.endsWith('y') ? field.slice(0, -1) + 'ies' : field.endsWith('s') ? field + 'es' : field + 's';
-    select.add(new Option('All ' + plural, ''));
+    select.add(new Option(labels[index] || 'All ' + plural, ''));
     values.forEach(value => select.add(new Option(value, value)));
     selects[field] = select;
     bar.appendChild(select);

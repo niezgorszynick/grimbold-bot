@@ -47,9 +47,13 @@ function addToSheet(sheetJson, itemName, quantity, source = 'shop') {
     sheet = {};
   }
   // What the item does, set on the Catalog tab (rules/itemMechanics.js).
-  const mechanics = db.catalogMechanicsByName(itemName);
-  if (rules.goesToMagicItems(itemName, mechanics)) {
-    const magicItems = rules.grantMagicItem(sheet, { name: itemName, quantity, source });
+  const row = db.catalogRowByName(itemName);
+  const mechanics = row ? row.mechanics : null;
+  const attunement = row ? row.attunement : '';
+  if (rules.goesToMagicItems(itemName, mechanics, attunement)) {
+    const magicItems = rules.isHomebrewMagicItem(itemName, attunement)
+      ? rules.grantHomebrewItem(sheet, row, { quantity, source })
+      : rules.grantMagicItem(sheet, { name: itemName, quantity, source });
     return JSON.stringify({ ...sheet, magicItems });
   }
   const inventory = Array.isArray(sheet.inventory) ? sheet.inventory.map(row => ({ ...row })) : [];

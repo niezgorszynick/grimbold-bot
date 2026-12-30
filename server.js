@@ -43,7 +43,7 @@ function requireRootAdmin(req, res, next) {
 // The panel forms a shop manager may send (besides the DMs).
 const SHOP_MANAGER_POSTS = [
   /^\/restock(-settings)?$/, /^\/artisans\//, /^\/shop-events\//,
-  /^\/items\/(add|update)$/, /^\/catalog\/(add|update|review|delete)$/
+  /^\/items\/(add|update)$/, /^\/catalog\/(review|categories)$/
 ];
 
 router.use(requireAuth);
@@ -227,11 +227,11 @@ router.post('/party-level', (req, res) => {
 
 router.post('/items/add', (req, res) => {
   try {
-    const { name, category, price, stock, description } = req.body;
+    const { name, category, gp, stock, description } = req.body;
     db.addItem({
       name,
       category,
-      price: parseInt(price, 10),
+      price: require('./currency').parseGpToCp(gp),
       stock: stock === '' ? null : parseInt(stock, 10),
       description,
       is_active: 1
@@ -296,108 +296,27 @@ router.post('/adventures/dm-gold', (req, res) => {
   }
 });
 
-// POST /admin/catalog/add — add a catalog item (price in gp/sp/cp)
-router.post('/catalog/add', (req, res) => {
+// POST /admin/catalog/categories — old categories matched to the list's
+// (from and to, in pairs).
+router.post('/catalog/categories', (req, res) => {
   try {
-    const { name, category, tier, pp, gp, ep, sp, cp, description, min_level, min_stock, max_stock, rarity, availability } = req.body;
-
-    const valPp = parseInt(pp, 10) || 0;
-    const valGp = parseInt(gp, 10) || 0;
-    const valEp = parseInt(ep, 10) || 0;
-    const valSp = parseInt(sp, 10) || 0;
-    const valCp = parseInt(cp, 10) || 0;
-
-    if (valPp < 0 || valGp < 0 || valEp < 0 || valSp < 0 || valCp < 0) {
-      throw new Error('Currency values cannot be negative.');
-    }
-
-    const totalCp = (valPp * 1000) + (valGp * 100) + (valEp * 50) + (valSp * 10) + valCp;
-
-    if (totalCp < 1) {
-      throw new Error('Total base price must be at least 1 copper piece (1 cp).');
-    }
-
-    const added = db.addCatalogItem({
-      name,
-      category,
-      tier,
-      base_price_cp: totalCp,
-      description,
-      min_level,
-      min_stock,
-      max_stock,
-      rarity,
-      availability
-    });
-
-    // "Add, then set what it does": on to the new item's editors.
-    res.redirect(req.body.next === 'mechanics'
-      ? `/admin?tab=catalog&edit_catalog=${Number(added.lastInsertRowid)}&status=catalog_added#catalog-mechanics`
-      : '/admin?tab=catalog&status=catalog_added');
-  } catch (err) {
-    res.redirect(`/admin?tab=catalog&err=${encodeURIComponent(err.message)}`);
-  }
-});
-
-// POST /admin/catalog/update — update a catalog item (price in gp/sp/cp)
-router.post('/catalog/update', (req, res) => {
-  try {
-    const { id, name, category, tier, pp, gp, ep, sp, cp, description, min_level, min_stock, max_stock, rarity, availability } = req.body;
-
-    const valPp = parseInt(pp, 10) || 0;
-    const valGp = parseInt(gp, 10) || 0;
-    const valEp = parseInt(ep, 10) || 0;
-    const valSp = parseInt(sp, 10) || 0;
-    const valCp = parseInt(cp, 10) || 0;
-
-    if (valPp < 0 || valGp < 0 || valEp < 0 || valSp < 0 || valCp < 0) {
-      throw new Error('Currency values cannot be negative.');
-    }
-
-    const totalCp = (valPp * 1000) + (valGp * 100) + (valEp * 50) + (valSp * 10) + valCp;
-
-    if (totalCp < 1) {
-      throw new Error('Total base price must be at least 1 copper piece (1 cp).');
-    }
-
-    db.updateCatalogItem({
-      id,
-      name,
-      category,
-      tier,
-      base_price_cp: totalCp,
-      description,
-      min_level,
-      min_stock,
-      max_stock,
-      rarity,
-      availability
-    });
-
-    res.redirect('/admin?tab=catalog&status=catalog_updated');
+    const list = value => (value === undefined ? [] : [].concat(value));
+    const to = list(req.body.to);
+    const renamed = db.matchCategories(list(req.body.from).map((from, index) => [from, to[index]]));
+    res.redirect(`/admin?tab=catalog&status=categories_matched&changed=${renamed}`);
   } catch (err) {
     res.redirect(`/admin?tab=catalog&err=${encodeURIComponent(err.message)}`);
   }
 });
 
 // POST /admin/catalog/review — apply the suggested rarity, price and
-// availability to the ticked catalog rows (ids).
+// supply to the ticked catalog rows (ids).
 router.post('/catalog/review', (req, res) => {
   try {
     const changed = db.applyCatalogRarityReview(req.body.ids === undefined ? [] : [].concat(req.body.ids));
     res.redirect(`/admin?tab=catalog&status=catalog_reviewed&changed=${changed}`);
   } catch (err) {
     res.redirect(`/admin?tab=catalog&review=1&err=${encodeURIComponent(err.message)}`);
-  }
-});
-
-router.post('/catalog/delete', (req, res) => {
-  try {
-    const { id } = req.body;
-    db.deleteCatalogItem(id);
-    res.redirect('/admin?tab=catalog&status=catalog_deleted');
-  } catch (err) {
-    res.status(400).send(`Error deleting catalog item: ${escapeHtml(err.message)} <br><a href="/admin?tab=catalog">Back to Catalog</a>`);
   }
 });
 

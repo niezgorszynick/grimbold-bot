@@ -105,13 +105,27 @@ function giveLootItem(item, user) {
   }
   const { changeCharacterInventory } = require('./inventory');
   if (item.kind === 'catalog') {
-    const row = db.prepare("SELECT name FROM catalog WHERE id = ? AND tier != 'service'").get(Number(item.catalogId));
+    const row = db.prepare("SELECT name FROM catalog WHERE id = ? AND supply != 'service'").get(Number(item.catalogId));
     if (!row) throw new Error('That item is not in the catalog.');
     changeCharacterInventory({ ...asDm, action: 'add', params: { catalogId: Number(item.catalogId), quantity } });
     return { name: row.name, quantity, kind: 'item' };
   }
   changeCharacterInventory({ ...asDm, action: 'add', params: { name: item.name, description: item.description || '', quantity } });
   return { name: String(item.name).trim(), quantity, kind: 'item' };
+}
+
+// A DM hands a catalog item to a living character, from the Catalog tab.
+// Returns the gift, for Grimbold's note in the character's thread.
+function giveCatalogItem({ id, characterId, quantity, user }) {
+  if (!user || user.role !== 'admin') throw new Error('Only a DM can give out items.');
+  return db.transaction(() => {
+    const character = db.prepare('SELECT id, name, status FROM characters WHERE id = ?').get(Number(characterId));
+    if (!character) throw new Error('Choose who gets it.');
+    if (character.status !== 'alive') throw new Error(`${character.name} is no longer among the living.`);
+    const given = giveLootItem({ kind: 'catalog', catalogId: id, characterId: character.id, quantity }, user);
+    const { recordGift } = require('./gifts');
+    return recordGift({ fromName: 'the DM', toId: character.id, itemName: given.name, quantity: given.quantity, kind: 'gift', note: '', givenBy: Number(user.id) || 0 });
+  })();
 }
 
 // Gives what planLoot checked. Runs inside finishAdventure's transaction.
@@ -182,4 +196,4 @@ function spendDmGold({ playerId, characterId, cp, user }) {
   })();
 }
 
-module.exports = { DM_GOLD_CP, dmGoldFor, bankDmGold, planLoot, giveLoot, getDmGoldBank, listDmGoldBanks, spendDmGold, MAX_LOOT_GOLD_CP: MAX_GOLD_CP };
+module.exports = { DM_GOLD_CP, dmGoldFor, bankDmGold, planLoot, giveLoot, giveCatalogItem, getDmGoldBank, listDmGoldBanks, spendDmGold, MAX_LOOT_GOLD_CP: MAX_GOLD_CP };

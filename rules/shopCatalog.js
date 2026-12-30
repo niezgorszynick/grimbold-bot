@@ -7,19 +7,59 @@
 // (100 / 400 / 4,000 / 40,000 / 200,000 gp; consumables cost half). Mundane
 // gear has no rarity.
 //
-// Availability: 'shop' (may be rolled into the weekly stock) or 'adventure'
-// (only given out in adventures). Rare and rarer items default to adventure
-// only; a DM can open a Rare item to the shop, never a Very Rare or Legendary.
+// Supply: how players get an item (CATALOG_SUPPLY below), the one thing that
+// decides whether and how the restock (db/restock.js) puts it on the shelf.
+// Rare and rarer items default to adventures only; a DM can open a Rare item
+// to the shop, never a Very Rare or Legendary.
 
 const { matchMagicItem, getMagicItemCatalog, MAGIC_ITEM_PRICE_GP, MAGIC_ITEM_RARITIES } = require('./magicItems');
 const { findSpell } = require('./spells');
+const { ALL_CLASSES } = require('./classes');
 
+const CLASS_NAMES = Object.keys(ALL_CLASSES);
 const RARITIES = MAGIC_ITEM_RARITIES.filter(rarity => rarity !== 'Artifact');
-const AVAILABILITY = ['shop', 'adventure'];
-// Always adventure only, whatever the catalog says.
+// In the order the form shows them.
+const SUPPLY = {
+  always: { label: 'Always in stock', hint: 'Unlimited. For everyday gear.' },
+  limited: { label: 'Limited each week', hint: 'Always there, but only a few.' },
+  random: { label: 'Random magic item', hint: 'May turn up in the weekly draw. Uncommon from party level 3, Rare from 5.' },
+  adventure: { label: 'Adventures only', hint: 'Never in the shop.' },
+  unique: { label: 'One of a kind', hint: "Never in the shop, and hidden from players' item search." },
+  service: { label: 'Service', hint: 'A price to look up, like a night at an inn. Never on the shelf.' }
+};
+// Supplies that put an item on Grimbold's shelf.
+const SHELF_SUPPLIES = ['always', 'limited', 'random'];
+// Never on the shelf, whatever the catalog says.
 const ADVENTURE_ONLY_RARITIES = ['Very Rare', 'Legendary', 'Artifact'];
-// The usual level gate per rarity (the catalog already uses these).
-const MIN_LEVEL = { Common: 1, Uncommon: 3, Rare: 5, 'Very Rare': 11, Legendary: 17 };
+// The party level a random magic item needs, by rarity.
+const RANDOM_FROM_LEVEL = { Common: 1, Uncommon: 3, Rare: 5 };
+
+const CATEGORIES = ['Weapons', 'Armor & Shields', 'Ammunition', 'Adventuring Gear', 'Tools', 'Potions & Oils', 'Scrolls', 'Rings',
+  'Wands, Staves & Rods', 'Wondrous Items', 'Mounts & Vehicles', 'Food, Drink & Lodging', 'Services', 'Gems & Trade Goods'];
+// What people typed for them before there was a list.
+const CATEGORY_WORDS = [
+  [/^((simple|martial|melee|ranged|magic) )*weapons?$|^firearms?$/, 'Weapons'],
+  [/^((light|medium|heavy|magic) )*armou?rs?$|^shields?$|^armou?rs? (and|&) shields?$/, 'Armor & Shields'],
+  [/^ammunition$|^ammo$/, 'Ammunition'],
+  [/^(adventuring )?(gear|equipment)$/, 'Adventuring Gear'],
+  [/^(artisan'?s'? )?tools?$|^(musical )?instruments?$|^gaming sets?$/, 'Tools'],
+  [/^potions?$|^oils?$|^potions? (and|&) oils?$/, 'Potions & Oils'],
+  [/^(spell )?scrolls?$/, 'Scrolls'],
+  [/^(magic )?rings?$/, 'Rings'],
+  [/^(wands?|staffs?|staves|rods?)([,/ &]+(and )?(wands?|staffs?|staves|rods?))*$/, 'Wands, Staves & Rods'],
+  [/^wondrous( items?)?$/, 'Wondrous Items'],
+  [/^(mounts?|vehicles?|mounts? (and|&) vehicles?)$/, 'Mounts & Vehicles'],
+  [/^(food|drinks?|lodging)([,/ &]+(and )?(food|drinks?|lodging))*$/, 'Food, Drink & Lodging'],
+  [/^(spellcasting )?services?$|^transportation$/, 'Services'],
+  [/^(gemstones?|gems?|jewel(le)?ry|trade goods?|art objects?)$|^gems? (and|&) trade goods?$/, 'Gems & Trade Goods']
+];
+
+// The list's category this one clearly is, or null.
+function standardCategory(text) {
+  const clean = String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const found = CATEGORY_WORDS.find(([pattern]) => pattern.test(clean));
+  return found ? found[1] : null;
+}
 // Spell scrolls (2024): rarity by spell level.
 const SCROLL_RARITY = ['Common', 'Common', 'Uncommon', 'Uncommon', 'Rare', 'Rare', 'Very Rare', 'Very Rare', 'Very Rare', 'Legendary'];
 
@@ -34,7 +74,7 @@ function scrollLevel(name) {
 
 // Potions, scrolls and ammunition are consumables and cost half.
 function isConsumable(name, category) {
-  return /^(potion|scroll|spell scroll)$/i.test(String(category || '').trim()) ||
+  return ['Potions & Oils', 'Scrolls'].includes(standardCategory(category)) ||
     /\b(potion|elixir|philter|oil of|scroll|ammunition|arrows?|bolts?|bullets?|needles)\b/i.test(String(name || ''));
 }
 
@@ -44,34 +84,41 @@ function rarityFromPrice(priceCp, consumable) {
     RARITIES.find(rarity => MAGIC_ITEM_PRICE_GP[rarity] === gp || MAGIC_ITEM_PRICE_GP[rarity] / 2 === gp) || null;
 }
 
-function defaultAvailability(rarity) {
-  return rarity && (ADVENTURE_ONLY_RARITIES.includes(rarity) || rarity === 'Rare') ? 'adventure' : 'shop';
+// The 2024 price for a rarity, in cp (consumables cost half), or null.
+function rarityPriceCp(rarity, consumable) {
+  return MAGIC_ITEM_PRICE_GP[rarity] ? Math.round(MAGIC_ITEM_PRICE_GP[rarity] * (consumable ? 0.5 : 1) * 100) : null;
 }
 
-// What the catalog row should be: { rarity, priceCp (null = keep), availability,
-// minLevel (null = keep), source }. row: a catalog row.
+// Where an item of this rarity comes from unless a DM says otherwise.
+function defaultSupply(rarity) {
+  if (!rarity) return 'always';
+  return rarity === 'Rare' || ADVENTURE_ONLY_RARITIES.includes(rarity) ? 'adventure' : 'random';
+}
+
+// What the catalog row should be: { rarity, priceCp (null = keep), supply,
+// source }. row: a catalog row. A homebrew item's own rarity and price are kept.
 function classifyCatalogItem(row, magicCatalog = getMagicItemCatalog()) {
   const consumable = isConsumable(row.name, row.category);
   const level = scrollLevel(row.name);
   if (level !== null) {
     // Scroll prices follow the spellcasting-services table; only the rarity is set.
     const rarity = SCROLL_RARITY[level];
-    return { rarity, priceCp: null, availability: defaultAvailability(rarity), minLevel: null, source: 'spell level' };
+    return { rarity, priceCp: null, supply: defaultSupply(rarity), source: 'spell level' };
   }
   const match = matchMagicItem(row.name, magicCatalog);
   let rarity = match ? ((match.variant && match.variant.rarity) || match.item.rarity) : null;
   let source = 'magic item list';
   if (!RARITIES.includes(rarity) && rarity !== 'Artifact') {
-    rarity = row.tier === 'magic' || match ? rarityFromPrice(row.base_price_cp, consumable) : null;
+    if (row.rarity) return { rarity: row.rarity, priceCp: null, supply: defaultSupply(row.rarity), source: "a DM's choice" };
+    rarity = row.supply === 'random' || match ? rarityFromPrice(row.base_price_cp, consumable) : null;
     source = rarity ? 'price' : 'mundane';
   }
-  if (!rarity) return { rarity: '', priceCp: null, availability: 'shop', minLevel: null, source };
-  const priceCp = MAGIC_ITEM_PRICE_GP[rarity] ? Math.round(MAGIC_ITEM_PRICE_GP[rarity] * (consumable ? 0.5 : 1) * 100) : null;
-  return { rarity, priceCp, availability: defaultAvailability(rarity), minLevel: MIN_LEVEL[rarity] || null, source };
+  if (!rarity) return { rarity: '', priceCp: null, supply: 'always', source };
+  return { rarity, priceCp: rarityPriceCp(rarity, consumable), supply: defaultSupply(rarity), source };
 }
 
 // The changes a review would make, row by row (only rows with a change).
-// Each: { id, name, source, changes: { rarity?, base_price_cp?, availability?, min_level? }, current }.
+// Each: { id, name, source, changes: { rarity?, base_price_cp?, supply? }, current }.
 function reviewCatalog(rows, magicCatalog = getMagicItemCatalog()) {
   const result = [];
   for (const row of rows) {
@@ -79,39 +126,65 @@ function reviewCatalog(rows, magicCatalog = getMagicItemCatalog()) {
     const changes = {};
     if ((row.rarity || '') !== proposal.rarity) changes.rarity = proposal.rarity;
     if (proposal.priceCp !== null && proposal.priceCp !== row.base_price_cp) changes.base_price_cp = proposal.priceCp;
-    // Availability is only proposed for rows never reviewed (no rarity yet) or
+    // Supply is only proposed for magic items never reviewed (no rarity yet) or
     // rarities that must stay out of the shop; a DM's own choice is kept.
-    const mustBeAdventure = ADVENTURE_ONLY_RARITIES.includes(proposal.rarity) && row.availability !== 'adventure';
-    if ((!row.rarity && (row.availability || 'shop') !== proposal.availability) || mustBeAdventure) changes.availability = proposal.availability;
-    if (proposal.minLevel !== null && proposal.minLevel !== row.min_level) changes.min_level = proposal.minLevel;
+    const mustLeaveShop = ADVENTURE_ONLY_RARITIES.includes(proposal.rarity) && SHELF_SUPPLIES.includes(row.supply);
+    const neverReviewed = !row.rarity && proposal.rarity && ['always', 'random'].includes(row.supply);
+    if ((neverReviewed || mustLeaveShop) && proposal.supply !== row.supply) changes.supply = proposal.supply;
     if (Object.keys(changes).length) {
       result.push({
         id: row.id,
         name: row.name,
         source: proposal.source,
         changes,
-        current: { rarity: row.rarity || '', base_price_cp: row.base_price_cp, availability: row.availability || 'shop', min_level: row.min_level }
+        current: { rarity: row.rarity || '', base_price_cp: row.base_price_cp, supply: row.supply }
       });
     }
   }
   return result;
 }
 
-// Checks a DM's own rarity/availability choice for a catalog item.
-function validateShopFields({ rarity, availability }) {
+// Who may attune, from the form ('' | 'any' | ['Cleric', …] | 'Cleric, Druid')
+// → what the catalog keeps: '' | 'any' | 'Cleric, Druid'.
+function validateAttunement(value) {
+  if (!value || value === 'none') return '';
+  if (value === 'any') return 'any';
+  const wanted = (Array.isArray(value) ? value : String(value).split(',')).map(name => String(name).trim()).filter(Boolean);
+  if (!wanted.length) throw new Error('Choose which classes can attune to it.');
+  if (wanted.some(name => !CLASS_NAMES.includes(name))) throw new Error('Unknown class in the attunement.');
+  return CLASS_NAMES.filter(name => wanted.includes(name)).join(', ');
+}
+
+// "Cleric, Druid, Wizard" → "Requires attunement by a Cleric, Druid or Wizard".
+function describeAttunement(attunement) {
+  if (!attunement) return '';
+  if (attunement === 'any') return 'Requires attunement';
+  return `Requires attunement by a ${attunement.replace(/, ([^,]*)$/, ' or $1')}`;
+}
+
+// Checks a DM's own rarity and supply for a catalog item.
+function validateShopFields({ rarity, supply }) {
   const cleanRarity = rarity === undefined || rarity === null ? '' : String(rarity);
   if (cleanRarity && !RARITIES.includes(cleanRarity)) throw new Error(`Rarity must be one of: ${RARITIES.join(', ')} (or none for mundane gear).`);
-  const cleanAvailability = availability ? String(availability) : defaultAvailability(cleanRarity);
-  if (!AVAILABILITY.includes(cleanAvailability)) throw new Error('Availability must be shop or adventure.');
-  if (cleanAvailability === 'shop' && ADVENTURE_ONLY_RARITIES.includes(cleanRarity)) {
-    throw new Error(`${cleanRarity} items are given out in adventures only.`);
+  const cleanSupply = supply ? String(supply) : defaultSupply(cleanRarity);
+  if (!Object.hasOwn(SUPPLY, cleanSupply)) throw new Error('Choose how players get it.');
+  if (SHELF_SUPPLIES.includes(cleanSupply) && ADVENTURE_ONLY_RARITIES.includes(cleanRarity)) {
+    throw new Error(`${cleanRarity} items are given out in adventures only: choose "Adventures only" or "One of a kind".`);
   }
-  return { rarity: cleanRarity, availability: cleanAvailability };
+  if (cleanSupply === 'random' && !cleanRarity) throw new Error('A random magic item needs a rarity: Common, Uncommon or Rare.');
+  return { rarity: cleanRarity, supply: cleanSupply };
 }
 
 module.exports = {
   SHOP_RARITIES: RARITIES,
-  SHOP_AVAILABILITY: AVAILABILITY,
+  CATALOG_SUPPLY: SUPPLY,
+  SHELF_SUPPLIES,
+  RANDOM_FROM_LEVEL,
+  CATALOG_CATEGORIES: CATEGORIES,
+  standardCategory,
+  rarityPriceCp,
+  validateAttunement,
+  describeAttunement,
   ADVENTURE_ONLY_RARITIES,
   classifyCatalogItem,
   reviewCatalog,

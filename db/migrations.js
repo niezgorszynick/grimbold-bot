@@ -1888,6 +1888,38 @@ const MIGRATIONS = [
         db.prepare('UPDATE adventures SET dm_gold_cp = 20000 WHERE id = ?').run(row.id);
       }
     }
+  },
+  {
+    // One question instead of tier, availability and minimum level: how players
+    // get an item (supply, rules/shopCatalog.js CATALOG_SUPPLY). Attunement for
+    // homebrew ('' | 'any' | 'Cleric, Druid'). Categories from a fixed list,
+    // where it's clear which; the Catalog tab asks about the rest. The old
+    // columns are kept in catalog_before_supply, read by nothing.
+    version: 75,
+    up(db) {
+      const columns = new Set(db.prepare('PRAGMA table_info(catalog)').all().map(column => column.name));
+      if (columns.has('supply')) {
+        // Run again on a database that has it: only an earlier migration's column to drop.
+        for (const old of ['tier', 'availability', 'min_level']) if (columns.has(old)) db.exec(`ALTER TABLE catalog DROP COLUMN ${old}`);
+        return;
+      }
+      db.exec(`
+        CREATE TABLE catalog_before_supply AS SELECT id, name, category, tier, availability, min_level FROM catalog;
+        ALTER TABLE catalog ADD COLUMN supply TEXT NOT NULL DEFAULT 'always';
+        ALTER TABLE catalog ADD COLUMN attunement TEXT NOT NULL DEFAULT '';
+        UPDATE catalog SET supply = CASE
+          WHEN tier = 'service' THEN 'service'
+          WHEN availability = 'adventure' THEN 'adventure'
+          WHEN tier = 'staple' THEN 'limited'
+          WHEN COALESCE(rarity, '') IN ('Very Rare', 'Legendary') THEN 'adventure'
+          WHEN COALESCE(rarity, '') != '' OR tier = 'magic' THEN 'random'
+          ELSE 'always' END;
+        ALTER TABLE catalog DROP COLUMN tier;
+        ALTER TABLE catalog DROP COLUMN availability;
+        ALTER TABLE catalog DROP COLUMN min_level;
+      `);
+      require('./catalogCategories').tidyCategories(db);
+    }
   }
 ];
 

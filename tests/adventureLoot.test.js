@@ -92,7 +92,7 @@ test('the DM gets 200 gp even without loot, none when set to 0, and none without
 
 test('items: catalog, magic and custom, each logged as adventure loot', () => {
   const { kael, mira, asDm } = setUp();
-  const catalogId = Number(db.prepare(`INSERT INTO catalog (name, category, tier, base_price_cp, description) VALUES ('Rope', 'Gear', 'common', 100, '')`).run().lastInsertRowid);
+  const catalogId = Number(db.prepare(`INSERT INTO catalog (name, category, base_price_cp, description) VALUES ('Rope', 'Gear', 100, '')`).run().lastInsertRowid);
   const result = db.finishAdventure({
     ...asDm, xp: 1,
     loot: { items: [

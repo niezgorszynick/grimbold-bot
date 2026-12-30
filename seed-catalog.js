@@ -4,23 +4,24 @@ const path = require('path');
 const dbModule = require('./db');
 const db = dbModule.db || dbModule;
 const { parsePriceToCp } = require('./currency');
+const { standardCategory } = require('./rules');
 
-function determineTierAndLevel(name, category, priceCp) {
+function determineSupply(name, category, priceCp) {
   const n = name.toLowerCase();
   const cat = category.toLowerCase();
   const gp = priceCp / 100;
 
   // Staple items (ograniczone zasoby, ale zawsze obecne)
   if (n === 'potion of healing') {
-    return { tier: 'staple', min_level: 1, min_stock: 2, max_stock: 4 };
+    return { supply: 'limited', min_stock: 2, max_stock: 4 };
   }
   if (['rations', 'torch', 'waterskin', 'rope (50 feet)', "healer's kit", 'arrows (20)', 'crossbow, bolts (20)'].includes(n)) {
-    return { tier: 'staple', min_level: 1, min_stock: 2, max_stock: 5 };
+    return { supply: 'limited', min_stock: 2, max_stock: 5 };
   }
 
   // Services & lodging
   if (cat.includes('food') || cat.includes('services') || cat.includes('transportation')) {
-    return { tier: 'service', min_level: 1, min_stock: 1, max_stock: 5 };
+    return { supply: 'service', min_stock: 1, max_stock: 5 };
   }
 
   // Magic items (Grimbold's Vault)
@@ -30,8 +31,7 @@ function determineTierAndLevel(name, category, priceCp) {
     n.includes('superior healing') || n.includes('speed') || n.includes('heroism') ||
     n.includes('hill giant') || n.includes('scintillating')
   ) {
-    const minLvl = gp > 2000 ? 7 : 4;
-    return { tier: 'magic', min_level: minLvl, min_stock: 1, max_stock: 1 };
+    return { supply: 'random', min_stock: 1, max_stock: 1 };
   }
 
   // Rare items (heavy armor, advanced alchemy, scrolls, pricier firearms)
@@ -41,12 +41,11 @@ function determineTierAndLevel(name, category, priceCp) {
     n.includes('poison') || n.includes("alchemist's fire") || n.includes('acid') ||
     n.includes('musket') || n.includes('pistol')
   ) {
-    const minLvl = gp > 500 ? 5 : 3;
-    return { tier: 'rare', min_level: minLvl, min_stock: 1, max_stock: 2 };
+    return { supply: 'always', min_stock: 1, max_stock: 2 };
   }
 
   // Common: standardowy rynsztunek
-  return { tier: 'common', min_level: 1, min_stock: 1, max_stock: 3 };
+  return { supply: 'always', min_stock: 1, max_stock: 3 };
 }
 
 function parseCSVLine(text) {
@@ -84,14 +83,13 @@ function seed() {
   console.log(`Znaleziono ${lines.length - 1} wierszy w pliku CSV.`);
 
   const insertStmt = db.prepare(`
-    INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO catalog (name, category, supply, base_price_cp, description, min_stock, max_stock)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(name) DO UPDATE SET
       category = excluded.category,
-      tier = excluded.tier,
+      supply = excluded.supply,
       base_price_cp = excluded.base_price_cp,
       description = excluded.description,
-      min_level = excluded.min_level,
       min_stock = excluded.min_stock,
       max_stock = excluded.max_stock
   `);
@@ -105,15 +103,14 @@ function seed() {
       if (!name || name === 'Name') continue;
 
       const priceCp = parsePriceToCp(rawPrice);
-      const meta = determineTierAndLevel(name, category, priceCp);
+      const meta = determineSupply(name, category, priceCp);
 
       insertStmt.run(
         name,
-        category || 'Adventuring Gear',
-        meta.tier,
+        standardCategory(category) || category || 'Adventuring Gear',
+        meta.supply,
         priceCp,
         description || 'A fine item from Grimbold.',
-        meta.min_level,
         meta.min_stock,
         meta.max_stock
       );

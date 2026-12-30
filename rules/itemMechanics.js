@@ -13,7 +13,7 @@ const { inventoryGear, describeGear, identifyGear } = require('./combat');
 const { describeItemBonus } = require('./itemBonuses');
 const { describeItemPropertyUses } = require('./itemProperties');
 const { newItemUid, describePropertyRoll } = require('./itemSpells');
-const { matchMagicItem } = require('./magicItems');
+const { matchMagicItem, readMagicItems, newMagicItemUid } = require('./magicItems');
 
 const KEYS = ['weapon', 'armor', 'bonuses', 'properties', 'charges', 'spells'];
 // Items with uses or charges get a row each; past this many, one stack after all.
@@ -46,9 +46,14 @@ function isKnownMagicItem(name) {
   return magic.item.name !== 'Weapon' || /^weapon\b/i.test(String(name).trim()) || (identifyGear(name) || {}).type === 'weapon';
 }
 
-// Whether an item of this name, with this bundle (or null), goes to the Magic
-// Items list; the rest go to the equipment list.
-function goesToMagicItems(name, mechanics = null) {
+// Homebrew that needs attunement: a Magic Items entry of its own, made from the
+// catalog row (grantHomebrewItem), not an item the rules know.
+const isHomebrewMagicItem = (name, attunement) => Boolean(attunement) && !isKnownMagicItem(name);
+
+// Whether an item of this name, with this bundle (or null) and this attunement
+// in the catalog, goes to the Magic Items list; the rest go to the equipment list.
+function goesToMagicItems(name, mechanics = null, attunement = '') {
+  if (isHomebrewMagicItem(name, attunement)) return true;
   if (mechanicsOf(mechanics)) return isKnownMagicItem(name);
   const magic = matchMagicItem(name);
   return Boolean(magic && (magic.variant || !magic.item.variants.length));
@@ -76,6 +81,31 @@ function withMechanics(row, mechanics) {
   // New weapons are at hand; new armor waits until it is put on.
   if (copy.weapon || copy.armor) copy.equipped = Boolean(copy.weapon);
   return copy;
+}
+
+// Puts a homebrew item that needs attunement on a sheet's Magic Items list, one
+// entry each: its own name, text, rarity, attunement and stats, as a magic item
+// edited on the sheet has them. row: { name, description, rarity, attunement,
+// mechanics }; dmPrice: rules/gearSales.js, or null. Returns the new list.
+function grantHomebrewItem(sheetData, row, { quantity = 1, source = 'dm', dmPrice = null } = {}) {
+  const count = Number(quantity);
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_SEPARATE_ROWS) throw new Error(`${row.name}: from 1 to ${MAX_SEPARATE_ROWS} at a time.`);
+  const byClass = row.attunement !== 'any';
+  const added = Array.from({ length: count }, () => {
+    const entry = {
+      uid: newMagicItemUid(), name: row.name, variant: null, label: null, quantity: 1, equipped: false, attuned: false, chargesUsed: 0, source,
+      rarity: row.rarity || '',
+      custom: {
+        name: row.name, description: row.description || '', rarity: row.rarity || null,
+        attunement: byClass ? 'classes' : 'any', ...(byClass ? { classes: row.attunement } : {}), originalEffects: false
+      }
+    };
+    if (dmPrice) entry.dmPrice = { ...dmPrice };
+    const stats = withMechanics({}, row.mechanics);
+    for (const key of KEYS) if (stats[key]) entry[key] = stats[key];
+    return entry;
+  });
+  return [...readMagicItems(sheetData), ...added];
 }
 
 // The rows to add for this many: one, or one each when their uses are counted.
@@ -125,7 +155,9 @@ module.exports = {
   mechanicsOf,
   parseMechanics,
   isKnownMagicItem,
+  isHomebrewMagicItem,
   goesToMagicItems,
+  grantHomebrewItem,
   mechanicsSignature: signature,
   mechanicsAreTracked: isTracked,
   rowsWithMechanics,

@@ -8,26 +8,26 @@ const { db } = require('./helpers/tempDatabase');
 const config = { ...db.RESTOCK_DEFAULTS };
 let nextId = 1;
 const row = (name, extra = {}) => ({
-  id: nextId++, name, category: 'Gear', tier: 'common', base_price_cp: 100, description: name, min_level: 1, min_stock: 1, max_stock: 1,
-  rarity: '', availability: 'shop', ...extra
+  id: nextId++, name, category: 'Gear', supply: 'always', base_price_cp: 100, description: name, min_stock: 1, max_stock: 1,
+  rarity: '', ...extra
 });
-const magic = (name, rarity, extra = {}) => row(name, { tier: 'magic', rarity, base_price_cp: { Common: 10000, Uncommon: 40000, Rare: 400000 }[rarity], ...extra });
+const magic = (name, rarity, extra = {}) => row(name, { supply: 'random', rarity, base_price_cp: { Common: 10000, Uncommon: 40000, Rare: 400000 }[rarity], ...extra });
 const spells = [0, 0, 1, 1, 2, 3, 4, 5, 6].map((level, index) => ({ name: `Spell ${index} L${level}`, level, school: 'Evocation' }));
 const catalog = [
-  row('Rope'), row('Torch', { tier: 'staple', min_stock: 2, max_stock: 5 }), row('Plate Armor', { min_level: 5 }), row('Inn Stay', { tier: 'service' }),
+  row('Rope'), row('Torch', { supply: 'limited', min_stock: 2, max_stock: 5 }), row('Plate Armor'), row('Inn Stay', { supply: 'service' }),
   row('Spell Scroll (Level 1: Shield)', { category: 'Spell Scroll', rarity: 'Common' }),
-  row('Spell Scroll (Cantrip: Light)', { category: 'Spell Scroll', tier: 'staple', rarity: 'Common' }),
+  row('Spell Scroll (Cantrip: Light)', { category: 'Spell Scroll', supply: 'limited', rarity: 'Common' }),
   magic('Potion of Climbing', 'Common'), magic('Cloak of Billowing', 'Common'), magic('Hat of Wizardry', 'Common'), magic('Candle of the Deep', 'Common'),
   magic('Bag of Holding', 'Uncommon'), magic('Cloak of Protection', 'Uncommon'), magic('Boots of Elvenkind', 'Uncommon'),
-  magic('Ring of Protection', 'Rare', { min_level: 5 }), magic('Amulet of Health', 'Rare', { availability: 'adventure', min_level: 5 }),
-  magic('Flame Tongue', 'Uncommon', { availability: 'adventure' })
+  magic('Ring of Protection', 'Rare'), magic('Amulet of Health', 'Rare', { supply: 'adventure' }),
+  magic('Flame Tongue', 'Uncommon', { supply: 'adventure' })
 ];
 const fixedRandom = () => 0;
 
 test('the restock plan: mundane counter, staples, a small magic vault and a capped scroll case', () => {
   const plan = db.planRestock({ shelf: [], catalog, spells, config, level: 3, random: fixedRandom });
   const by = source => plan.insert.filter(item => item.source === source);
-  assert.deepEqual(by('mundane').map(item => item.name), ['Rope'], 'level-gated gear, services and scrolls stay out');
+  assert.deepEqual(by('mundane').map(item => item.name), ['Rope', 'Plate Armor'], 'services and scrolls stay out');
   assert.equal(by('mundane')[0].stock, null, 'always in stock');
   assert.deepEqual(by('staple').map(item => [item.name, item.stock]), [['Torch', 2]]);
   assert.deepEqual(by('magic').map(item => item.rarity), ['Common', 'Common', 'Common', 'Uncommon', 'Uncommon'], 'no Rare below level 5');
@@ -37,7 +37,6 @@ test('the restock plan: mundane counter, staples, a small magic vault and a capp
 
   const high = db.planRestock({ shelf: [], catalog, spells, config, level: 9, random: fixedRandom });
   assert.deepEqual(high.insert.filter(item => item.source === 'magic' && item.rarity === 'Rare').map(item => item.name), ['Ring of Protection']);
-  assert.ok(high.insert.some(item => item.name === 'Plate Armor'));
   assert.ok(high.insert.filter(item => item.source === 'scroll').some(item => /L[45]$/.test(item.name.replace(/\)$/, ''))), 'a level 4–5 scroll at party level 9');
 });
 
@@ -60,7 +59,7 @@ test('half the magic stays a second week; sold-out items, staples and scrolls ar
 });
 
 test('running the restock writes the shelf; the party level can follow the characters', () => {
-  db.prepare("INSERT INTO catalog (name, category, tier, base_price_cp, description, min_level, min_stock, max_stock, rarity, availability) VALUES ('Rope', 'Gear', 'common', 100, 'Rope.', 1, 1, 1, '', 'shop'), ('Bag of Holding', 'Wondrous Item', 'magic', 40000, 'Bag.', 3, 1, 1, 'Uncommon', 'shop')").run();
+  db.prepare("INSERT INTO catalog (name, category, base_price_cp, description, min_stock, max_stock, rarity, supply) VALUES ('Rope', 'Gear', 100, 'Rope.', 1, 1, '', 'always'), ('Bag of Holding', 'Wondrous Items', 40000, 'Bag.', 1, 1, 'Uncommon', 'random')").run();
   db.prepare("INSERT INTO items (name, category, price, stock, description, is_active, source) VALUES ('Old Thing', 'Gear', 5, 1, 'x', 1, 'legacy')").run();
   const summary = db.runRestock({ random: fixedRandom });
   assert.deepEqual(summary.newMagic, ['Bag of Holding']);
