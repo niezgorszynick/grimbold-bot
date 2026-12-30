@@ -1925,9 +1925,12 @@ button.shop-item-name:hover, button.shop-item-name:focus-visible { color: #e0b65
 .story-lane header { position: relative; z-index: 2; pointer-events: none; }
 .story-lane header button, .story-lane header p { pointer-events: auto; }
 /* Strings pass behind the words, not through them. */
-.story-lane header h4, .story-lane header p, .story-canon strong { background: #17151c; width: fit-content; }
+.story-lane header h4, .story-lane header p, .story-canon .story-fold { background: #17151c; width: fit-content; }
 .story-lane header p { margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
-.story-canon strong { font-size: 14px; color: #fff; }
+.story-canon .story-fold { border: 0; padding: 0; font: inherit; font-size: 14px; font-weight: 700; color: #fff; cursor: pointer; }
+.story-fold::before { content: '▸ '; }
+.story-fold[aria-expanded="true"]::before { content: '▾ '; }
+.story-canon .story-fold:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .story-lane header .story-clash { grid-column: 1 / -1; color: #ffc46b; }
 .story-cell { display: flex; flex-direction: column; gap: 18px; padding: 8px 0 4px; border-radius: 6px; }
 .story-cell.is-target { outline: 2px dashed #8a8494; outline-offset: 6px; }
@@ -1944,6 +1947,7 @@ button.shop-item-name:hover, button.shop-item-name:focus-visible { color: #e0b65
 .story-quest .story-touches { font-style: italic; }
 .story-quest footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 8px; font-size: 13px; }
 .story-quest a { color: #35409c; }
+.story-quest .story-quest-edit { color: #35409c; text-decoration: underline; }
 .story-no-dm { color: #8a2320; font-weight: 700; }
 .story-add { position: relative; z-index: 2; align-self: start; background: #17151c; border: 1px dashed #5b5566; border-radius: 4px; color: #b5b0bf; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
 .story-add:hover { color: #fff; border-color: #8a8494; }

@@ -17,6 +17,10 @@
   let dmFilter = '';       // a player's id, or 'none' for quests without a DM
   let showResolved = false;
   const unfolded = new Set(); // quests whose spoilers are shown
+  // Quests and storylines' facts start folded; what this DM opened, until they leave the page.
+  const openQuests = new Set();
+  const openCanon = new Set();
+  const flip = (set, id) => { if (set.has(id)) set.delete(id); else set.add(id); render(); };
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -69,6 +73,7 @@
     strings.setAttribute('class', 'story-strings');
     strings.setAttribute('aria-hidden', 'true');
     board.prepend(strings);
+    const focused = root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     const old = root.querySelector('.story-scroll');
     const scrolled = old ? old.scrollLeft : 0;
     const scroller = el('div', { className: 'story-scroll' }, board);
@@ -79,6 +84,8 @@
       data.threads.length ? scroller : el('p', { className: 'muted', text: 'No storylines yet. Add the first one.' })
     ].filter(Boolean));
     scroller.scrollLeft = scrolled;
+    const again = focused && root.querySelector('[data-key="' + focused + '"]');
+    if (again) again.focus({ preventScroll: true });
     drawStrings();
     boardSize.disconnect();
     boardSize.observe(board);
@@ -124,16 +131,32 @@
 
   function lane(thread) {
     const running = questsOn(thread).filter(quest => quest.stage === 'running');
+    const own = data.quests.filter(quest => quest.threadId === thread.id);
+    const canonOpen = openCanon.has(thread.id);
+    const allOpen = own.every(quest => openQuests.has(quest.id)) && (!thread.canon || canonOpen);
+    const toggleAll = () => {
+      const set = allOpen ? 'delete' : 'add';
+      own.forEach(quest => openQuests[set](quest.id));
+      openCanon[set](thread.id);
+      render();
+    };
     const runners = new Set(running.map(quest => quest.dmId || 'quest-' + quest.id));
     return el('section', { className: 'story-lane story-' + thread.color + (thread.resolved ? ' is-resolved' : ''), 'aria-label': thread.name }, [
       el('header', {}, [
         el('div', { className: 'story-lane-title' }, [
           el('h4', { text: thread.name + (thread.resolved ? ' (resolved)' : '') }),
           el('button', { type: 'button', className: 'btn btn-small btn-secondary', text: 'Edit', 'aria-label': 'Edit ' + thread.name, onclick: () => threadForm(thread) }),
+          (own.length > 0 || thread.canon) && el('button', {
+            type: 'button', className: 'btn btn-small btn-secondary', 'data-key': 'all-' + thread.id, onclick: toggleAll,
+            text: allOpen ? 'Collapse all' : 'Expand all', 'aria-label': (allOpen ? 'Collapse' : 'Expand') + ' everything in ' + thread.name
+          }),
           thread.summary && el('p', { className: 'muted', text: thread.summary })
         ]),
         el('div', { className: 'story-canon' }, thread.canon
-          ? [el('strong', { text: 'Stays true' }), el('p', { text: thread.canon })]
+          ? [
+            el('button', { type: 'button', className: 'story-fold', 'data-key': 'canon-' + thread.id, 'aria-expanded': String(canonOpen), text: 'Stays true', onclick: () => flip(openCanon, thread.id) }),
+            canonOpen && el('p', { text: thread.canon })
+          ]
           : el('p', { className: 'muted', text: 'Nothing agreed yet. Use Edit to note what every DM should keep true.' })),
         runners.size > 1 && el('p', { className: 'story-clash', text: 'Running at the same time: ' + running.map(quest => quest.title + ' (' + (quest.dm || 'no DM') + ')').join(', ') + '. Agree on what each may change.' })
       ]),
@@ -171,6 +194,7 @@
     const dimmed = dmFilter && (dmFilter === 'none' ? quest.dmId : String(quest.dmId) !== dmFilter);
     const threads = [quest.threadId, ...quest.touches].map(threadById);
     const others = threads.slice(1).map(thread => thread.name);
+    const open = openQuests.has(quest.id);
     const folded = quest.spoiler && quest.note && !unfolded.has(quest.id);
     return el('article', {
       className: 'story-quest' + (dimmed ? ' is-dimmed' : '') + (quest.stage === 'idea' ? ' is-idea' : ''), 'data-id': quest.id, draggable: 'true',
@@ -178,17 +202,18 @@
       ondragend: () => { dragging = null; root.querySelectorAll('.is-target').forEach(node => node.classList.remove('is-target')); }
     }, [
       el('span', { className: 'story-pins', 'aria-hidden': 'true' }, threads.map(thread => el('i', { className: 'story-pin story-' + thread.color, 'data-thread': thread.id }))),
-      el('button', { type: 'button', className: 'story-quest-title', text: quest.title, title: 'Edit this quest', onclick: () => questForm(quest) }),
-      folded
+      el('button', { type: 'button', className: 'story-quest-title story-fold', 'data-key': 'quest-' + quest.id, 'aria-expanded': String(open), text: quest.title, onclick: () => flip(openQuests, quest.id) }),
+      open && (folded
         ? el('button', { type: 'button', className: 'story-spoiler', text: 'Spoilers. Show', onclick: () => { unfolded.add(quest.id); render(); } })
-        : quest.note && el('p', { text: quest.note }),
-      others.length > 0 && el('p', { className: 'story-touches', text: 'Also touches ' + others.join(', ') }),
+        : quest.note && el('p', { text: quest.note })),
+      open && others.length > 0 && el('p', { className: 'story-touches', text: 'Also touches ' + others.join(', ') }),
       el('footer', {}, [
         el('span', { className: quest.dm ? '' : 'story-no-dm', text: quest.dm || 'Needs a DM' }),
-        quest.adventure && el('a', {
+        open && quest.adventure && el('a', {
           href: quest.adventure.status === 'active' ? '/admin?tab=adventures&table=' + quest.adventure.id : '/admin?tab=adventures',
           draggable: 'false', title: quest.adventure.title, text: quest.adventure.status === 'cancelled' ? 'Cancelled adventure' : 'Adventure'
-        })
+        }),
+        open && el('button', { type: 'button', className: 'story-quest-edit', text: 'Edit', 'aria-label': 'Edit ' + quest.title, onclick: () => questForm(quest) })
       ])
     ]);
   }
@@ -339,8 +364,8 @@
   }
 
   // ─── Loading ──────────────────────────────────────────────────────────
-  // Not while a DM is typing, dragging or saving.
-  const idle = () => !busy && !dragging && !document.hidden && !document.querySelector('.story-dialog') && !root.contains(document.activeElement);
+  // Not while a DM is choosing, typing, dragging or saving.
+  const idle = () => !busy && !dragging && !document.hidden && !document.querySelector('.story-dialog') && !(root.contains(document.activeElement) && document.activeElement.matches('select, input'));
   async function refresh() {
     if (!idle()) return;
     try {
