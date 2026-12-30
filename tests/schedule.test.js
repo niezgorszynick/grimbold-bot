@@ -202,7 +202,8 @@ test('in Discord: /schedule posts the poll, buttons answer it, the DM locks it i
   assert.deepEqual(fake.calls.events, [{ deleted: 'event-1' }]);
 });
 
-test('book, move and cancel straight away (Discord or panel); calendars follow with a change count', async () => {
+test('book, move and cancel straight away (Discord or panel); calendars follow with a change count', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW }); // the feed over HTTP uses the clock, and leaves out old sessions
   const { dm, ola, tom, kael, first } = setUp();
   const [dmId, olaId] = [dm, ola].map(discordIdOf);
   db.setPartyMember({ adventureId: first.id, user: { id: 0, role: 'admin' }, characterId: kael, inParty: true });
@@ -421,7 +422,8 @@ test('campaigns in the panel: their DM (a player account) and Root book, move, c
   }
 });
 
-test('booking while a session is coming up asks first: moving keeps one calendar entry and one server event', async () => {
+test('booking while a session is coming up asks first: moving keeps one calendar entry and one server event', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW }); // its dates (March 2027) are upcoming only as of NOW
   const { dm, ola, first } = setUp();
   const [dmId, olaId] = [dm, ola].map(discordIdOf);
   const withEvents = fake => {
