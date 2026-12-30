@@ -14,14 +14,14 @@ function facesHtml(faces) {
 function weeklyRollsCard(rolls) {
   return `
     <div class="card">
-      <h3>Player Discount Rolls</h3>
+      <h3>Weekly shop rolls</h3>
       <table id="discount-rolls" data-filter="player" data-page-size="10" data-item-label="rolls" data-search-placeholder="Search player or week…">
         <thead>
           <tr>
-            <th class="sortable">Week Start</th>
+            <th class="sortable">Week of</th>
             <th class="sortable">Player</th>
             <th class="sortable">d20 Result</th>
-            <th class="sortable">Timestamp</th>
+            <th class="sortable">Rolled at</th>
           </tr>
         </thead>
         <tbody>
@@ -29,7 +29,7 @@ function weeklyRollsCard(rolls) {
             <tr data-search="${escapeHtml(`${r.display_name || r.user_id} ${r.week_start}`.toLowerCase())}" data-player="${escapeHtml(r.display_name || r.user_id)}">
               <td data-sort="${r.week_start}">${r.week_start}</td>
               <td data-sort="${escapeHtml(r.display_name || r.user_id)}">
-                <strong>${escapeHtml(r.display_name || r.user_id)}</strong>${r.display_name && r.display_name !== r.user_id ? `<br><small style="color:#949ba4;">${r.user_id}</small>` : ''}
+                <strong>${escapeHtml(r.display_name || r.user_id)}</strong>${r.display_name && r.display_name !== r.user_id ? `<br><small style="color:#b5bac1;">${r.user_id}</small>` : ''}
               </td>
               <td data-sort="${r.roll_value}"><strong>d20 = ${r.roll_value}</strong></td>
               <td data-sort="${r.created_at}">${r.created_at}</td>
@@ -47,7 +47,7 @@ function sheetRollsCard(sides, sheetRolls) {
     : `Every panel roll with a d${sides}: damage, custom formulas and critical hits. Each die counts towards the d${sides} chart on the Analytics tab.`;
   return `
     <div class="card">
-      <h3>Character Sheet Rolls with a d${sides}</h3>
+      <h3>Rolls with a d${sides}</h3>
       <p class="muted small">${intro}</p>
       <table id="sheet-rolls-d${sides}" data-filter="player" data-page-size="10" data-item-label="rolls" data-search-placeholder="Search character, player or roll…">
         <thead>

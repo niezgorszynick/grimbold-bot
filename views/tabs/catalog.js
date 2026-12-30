@@ -94,50 +94,50 @@ function categoriesHtml(unlisted) {
 function dialogHtml(isAdmin) {
   const supplies = Object.entries(rules.CATALOG_SUPPLY).filter(([value]) => value !== 'unique' || isAdmin);
   return `
-    <dialog id="catalog-dialog" class="card catalog-dialog" aria-labelledby="catalog-dialog-title">
-      <div class="catalog-dialog-head">
+    <dialog id="catalog-dialog" class="card panel-dialog" aria-labelledby="catalog-dialog-title">
+      <div class="panel-dialog-head">
         <h3 id="catalog-dialog-title">Add an item</h3>
         <button type="button" class="btn btn-small btn-secondary" id="catalog-close">Close</button>
       </div>
-      <form id="catalog-form" novalidate>
-        <div class="catalog-field">
+      <form class="panel-form" id="catalog-form" novalidate>
+        <div class="panel-field">
           <label for="catalog-name">Name</label>
           <input type="text" id="catalog-name" name="name" maxlength="100" list="catalog-names" autocomplete="off" required aria-describedby="catalog-name-hint">
           <datalist id="catalog-names"></datalist>
-          <p class="catalog-hint" id="catalog-name-hint" aria-live="polite"></p>
+          <p class="panel-hint" id="catalog-name-hint" aria-live="polite"></p>
         </div>
-        <div class="catalog-two">
-          <div class="catalog-field">
+        <div class="panel-two">
+          <div class="panel-field">
             <label for="catalog-category">Category</label>
             <select id="catalog-category" name="category" required><option value="">Choose…</option>${categoryOptions()}</select>
           </div>
-          <div class="catalog-field">
+          <div class="panel-field">
             <label for="catalog-rarity">Rarity</label>
             <select id="catalog-rarity" name="rarity"><option value="">Not magical</option>${rules.SHOP_RARITIES.map(rarity => `<option>${rarity}</option>`).join('')}</select>
           </div>
         </div>
-        <fieldset class="catalog-field">
+        <fieldset class="panel-field">
           <legend>How do players get it?</legend>
           <div class="catalog-supplies">
             ${supplies.map(([value, { label, hint }]) => `
-              <label class="catalog-supply"><input type="radio" name="supply" value="${value}"><span><strong>${escapeHtml(label)}</strong><span class="catalog-hint">${escapeHtml(hint)}</span></span></label>`).join('')}
+              <label class="catalog-supply"><input type="radio" name="supply" value="${value}"><span><strong>${escapeHtml(label)}</strong><span class="panel-hint">${escapeHtml(hint)}</span></span></label>`).join('')}
           </div>
-          <div class="catalog-coins" id="catalog-stock" hidden>
+          <div class="coin-fields" id="catalog-stock" hidden>
             <label>From <input type="number" name="min_stock" min="0" max="999" step="1" value="1"></label>
             <label>to <input type="number" name="max_stock" min="1" max="999" step="1" value="3"></label>
             <span>a week, rolled at each restock</span>
           </div>
         </fieldset>
-        <fieldset class="catalog-field">
+        <fieldset class="panel-field">
           <legend>Price</legend>
-          <div class="catalog-coins">
+          <div class="coin-fields">
             <label><input type="number" name="gp" min="0" step="1" placeholder="0"> gold</label>
             <label><input type="number" name="sp" min="0" step="1" placeholder="0"> silver</label>
             <label><input type="number" name="cp" min="0" step="1" placeholder="0"> copper</label>
             <button type="button" class="btn btn-small btn-secondary" id="catalog-usual-price" hidden></button>
           </div>
         </fieldset>
-        <div class="catalog-field" id="catalog-attunement-field">
+        <div class="panel-field" id="catalog-attunement-field">
           <label for="catalog-attunement">Attunement</label>
           <select id="catalog-attunement" name="attunement">
             <option value="">Not needed</option><option value="any">Needed, anyone can attune</option><option value="classes">Needed, only some classes</option>
@@ -146,12 +146,12 @@ function dialogHtml(isAdmin) {
             ${Object.keys(rules.ALL_CLASSES).map(name => `<label><input type="checkbox" name="classes" value="${escapeHtml(name)}"> ${escapeHtml(name)}</label>`).join('')}
           </div>
         </div>
-        <div class="catalog-field">
+        <div class="panel-field">
           <label for="catalog-description">Description</label>
           <textarea id="catalog-description" name="description" rows="5" required></textarea>
         </div>
-        <p class="catalog-message" id="catalog-message" role="status"></p>
-        <div class="catalog-actions">
+        <p class="panel-message" id="catalog-message" role="status"></p>
+        <div class="panel-actions">
           <button type="submit" class="btn btn-green" id="catalog-save" value="close">Save</button>
           <button type="submit" class="btn btn-secondary" id="catalog-save-stay" value="stay">Save, then set what it does ⚙️</button>
           <button type="button" class="btn btn-red" id="catalog-delete" hidden>Delete</button>
@@ -160,15 +160,15 @@ function dialogHtml(isAdmin) {
       <section id="catalog-more" hidden>
         <h4>⚙️ What it does on the character sheet</h4>
         <div id="catalog-stats"></div>
-        ${isAdmin ? `<div class="catalog-field catalog-give">
+        ${isAdmin ? `<div class="panel-field catalog-give">
           <h4>🎁 Give to a character</h4>
-          <div class="catalog-coins">
+          <div class="coin-fields">
             <select id="catalog-give-to" aria-label="Character"><option value="">Choose a character…</option></select>
             <label>How many <input type="number" id="catalog-give-count" min="1" max="999" step="1" value="1"></label>
             <button type="button" class="btn btn-small btn-gold" id="catalog-give">Give</button>
           </div>
-          <p class="catalog-hint">Goes on their sheet at once, with what's set above. Grimbold notes it in their thread.</p>
-          <p class="catalog-message" id="catalog-give-message" role="status"></p>
+          <p class="panel-hint">Goes on their sheet at once, with what's set above. Grimbold notes it in their thread.</p>
+          <p class="panel-message" id="catalog-give-message" role="status"></p>
         </div>` : ''}
       </section>
     </dialog>`;
@@ -183,12 +183,12 @@ module.exports = function renderCatalogTab(ctx) {
     ${review.length ? `<div class="alert">⚖️ ${review.length} catalog items have a rarity or price to check. <a href="/admin?tab=catalog&review=1" class="btn btn-small">Review</a></div>` : ''}
     ${categoriesHtml(db.unlistedCategories())}
     <div class="card" id="catalog-page" data-edit="${editId}">
-      <div class="catalog-dialog-head">
+      <div class="panel-dialog-head">
         <h3>Master Catalog (${catalogItems.length} items)</h3>
         <button type="button" class="btn btn-green" id="catalog-add">+ Add item</button>
       </div>
       <p>Every item in the game world: what Grimbold sells, what adventures give, and one-of-a-kind items. A new price shows in the shop at once; a new item, or a new answer to how players get it, at the next restock.</p>
-      <p class="catalog-message" id="catalog-page-message" role="status"></p>
+      <p class="panel-message" id="catalog-page-message" role="status"></p>
       <table id="master-catalog" data-filter="category,supply,rarity" data-filter-labels="All categories,However players get it,Any rarity" data-page-size="50">
         <thead>
           <tr>

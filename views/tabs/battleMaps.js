@@ -8,7 +8,7 @@
 'use strict';
 
 const db = require('../../db');
-const { escapeHtml } = require('../helpers');
+const { escapeHtml, dialogHtml, openButton } = require('../helpers');
 
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
 const date = value => (value ? String(value).slice(0, 10) : '');
@@ -61,8 +61,8 @@ function mapCardHtml(map, adventures, returnTo) {
         ${map.note ? `<span class="small battle-map-note">${escapeHtml(map.note)}</span>` : ''}
         <span class="muted small">${map.width && map.height ? `${map.width}×${map.height} px · ` : ''}${escapeHtml(map.uploadedBy || '')}${map.uploadedBy ? ', ' : ''}${escapeHtml(date(map.createdAt))}</span>
         <span class="token-actions">
-          <a class="btn btn-small btn-secondary" href="${escapeHtml(map.url)}?download=1" title="Download the image (for Owlbear)">⬇ Download</a>
-          <a class="btn btn-small btn-secondary" href="${escapeHtml(map.url)}" target="_blank" rel="noopener" title="Open full size">↗</a>
+          <a class="btn btn-small btn-secondary" href="${escapeHtml(map.url)}?download=1" title="Download the image (for Owlbear)">Download</a>
+          <a class="btn btn-small btn-secondary" href="${escapeHtml(map.url)}" target="_blank" rel="noopener" title="Open full size">Open</a>
         </span>
       </figcaption>
       ${map.canEdit ? `
@@ -88,8 +88,8 @@ function mapCardHtml(map, adventures, returnTo) {
 
 function uploadFormHtml(adventures, query) {
   return `
-    <details class="card token-upload" id="battle-map-upload"${query.upload ? ' open' : ''}>
-      <summary><strong>⬆ Upload maps</strong> <span class="muted small">PNG, JPG, WebP or GIF, up to 50 MB each</span></summary>
+    ${dialogHtml({ id: 'battle-map-upload', title: 'Upload maps', startOpen: Boolean(query.upload), body: `
+      <p class="panel-hint">PNG, JPG, WebP or GIF, up to 50 MB each.</p>
       <form class="art-tag-form" id="battle-map-upload-form">
         <label class="art-form-label">Map images <span class="muted small">(several at once: all for the same adventure)</span>
           <input type="file" name="files" accept="image/png,image/jpeg,image/webp,image/gif" multiple required>
@@ -104,8 +104,7 @@ function uploadFormHtml(adventures, query) {
           <span class="muted small" id="battle-map-upload-status" role="status"></span>
           <button type="submit" class="btn btn-green">Upload</button>
         </div>
-      </form>
-    </details>
+      </form>` })}
     <script>
       (() => {
         const form = document.getElementById('battle-map-upload-form');
@@ -230,8 +229,11 @@ function renderBattleMapsTab(ctx) {
 
   return `
     <section class="card">
-      <h3>🗺 Owlbear Maps</h3>
-      <p class="muted small">The battle maps used in adventures, each with its adventure and, if you like, the world-map marker where it happened. Only DMs see them; a 🙈 hidden map only its adventure's DM, the Root DM and whoever uploaded it. ⬇ Download a map to put it back into Owlbear.</p>
+      <div class="page-head">
+        <h3>🗺 Owlbear maps (${maps.length})</h3>
+        <div class="page-actions">${openButton('battle-map-upload', '+ Upload maps')}</div>
+      </div>
+      <p class="muted small">The battle maps used in adventures, each with its adventure and, if you like, the world-map marker where it happened. Only DMs see them; a 🙈 hidden map only its adventure's DM, the Root DM and whoever uploaded it. Download a map to put it back into Owlbear.</p>
       <form method="GET" action="/admin" class="chronicle-filters">
         <input type="hidden" name="tab" value="battle-maps">
         <select name="adventure" aria-label="Adventure" onchange="this.form.submit()">
@@ -248,7 +250,7 @@ function renderBattleMapsTab(ctx) {
         <h3>${id ? `<a href="/admin?tab=adventures&table=${id}">${escapeHtml(list[0].adventureTitle)}</a>` : '<span class="muted">Adventure deleted</span>'} <span class="muted small">${list.length} map${list.length === 1 ? '' : 's'}</span>
           ${id ? `<a class="small" href="/admin?tab=battle-maps&adventure=${id}&upload=1#battle-map-upload">+ another</a>` : ''}</h3>
         <div class="battle-map-grid">${list.map(map => mapCardHtml(map, adventures, `${returnTo}#battle-map-${map.id}`)).join('')}</div>
-      </section>`).join('') : `<section class="card"><p class="muted">${adventureId ? 'No maps from this adventure yet.' : 'No maps yet: upload the first above.'}</p></section>`}
+      </section>`).join('') : `<section class="card"><p class="muted">${adventureId ? 'No maps from this adventure yet.' : 'No maps yet: upload the first with the button above.'}</p></section>`}
     <script type="application/json" id="battle-map-adventures">${json(adventures)}</script>
     ${PLACE_SCRIPT}
     <script>

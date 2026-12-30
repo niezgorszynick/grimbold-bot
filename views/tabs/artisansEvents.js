@@ -7,7 +7,7 @@
 const db = require('../../db');
 const rules = require('../../rules');
 const { formatCp } = require('../../currency');
-const { escapeHtml } = require('../helpers');
+const { escapeHtml, dialogHtml, openButton } = require('../helpers');
 const { DELIVERY_DAY_NAMES, describeWindow, describeMoment } = require('../../rules/deliveryWindow');
 
 const KIND_LABELS = { merchant: 'Visiting merchant', shortage: 'Shortage', sale: 'Sale', news: 'News only' };
@@ -120,7 +120,7 @@ function artisanCard(artisan, openId) {
         <input type="hidden" name="artisan_id" value="${artisan.id}">
         <div class="artisan-good-description">${catalogSearch('good')}</div>
         <label>Item<input name="name" maxlength="100" required placeholder="Treated Leather Armor"></label>
-        <label>Category<input name="category" maxlength="60" placeholder="Armor"></label>
+        <label>Category<select name="category">${rules.CATALOG_CATEGORIES.map(name => `<option${name === 'Artisan Goods' ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></label>
         <label>Price (gp)<input name="price_gp" type="number" step="0.01" min="0.01" required></label>
         <label>${travelling ? 'Brings per visit' : 'Made per week'}<input name="per_week" type="number" min="1" max="20" value="1" required></label>
         <label>Most on the shelf<input name="cap" type="number" min="1" max="50" value="3" required></label>
@@ -155,7 +155,6 @@ function eventForm(event, travellers, shortages) {
   return `
     <form method="POST" action="/admin/shop-events/save" class="event-form" data-kind="${kind}">
       ${event ? `<input type="hidden" name="id" value="${event.id}">` : ''}
-      <h4>${event ? `Edit “${escapeHtml(event.title)}”` : 'New event'}</h4>
       <div class="restock-grid">
         <label class="restock-field"><span>Kind</span>${select('kind', KIND_LABELS, kind)}</label>
         <label class="restock-field"><span>Title</span><input name="title" maxlength="100" required value="${escapeHtml(event ? event.title : '')}" placeholder="A dwarven armorer passes through"></label>
@@ -195,7 +194,6 @@ function eventForm(event, travellers, shortages) {
       <label class="creator-check"><input type="checkbox" name="active" value="1" ${!event || event.active ? 'checked' : ''}> Can happen</label>
       <div class="vitals-actions">
         <button class="btn btn-green" type="submit">${event ? 'Save event' : 'Add event'}</button>
-        ${event ? '<a class="btn btn-secondary" href="/admin?tab=restock#shop-events">Cancel</a>' : ''}
       </div>
     </form>
     <script>
@@ -251,11 +249,14 @@ function renderArtisansAndEvents(req, cfg) {
     </div>
 
     <div class="card" id="shop-events">
-      <h3>Weekly events</h3>
-      <p class="muted small">Each restock there's a <strong>${cfg.event_chance}%</strong> chance (set above) that one of these happens, picked by weight. Its announcement goes out with the restock.</p>
+      <div class="page-head">
+        <h3>Weekly events (${events.length})</h3>
+        ${editing ? '<a class="btn btn-green" href="/admin?tab=restock&new_event=1#shop-events">+ Add event</a>' : openButton('shop-event', '+ Add event')}
+      </div>
+      <p class="muted small">Each restock there's a <strong>${cfg.event_chance}%</strong> chance (set above) that one of these happens, picked at random; a higher weight comes up more often. Its announcement goes out with the restock.</p>
       ${events.length ? `
         <table class="shop-events">
-          <thead><tr><th>Event</th><th>Kind</th><th>Weight</th><th></th></tr></thead>
+          <thead><tr><th>Event</th><th>Kind</th><th>Weight</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
             ${events.map(event => `
               <tr class="${event.active ? '' : 'muted'}">
@@ -263,17 +264,25 @@ function renderArtisansAndEvents(req, cfg) {
                 <td>${KIND_LABELS[event.kind]}<div class="muted small">${escapeHtml(eventSummary(event, artisans, shortages))}</div></td>
                 <td>${event.weight}</td>
                 <td class="nowrap">
-                  <a class="btn btn-small" href="/admin?tab=restock&edit_event=${event.id}#shop-events">Edit</a>
-                  <form method="POST" action="/admin/shop-events/delete" style="display:inline;" onsubmit="return confirm('Delete this event?');">
-                    <input type="hidden" name="id" value="${event.id}">
-                    <button class="btn btn-small btn-red" type="submit">Delete</button>
-                  </form>
+                  <a class="btn btn-small btn-secondary" href="/admin?tab=restock&edit_event=${event.id}#shop-events" aria-label="Edit ${escapeHtml(event.title)}">Edit</a>
                 </td>
               </tr>`).join('')}
           </tbody>
         </table>` : '<p class="muted">No events yet.</p>'}
-      ${eventForm(editing, travellers, shortages)}
     </div>
+    ${dialogHtml({
+      id: 'shop-event',
+      title: editing ? `Edit ${editing.title}` : 'Add a weekly event',
+      startOpen: Boolean(editing || req.query.new_event),
+      closeHref: editing ? '/admin?tab=restock#shop-events' : '',
+      body: eventForm(editing, travellers, shortages) + (editing ? `
+        <div class="panel-danger">
+          <form method="POST" action="/admin/shop-events/delete" onsubmit="return confirm('Delete this event?');">
+            <input type="hidden" name="id" value="${editing.id}">
+            <button class="btn btn-red" type="submit">Delete this event</button>
+          </form>
+        </div>` : '')
+    })}
     <datalist id="restock-catalog">${catalog.map(item => `<option value="${escapeHtml(item.name)}">${escapeHtml(item.name)} · ${escapeHtml(item.category)} · ${escapeHtml(item.gp)} gp</option>`).join('')}</datalist>
     <script>
       (() => {

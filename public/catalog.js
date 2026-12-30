@@ -117,13 +117,13 @@
     if (!current) return;
     if (current.known) {
       const text = document.createElement('p');
-      text.className = 'catalog-hint';
+      text.className = 'panel-hint';
       text.textContent = 'The rules already know ' + current.name + ', so it works on the sheet by itself. A homebrew version needs a name of its own.';
       stats.append(text);
       return;
     }
     const hint = document.createElement('p');
-    hint.className = 'catalog-hint';
+    hint.className = 'panel-hint';
     hint.textContent = 'Weapon or armor stats, bonuses, properties, charges and spells. Each part has its own button and saves at once. Ones already on a sheet stay as they are.';
     const root = document.createElement('div');
     root.id = 'catalog_item_stats';

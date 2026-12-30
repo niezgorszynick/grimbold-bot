@@ -192,18 +192,19 @@ router.post('/party-level', (req, res) => {
 
 router.post('/items/add', (req, res) => {
   try {
-    const { name, category, gp, stock, description } = req.body;
+    const { name, category, stock, description } = req.body;
+    if (!coinsToCp(req.body)) throw new Error('Set a price first.');
     db.addItem({
       name,
       category,
-      price: require('./currency').parseGpToCp(gp),
+      price: coinsToCp(req.body),
       stock: stock === '' ? null : parseInt(stock, 10),
       description,
       is_active: 1
     });
     res.redirect('/admin?tab=items&status=item_added');
   } catch (err) {
-    res.status(400).send(`Error adding item: ${escapeHtml(err.message)} <br><a href="/admin?tab=items">Back</a>`);
+    res.redirect(`/admin?tab=items&err=${encodeURIComponent(err.message)}`);
   }
 });
 
@@ -212,10 +213,10 @@ router.post('/items/update', (req, res) => {
   const itemId = parseInt(id, 10);
   if (action === 'edit') {
     try {
-      db.updateShelfItem({ id: itemId, price: req.body.price, stock: req.body.stock });
+      db.updateShelfItem({ id: itemId, price: coinsToCp(req.body), stock: req.body.stock });
       return res.redirect('/admin?tab=items&status=item_updated');
     } catch (err) {
-      return res.status(400).send(`Error changing item: ${escapeHtml(err.message)} <br><a href="/admin?tab=items">Back</a>`);
+      return res.redirect(`/admin?tab=items&err=${encodeURIComponent(err.message)}`);
     }
   }
   if (action === 'toggle') db.setActive(itemId, parseInt(value, 10));

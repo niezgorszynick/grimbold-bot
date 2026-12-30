@@ -103,7 +103,7 @@ module.exports = function renderAdminPage(req) {
   let statusBanner = '';
   const errorMsg = req.query.err;
   if (errorMsg) {
-    statusBanner = `<div class="alert red">⚠️ Validation Error: ${escapeHtml(errorMsg)}</div>`;
+    statusBanner = `<div class="alert red">⚠️ ${escapeHtml(errorMsg)}</div>`;
   }
   if (status === 'restocked') {
     statusBanner = '<div class="alert green">✅ Store restocked successfully and announcement sent to Discord!</div>';
@@ -167,27 +167,27 @@ module.exports = function renderAdminPage(req) {
   // Main HTML layout
   return `
     <!DOCTYPE html>
-    <html>
+    <html lang="en">
     <head>
       <meta charset="utf-8">
       <!-- Without this, phones and tablets lay the page out as a ~980px desktop and shrink it. -->
       <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Grimbold Admin Panel</title>
+      <title>${escapeHtml(tabLabels[currentTab] || 'Panel')} · Grimbold</title>
       ${currentTab === 'analytics' ? '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>' : ''}
       <link rel="stylesheet" href="/admin/assets/admin.css">
     </head>
     <body>
+      <a class="skip-link" href="#content">Skip to the page</a>
       <div class="container${currentTab === 'character-sheet' && req.query.edit_char ? ' is-wide' : ''}">
         <div class="header">
-          <h2>Grimbold's Emporium — Dungeon Master Hub</h2>
-          <div style="display: flex; align-items: center; gap: 10px;">
+          <h1>Grimbold's Emporium</h1>
+          <div class="header-account">
             <a href="/admin?tab=changelog" class="header-link${currentTab === 'changelog' ? ' active' : ''}">What's new</a>
             <span class="small">${escapeHtml(currentUser.discord_tag)} (${escapeHtml(currentUser.role)}${canManageShop && !isAdmin ? ' · shop manager' : ''})</span>
             ${currentUser.id > 0 ? '<a href="/change-password" class="header-link">Change password</a>' : ''}
             <a href="/logout" class="btn btn-small">Logout</a>
           </div>
         </div>
-        ${statusBanner}
         ${(() => {
           const groups = TAB_GROUPS.map(group => ({ ...group, tabs: group.tabs.filter(tab => visibleTabs.includes(tab)) })).filter(group => group.tabs.length);
           const current = groups.find(group => group.tabs.includes(currentTab));
@@ -201,7 +201,11 @@ module.exports = function renderAdminPage(req) {
           ${current.tabs.map(tab => `<a href="/admin?tab=${tab}" class="${currentTab === tab ? 'active' : ''}"${currentTab === tab ? ' aria-current="page"' : ''}>${tabLabels[tab]}</a>`).join('')}
         </nav>` : ''}`;
         })()}
-        ${contentHtml}
+        <main id="content" tabindex="-1">
+          <h2 class="visually-hidden">${escapeHtml(tabLabels[currentTab] || '')}</h2>
+          <div role="status">${statusBanner}</div>
+          ${contentHtml}
+        </main>
       </div>
 
       <script src="/admin/assets/admin-ui.js"></script>

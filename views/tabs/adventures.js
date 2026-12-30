@@ -3,7 +3,7 @@
 'use strict';
 
 const db = require('../../db');
-const { escapeHtml } = require('../helpers');
+const { escapeHtml, dialogHtml, openButton } = require('../helpers');
 const { formatCp } = require('../../currency');
 
 // The live table of one adventure's party (filled in by adventure-table.js).
@@ -42,7 +42,7 @@ function cancelledCard(user) {
   return `
     <div class="card">
       <details>
-        <summary><h3 style="display: inline;">Cancelled Adventures (${cancelled.length})</h3></summary>
+        <summary><h3 style="display: inline;">Cancelled adventures (${cancelled.length})</h3></summary>
         <p class="muted small">Adventures that never happened; nothing was awarded. Delete test ones here.</p>
         <table>
           <tbody>
@@ -77,10 +77,15 @@ function renderActiveAdventures({ isAdmin, currentUser, allPlayers }) {
   const date = text => escapeHtml(String(text || '').slice(0, 16));
   return `
     <div class="card">
-      <div class="roster-heading">
-        <h3>Active Adventures (${active.length})</h3>
-        <p class="muted small">Grimbrandt writes every new thread in ❗┆zlecenia into his chronicle. Its DM puts the party together here and finishes the adventure to award XP; the thread is then marked [ZAMKNIĘTE].</p>
+      <div class="page-head">
+        <h3>Running now (${active.length})</h3>
+        ${isAdmin ? `<div class="page-actions">
+          ${openButton('adventure-start', '+ Start an adventure')}
+          ${openButton('adventure-thread', '+ Add a missing thread', 'btn-secondary')}
+          ${openButton('adventure-record', '+ Record a finished one', 'btn-secondary')}
+        </div>` : ''}
       </div>
+      <p class="muted small">New threads in ❗┆zlecenia on Discord show up here by themselves. Open an adventure's table to put the party together, and to finish it: that gives the XP and marks the thread [ZAMKNIĘTE].</p>
       ${active.length ? `
         <table class="roster-table">
           <thead><tr><th>Adventure</th><th>DM</th><th>Started</th><th>Party</th><th><span class="sr-only">Actions</span></th></tr></thead>
@@ -97,24 +102,26 @@ function renderActiveAdventures({ isAdmin, currentUser, allPlayers }) {
               </tr>`).join('')}
           </tbody>
         </table>` : '<p class="muted">No adventures running right now.</p>'}
-      ${isAdmin ? `
-        <form method="POST" action="/admin/adventures/start" class="table-filter adventure-start">
-          <input type="text" name="title" maxlength="200" placeholder="Start an adventure by hand: title…" required aria-label="Adventure title">
-          <select name="dm_player_id" aria-label="Dungeon Master">
-            <option value="">-- DM --</option>
+      ${isAdmin ? dialogHtml({ id: 'adventure-start', title: 'Start an adventure', body: `
+        <form method="POST" action="/admin/adventures/start" class="panel-form">
+          <p class="panel-hint">For one without a Discord thread. You can link a thread later, on its table.</p>
+          <div class="panel-field"><label for="adventure-start-title">Title</label><input type="text" id="adventure-start-title" name="title" maxlength="200" required></div>
+          <div class="panel-field"><label for="adventure-start-dm">Who runs it</label><select id="adventure-start-dm" name="dm_player_id">
+            <option value="">Not decided yet</option>
             ${allPlayers.map(player => `<option value="${player.id}">${escapeHtml(player.discord_tag)}</option>`).join('')}
-          </select>
-          <button type="submit" class="btn btn-small btn-green">Start adventure</button>
-        </form>
-        <form method="POST" action="/admin/adventures/add-thread" class="table-filter adventure-start">
-          <input type="text" name="thread" maxlength="200" placeholder="Add a missing Discord thread: link or ID…" required aria-label="Discord thread link or ID">
-          <select name="dm_player_id" aria-label="Dungeon Master of the thread">
-            <option value="">DM: whoever started the thread</option>
+          </select></div>
+          <div class="panel-actions"><button type="submit" class="btn btn-green">Start it</button></div>
+        </form>` }) + dialogHtml({ id: 'adventure-thread', title: 'Add a missing Discord thread', body: `
+        <form method="POST" action="/admin/adventures/add-thread" class="panel-form">
+          <div class="panel-field"><label for="adventure-thread-id">The thread's link or ID</label><input type="text" id="adventure-thread-id" name="thread" maxlength="200" required aria-describedby="adventure-thread-hint">
+            <p class="panel-hint" id="adventure-thread-hint">In Discord, right-click the thread and choose Copy Link. Old and closed threads work too.</p></div>
+          <div class="panel-field"><label for="adventure-thread-dm">Who runs it</label><select id="adventure-thread-dm" name="dm_player_id">
+            <option value="">Whoever started the thread</option>
             ${allPlayers.map(player => `<option value="${player.id}">${escapeHtml(player.discord_tag)}</option>`).join('')}
-          </select>
-          <label class="small"><input type="checkbox" name="announce" value="1"> Grimbrandt greets the thread</label>
-          <button type="submit" class="btn btn-small btn-green">Add thread</button>
-        </form>` : ''}
+          </select></div>
+          <label class="panel-check"><input type="checkbox" name="announce" value="1"> <span>Grimbrandt says hello in the thread</span></label>
+          <div class="panel-actions"><button type="submit" class="btn btn-green">Add the thread</button></div>
+        </form>` }) : ''}
     </div>`;
 }
 
@@ -203,14 +210,14 @@ module.exports = function renderAdventuresTab(ctx) {
     return `
       <div class="player-group" data-player="${escapeHtml(playerName.toLowerCase())}">
         <div class="player-group-title">
-          ${escapeHtml(playerName)} <span style="color: #949ba4; font-family: monospace;">(${player ? player.dm_points || 0 : 0} DM pts)</span>
+          ${escapeHtml(playerName)} 
         </div>
         <div class="character-grid">
           ${characters.map(c => `
             <div class="char-item" data-name="${escapeHtml(c.character_name.toLowerCase())}" data-player="${escapeHtml(playerName.toLowerCase())}">
               <label>
                 <input class="char-checkbox" type="checkbox" name="character_ids" value="${c.character_id}" id="adventure_char_${c.character_id}" ${editingParticipantIds.includes(c.character_id) ? 'checked' : ''}>
-                <strong>${escapeHtml(c.character_name)}</strong> <span style="color: #949ba4;">(Lvl ${c.character_level} ${escapeHtml(c.character_class)})</span>
+                <strong>${escapeHtml(c.character_name)}</strong> <span class="muted">(level ${c.character_level} ${escapeHtml(c.character_class)})</span>
               </label>
             </div>
           `).join('')}
@@ -220,136 +227,117 @@ module.exports = function renderAdventuresTab(ctx) {
   }).join('');
   const adventureFormAction = editingAdventure ? '/admin/adventures/edit' : '/admin/adventures/add';
 
+  const value = key => (editingAdventure ? escapeHtml(editingAdventure[key] || '') : '');
+  // Recording one by hand, or editing a finished one (?edit_adv=, from its row).
+  const recordDialog = !isAdmin ? '' : dialogHtml({
+    id: 'adventure-record',
+    title: editingAdventure ? `Edit ${editingAdventure.title}` : 'Record a finished adventure',
+    startOpen: Boolean(editingAdventure),
+    closeHref: editingAdventure ? '/admin?tab=adventures' : '',
+    body: `
+      <form method="POST" action="${adventureFormAction}" class="panel-form">
+        ${editingAdventure ? `<input type="hidden" name="adventure_id" value="${editingAdventure.id}">` : ''}
+        <p class="panel-hint">${editingAdventure
+          ? "Changing the XP, the party or the DM corrects everyone's XP to match."
+          : 'For an adventure that never had a table here. Everyone picked below gets the XP, and so does the DM.'}</p>
+        <div class="panel-field">
+          <label for="record-title">Title</label>
+          <input type="text" id="record-title" name="title" value="${value('title')}" required>
+        </div>
+        <div class="panel-two">
+          <div class="panel-field">
+            <label for="record-dm">Who ran it</label>
+            <select id="record-dm" name="dm_player_id">
+              <option value="">Nobody (no DM reward)</option>
+              ${allPlayers.map(p => `<option value="${p.id}" ${editingAdventure && Number(p.id) === Number(editingAdventure.dm_player_id) ? 'selected' : ''}>${escapeHtml(p.discord_tag)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="panel-field">
+            <label for="record-xp">XP for each character</label>
+            <input type="number" id="record-xp" name="xp_awarded" min="0" value="${editingAdventure ? editingAdventure.xp_awarded : 1}" required data-zero-xp-check>
+          </div>
+        </div>
+        <div class="panel-field">
+          <label for="record-dm-character">The DM's own XP goes to</label>
+          <select id="record-dm-character" name="dm_character_id" aria-describedby="record-dm-hint">
+            <option value="">DM points, to use later</option>
+            ${allCharacters.map(c => `<option value="${c.id}" ${editingAdventure && Number(c.id) === Number(editingAdventure.dm_character_id) ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.discord_tag || 'Unknown')}, level ${c.level}, ${c.xp} XP)</option>`).join('')}
+          </select>
+          <p class="panel-hint" id="record-dm-hint">The DM gets as much XP as the party, and at least 1. Pick one of their characters, or keep it as DM points (1 point = 1 XP).</p>
+        </div>
+        ${editingAdventure ? '' : `<div class="panel-field">
+          <label for="record-dm-gold">Gold for the DM (gp)</label>
+          <input type="text" id="record-dm-gold" name="dm_gold_gp" inputmode="decimal" value="${db.DM_GOLD_CP / 100}" required aria-describedby="record-gold-hint">
+          <p class="panel-hint" id="record-gold-hint">Goes to their DM gold bank, to hand out to their characters.</p>
+        </div>`}
+        <div class="panel-field">
+          <label for="record-notes">What happened</label>
+          <textarea id="record-notes" name="description" rows="3">${value('description')}</textarea>
+        </div>
+        <fieldset class="panel-field">
+          <legend>Who took part <span class="panel-hint" id="selected-count" role="status">Selected: 0</span></legend>
+          <input type="search" id="character-search" placeholder="Search player or character…" aria-label="Search player or character">
+          <div class="record-characters">${characterGroupsHtml || '<p class="panel-hint">No living characters yet.</p>'}</div>
+          <div id="selected-badges-container" class="record-party"></div>
+        </fieldset>
+        <div class="panel-actions"><button type="submit" class="btn btn-green">${editingAdventure ? 'Save' : 'Record it and give the XP'}</button></div>
+      </form>
+      ${editingAdventure && db.canDeleteAdventure(editingAdventure, currentUser) ? `<div class="panel-danger">${deleteButton(editingAdventure, currentUser, finishedParties[editingAdventure.id])}</div>` : ''}
+      <script>
+        // Zero XP is allowed; Grimbrandt only checks it was meant.
+        document.querySelectorAll('[data-zero-xp-check]').forEach(input => input.form.addEventListener('submit', event => {
+          if (Number(input.value) !== 0) return;
+          const sure = window.confirm('Grimbrandt pauses, quill in the air. Zero XP for this one?\\n\\nIt is not his place to judge, only to remember.');
+          if (!sure) event.preventDefault();
+        }));
+      </script>`
+  });
+
   contentHtml = `
     ${renderActiveAdventures({ isAdmin, currentUser, allPlayers })}
     ${renderDmGoldBanks({ currentUser })}
-    <div class="adventure-layout" style="${isAdmin ? '' : 'grid-template-columns: minmax(0, 1fr);'}">
-      
-      ${isAdmin ? `
-          <!-- Adventure Record Form -->
-          <div class="card" style="margin-bottom: 0;">
-            <h3>${editingAdventure ? 'Edit Completed Adventure' : 'Record Completed Adventure'}</h3>
-            <p style="font-size: 13px; color: #949ba4; margin-top: -5px; margin-bottom: 14px;">
-              ${editingAdventure
-                ? 'Updating this adventure adjusts participant XP and the DM reward.'
-                : 'Finalizing an adventure awards XP to all selected characters, and the same XP (at least 1) to the host DM.'}
-            </p>
-
-            <form method="POST" action="${adventureFormAction}">
-              ${editingAdventure ? `<input type="hidden" name="adventure_id" value="${editingAdventure.id}">` : ''}
-              <div style="margin-bottom: 10px;">
-                <label>Adventure Title:</label><br>
-                <input type="text" name="title" value="${editingAdventure ? escapeHtml(editingAdventure.title) : ''}" placeholder="e.g. Seekers of the Lost Tomb - Part 1" required style="width: 100%; margin-top: 4px;">
-              </div>
-          
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-                <div>
-                  <label>Dungeon Master (Host):</label><br>
-                  <select name="dm_player_id" style="width: 100%; margin-top: 4px;">
-                    <option value="">-- No DM reward --</option>
-                ${allPlayers.map(p => `<option value="${p.id}" ${editingAdventure && Number(p.id) === Number(editingAdventure.dm_player_id) ? 'selected' : ''}>${escapeHtml(p.discord_tag)}</option>`).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label>Adventure XP Points:</label><br>
-                  <input type="number" name="xp_awarded" min="0" value="${editingAdventure ? editingAdventure.xp_awarded : 1}" required style="width: 100%; margin-top: 4px;" data-zero-xp-check>
-                </div>
-              </div>
-
-              <div style="margin-bottom: 10px;">
-                <label>DM reward (the adventure's XP, at least 1):</label><br>
-                <select name="dm_character_id" style="width: 100%; margin-top: 4px;">
-                  <option value="">-- Bank as DM points --</option>
-                  ${allCharacters.map(c => `<option value="${c.id}" ${editingAdventure && Number(c.id) === Number(editingAdventure.dm_character_id) ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.discord_tag || 'Unknown')}, Lvl ${c.level}, ${c.xp} XP)</option>`).join('')}
-                </select>
-                <small style="display: block; color: #949ba4; margin-top: 4px;">The DM gets the same XP as the party, and at least 1 even for a 0 XP adventure. Choose one of the DM's characters to give it to directly, or leave empty to bank it as DM points (1 point = 1 XP) with the selected host.</small>
-              </div>
-
-              ${editingAdventure ? '' : `<div style="margin-bottom: 10px;">
-                <label>DM gold (gp):</label><br>
-                <input type="text" name="dm_gold_gp" inputmode="decimal" value="${db.DM_GOLD_CP / 100}" required style="width: 100%; margin-top: 4px;">
-                <small style="display: block; color: #949ba4; margin-top: 4px;">Goes to the host's DM gold bank, to hand out to their characters. Change it if this adventure should give more or less.</small>
-              </div>`}
-
-              <div style="margin-bottom: 10px;">
-                <label>Session Summary / Notes:</label><br>
-                <textarea name="description" rows="2" placeholder="Brief chronicle of the adventure..." style="width: 100%; margin-top: 4px;">${editingAdventure ? escapeHtml(editingAdventure.description || '') : ''}</textarea>
-              </div>
-
-              <div style="background: #232428; padding: 12px; border-radius: 6px; margin-bottom: 14px;">
-                <label style="display: flex; justify-content: space-between; font-weight: bold; color: #d4af37; font-size: 13px;">
-                  <span>Participating Characters</span>
-                  <span id="selected-count" style="color: #949ba4; font-weight: normal;">Selected: 0</span>
-                </label>
-                <input type="text" id="character-search" placeholder="Filter by player or character name..." style="width: 100%; margin-top: 8px;">
-                <div id="characters-container" style="max-height: 240px; overflow-y: auto; margin-top: 8px; padding: 8px; border: 1px solid #3b3e45; border-radius: 4px;">
-                  ${characterGroupsHtml || '<p style="color: #949ba4; font-size: 12px;">No active characters available.</p>'}
-                </div>
-                <div id="selected-badges-container" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px;">
-                  <span style="color: #949ba4; font-size: 12px;">Party:</span>
-                </div>
-              </div>
-
-              <button type="submit" class="btn btn-green" style="padding: 10px 16px;">${editingAdventure ? 'Save Adventure Changes' : '⚔️ Finalize Adventure & Award Rewards'}</button>
-              ${editingAdventure ? '<a href="/admin?tab=adventures" class="btn" style="display: inline-block; margin-top: 8px;">Cancel Edit</a>' : ''}
-            </form>
-            <script>
-              // Zero XP is allowed; Grimbrandt only checks it was meant.
-              document.querySelectorAll('[data-zero-xp-check]').forEach(input => input.form.addEventListener('submit', event => {
-                if (Number(input.value) !== 0) return;
-                const sure = window.confirm('Grimbrandt pauses, quill in the air. Zero XP for this one?\\n\\nIt is not his place to judge, only to remember.');
-                if (!sure) event.preventDefault();
-              }));
-            </script>
-      </div>
-      ` : ''}
-
-      <!-- Leveling Rules Card -->
-      <div class="card" style="margin-bottom: 0;">
-        <h3>Campaign Leveling & Milestone Rules</h3>
-        <div style="font-size: 13px; line-height: 1.6; color: #dbdee1;">
-          <p><strong>• Starting Baseline:</strong> Every newly registered adventurer starts at <strong>Level 3</strong> (0 Adventure XP).</p>
-          <p><strong>• Milestone Thresholds:</strong></p>
-          <ul style="padding-left: 20px; margin-top: 4px;">
-            <li><strong>Level 3 &rarr; Level 4:</strong> Requires <strong>3 Completed Adventures</strong> (3 XP).</li>
-            <li><strong>Level 4 &rarr; Level 5:</strong> Requires <strong>4 Completed Adventures</strong> (7 total XP).</li>
-            <li><strong>Level 5+ Progression:</strong> Requires <strong>4 Completed Adventures</strong> per subsequent level.</li>
-          </ul>
-          <p><strong>• Dungeon Master Bonus:</strong> The DM earns the same XP as the party (at least 1): when the adventure is recorded in the <em>Adventures</em> tab, it goes straight to one of the DM's characters, or is banked as DM points (one per XP).</p>
-        </div>
-      </div>
-    </div>
+    ${recordDialog}
 
     <!-- Adventures History Table -->
     <div class="card">
-      <h3>Completed Adventures History (${allAdventures.length})</h3>
+      <h3>Finished adventures (${allAdventures.length})</h3>
       <div class="adventure-table-wrap">
-      <table>
+      <table id="finished-adventures" data-filter="" data-item-label="adventures" data-search-placeholder="Search title, DM, character or notes…">
         <thead>
           <tr>
             <th class="sortable">Date</th>
             <th class="sortable">Title</th>
-            <th class="sortable">Dungeon Master</th>
-            <th class="sortable">XP Granted</th>
+            <th class="sortable">DM</th>
+            <th class="sortable">XP each</th>
             <th>Notes</th>
-            ${isAdmin ? '<th>Actions</th>' : ''}
+            ${isAdmin ? '<th><span class="visually-hidden">Actions</span></th>' : ''}
           </tr>
         </thead>
         <tbody>
           ${allAdventures.length === 0 ? `<tr><td colspan="${isAdmin ? 6 : 5}">No completed adventures recorded yet.</td></tr>` : allAdventures.map(adv => `
             <tr>
-              <td data-sort="${adv.created_at}">${adv.created_at}</td>
+              <td data-sort="${adv.created_at}" class="nowrap">${escapeHtml(String(adv.created_at || '').slice(0, 10))}</td>
               <td data-sort="${escapeHtml(adv.title)}"><strong>${escapeHtml(adv.title)}</strong>${artCount.has(adv.id) ? ` <a class="small" href="/admin?tab=art&adventure=${adv.id}" title="Art from this adventure">🎨 ${artCount.get(adv.id)}</a>` : ''}${partyLine(finishedParties[adv.id])}</td>
               <td data-sort="${escapeHtml(adv.dm_name || '')}">${adv.dm_name ? escapeHtml(adv.dm_name) : '<em>None</em>'}</td>
               <td data-sort="${adv.xp_awarded}"><span class="tag green">+${adv.xp_awarded} XP</span></td>
               <td>${escapeHtml(adv.description || '—')}</td>
-              ${isAdmin ? `<td style="text-align: right; white-space: nowrap;">${db.canEditAdventure(adv, currentUser) ? `<a class="btn btn-small btn-gold" href="/admin?tab=adventures&edit_adv=${adv.id}">Edit</a>` : ''} ${deleteButton(adv, currentUser, finishedParties[adv.id])}</td>` : ''}
+              ${isAdmin ? `<td style="text-align: right; white-space: nowrap;">${db.canEditAdventure(adv, currentUser) ? `<a class="btn btn-small btn-secondary" href="/admin?tab=adventures&edit_adv=${adv.id}" aria-label="Edit ${escapeHtml(adv.title)}">Edit</a>` : ''}</td>` : ''}
             </tr>
           `).join('')}
         </tbody>
       </table>
     </div>
+    </div>
     ${isAdmin ? cancelledCard(currentUser) : ''}
+    <details class="card">
+      <summary><strong>How characters level up</strong></summary>
+      <ul>
+        <li>Every new character starts at <strong>level 3</strong> with 0 XP. An adventure usually gives 1 XP.</li>
+        <li><strong>Level 4</strong> takes 3 XP.</li>
+        <li><strong>Level 5</strong> takes 4 more (7 in all), and so does every level after it.</li>
+        <li><strong>The DM</strong> earns as much XP as the party, at least 1: for one of their characters, or as DM points to use later (1 point = 1 XP).</li>
+      </ul>
+    </details>
   `;
   return contentHtml;
 };

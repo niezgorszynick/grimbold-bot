@@ -95,3 +95,20 @@ test('the shop has one filter bar; every row says its category, rarity and price
   assert.match(html, /data-search="potion of testing potion [^"]*" data-category="Potion" data-rarity="Common" data-price="5000"/);
   assert.match(html, /data-search="plain bucket adventuring gear [^"]*" data-category="Adventuring Gear" data-rarity="" data-price="5"/);
 });
+
+test('every button that opens a window has its window, and every field in one has a label', () => {
+  let windows = 0;
+  for (const [role, user] of Object.entries(users)) {
+    for (const tab of [...tabs, 'tokens', 'battle-maps']) {
+      const html = renderAdminPage({ session: { user }, query: { tab } });
+      for (const [, id] of html.matchAll(/data-open-dialog="([^"]+)"/g)) assert.ok(html.includes(`<dialog id="${id}"`), `${role} ${tab}: ${id}`);
+      for (const [dialog, id] of html.matchAll(/<dialog id="([^"]+)"[\s\S]*?<\/dialog>/g)) {
+        windows += 1;
+        for (const [, field] of dialog.matchAll(/<label for="([^"]+)"/g)) assert.ok(dialog.includes(`id="${field}"`), `${role} ${tab} ${id}: the label for ${field}`);
+      }
+    }
+  }
+  assert.ok(windows > 10);
+  const roster = renderAdminPage({ session: { user: users.player }, query: { tab: 'players' } });
+  assert.doesNotMatch(roster, /data-open-dialog|\/admin\/players\/delete/, 'players get none of the DM windows');
+});

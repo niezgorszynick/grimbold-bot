@@ -15,16 +15,16 @@ module.exports = function renderSalesTab(ctx) {
   let contentHtml = '';
   contentHtml = `
     <div class="card">
-      <h3>Transaction Ledger (Last 100 Sales)</h3>
-      <table>
+      <h3>Sales (last 100)</h3>
+      <table id="sales-ledger" data-filter="" data-page-size="25" data-item-label="sales" data-search-placeholder="Search buyer or item…">
         <thead>
           <tr>
             <th class="sortable">Date</th>
             <th class="sortable">Buyer</th>
             <th class="sortable">Item</th>
-            <th class="sortable">Qty</th>
-            <th class="sortable">Final Price</th>
-            <th class="sortable">Total Paid</th>
+            <th class="sortable">How many</th>
+            <th class="sortable">Price each</th>
+            <th class="sortable">Paid</th>
           </tr>
         </thead>
         <tbody>
@@ -42,15 +42,15 @@ module.exports = function renderSalesTab(ctx) {
       </table>
     </div>
     <div class="card">
-      <h3>🎁 Gifts (Last 100)</h3>
-      <table>
+      <h3>🎁 Gifts (last 100)</h3>
+      <table id="gifts-ledger" data-filter="" data-page-size="25" data-item-label="gifts" data-search-placeholder="Search who, to whom or item…">
         <thead>
           <tr>
             <th class="sortable">Date</th>
             <th class="sortable">From</th>
             <th class="sortable">To</th>
             <th class="sortable">Item</th>
-            <th class="sortable">Qty</th>
+            <th class="sortable">How many</th>
             <th class="sortable">How</th>
             <th>Note</th>
           </tr>

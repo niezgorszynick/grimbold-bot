@@ -4,7 +4,7 @@
 
 const { formatCp } = require('../../currency');
 const { applyModifier } = require('../../rollTracker');
-const { escapeHtml } = require('../helpers');
+const { escapeHtml, dialogHtml, openButton, coinFields } = require('../helpers');
 const db = require('../../db');
 const rules = require('../../rules');
 const { shopItemDetails } = require('../shopItemDetails');
@@ -64,13 +64,13 @@ module.exports = function renderItemsTab(ctx) {
               : formatCp(item.price);
             const modifierLabel = hasPriceChange
               ? `${shopModifier.percent > 0 ? '+' : ''}${shopModifier.percent}%`
-              : 'None';
+              : 'no discount';
             return `
             <tr data-search="${escapeHtml(`${item.name} ${item.category} ${(about && about.summary) || ''}`.toLowerCase())}" data-category="${escapeHtml(item.category)}" data-rarity="${rarityOf(item, about)}" data-price="${finalPrice}"${item.source === 'artisan_magic' ? ' class="shop-row-pawned" title="Pawned goods: second-hand, from the pawn shop, and gone within a week"' : ''}>
               <td data-sort="${escapeHtml(item.name)}">${about ? `<button type="button" class="shop-item-name" data-item-id="${item.id}" title="Read about it"><strong>${escapeHtml(item.name)}</strong></button>` : `<strong>${escapeHtml(item.name)}</strong>`}${item.source === 'artisan_magic' ? '<span class="visually-hidden"> (pawned)</span>' : ''}${item.is_active ? '' : ' <span class="tag red">Hidden</span>'}${about && about.summary ? `<div class="muted small shop-item-summary">${escapeHtml(about.summary)}</div>` : ''}</td>
               <td data-sort="${escapeHtml(item.category)}">${escapeHtml(item.category)}</td>
               <td data-sort="${finalPrice}">${priceDisplay}</td>
-              <td data-sort="${item.stock === null ? 999999 : item.stock}">${item.stock === null ? '∞' : item.stock}</td>
+              <td data-sort="${item.stock === null ? 999999 : item.stock}">${item.stock === null ? '<span class="muted">Unlimited</span>' : item.stock}</td>
               <td><div class="shop-actions"><button type="button" class="btn btn-small btn-gold shop-buy-button" data-item-name="${escapeHtml(item.name)}" data-item-price="${escapeHtml(formatCp(item.price))}" data-item-final-price="${escapeHtml(formatCp(finalPrice))}" data-item-discount="${modifierLabel}" data-item-stock="${item.stock === null ? '' : item.stock}" ${item.stock === 0 || !item.is_active ? 'disabled' : ''}>Buy</button>${reserveCell(item, finalPrice)}${canManageShop ? `<button type="button" class="btn btn-small btn-secondary shelf-edit-button" data-id="${item.id}" data-name="${escapeHtml(item.name)}" data-price="${item.price}" data-stock="${item.stock === null ? '' : item.stock}" data-active="${item.is_active ? 1 : 0}" aria-label="Edit ${escapeHtml(item.name)}">Edit</button>` : ''}</div></td>
             </tr>
           `;
@@ -94,7 +94,7 @@ module.exports = function renderItemsTab(ctx) {
             <th class="sortable">Category</th>
             <th class="sortable">Price</th>
             <th class="sortable">Stock</th>
-            <th>Actions</th>
+            <th><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -103,65 +103,14 @@ module.exports = function renderItemsTab(ctx) {
       </table>`;
 
   contentHtml = `
-    ${isAdmin ? `<div class="card" style="margin-bottom: 20px;">
-      <h3>Send Custom Message from Grimbold</h3>
-      <form method="POST" action="/admin/message">
-        <div style="margin-bottom: 8px;">
-          <input type="text" name="title" placeholder="Notice Title (Optional, e.g. Special Deal Today!)" style="width: 100%;">
-        </div>
-        <div style="margin-bottom: 8px;">
-          <textarea name="message" rows="3" placeholder="Speak as Grimbold... e.g. 'Pack your bags, travelers, prices drop at dawn!'" required style="width: 100%;"></textarea>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <label style="font-size: 13px; color: #949ba4;">
-            <input type="checkbox" name="as_embed" value="1" checked> Format as Grimbold's Gold Parchment Embed
-          </label>
-          <button type="submit" class="btn btn-green">📢 Send to Discord</button>
-        </div>
-      </form>
-    </div>` : ''}
-
-    ${canManageShop ? `<div class="card">
-      <h3>Add Item to Shop Shelf</h3>
-      <div class="catalog-picker">
-        <label for="catalogSearch"><strong>Fill from the Master Catalog</strong> <span class="muted small">(or type an item below yourself)</span></label>
-        <div class="table-filter">
-          <input type="search" id="catalogSearch" placeholder="Search name, category or description…" autocomplete="off">
-          <select id="catalogCategory" aria-label="Filter by category"><option value="">All categories</option>${categoryOptions}</select>
-          <span id="catalogCount" class="muted small table-filter-count"></span>
-        </div>
-        <ul id="catalogResults" class="catalog-results"></ul>
-      </div>
-
-      <form method="POST" action="/admin/items/add">
-        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-          <div>
-            <label for="itemName">Name:</label><br>
-            <input type="text" id="itemName" name="name" required style="width: 100%;">
-          </div>
-          <div>
-            <label for="itemCat">Category:</label><br>
-            <select id="itemCat" name="category" required style="width: 100%;"><option value="">Choose…</option>${categoryOptions}</select>
-          </div>
-          <div>
-            <label for="itemPrice">Price (gp):</label><br>
-            <input type="number" id="itemPrice" name="gp" min="0" step="0.01" required title="0.1 = 1 sp, 0.01 = 1 cp" style="width: 100%;">
-          </div>
-          <div>
-            <label for="itemStock">Stock (blank = ∞):</label><br>
-            <input type="number" id="itemStock" name="stock" min="0" style="width: 100%;">
-          </div>
-        </div>
-        <div>
-          <label for="itemDesc">Description:</label><br>
-          <textarea id="itemDesc" name="description" rows="2" required style="width: 100%;"></textarea>
-        </div>
-        <button type="submit" class="btn btn-green" style="margin-top: 10px;">Put on Shelf</button>
-      </form>
-    </div>` : ''}
-
     <div class="card">
-      <h3>Current Store Inventory (${activeItems.length})</h3>
+      <div class="page-head">
+        <h3>Grimbold's shop (${activeItems.length} items)</h3>
+        ${canManageShop ? `<div class="page-actions">
+          ${isAdmin ? openButton('shop-message', '📢 Message from Grimbold', 'btn-secondary') : ''}
+          ${openButton('shop-add', '+ Put an item on the shelf')}
+        </div>` : ''}
+      </div>
       ${shopModifier && shopModifier.percent !== 0
         ? `<p class="muted">Prices include your ${Math.abs(shopModifier.percent)}% weekly ${shopModifier.percent < 0 ? 'discount' : 'surcharge'}.</p>`
         : shopRoll === null && shopPlayer
@@ -188,24 +137,74 @@ module.exports = function renderItemsTab(ctx) {
       </div>
     </div>
 
-    ${canManageShop ? `<dialog id="shelfEditDialog" class="card story-dialog" aria-labelledby="shelfEditTitle">
-      <h3 id="shelfEditTitle"></h3>
-      <form method="POST" action="/admin/items/update">
+    ${isAdmin ? dialogHtml({ id: 'shop-message', title: 'Message from Grimbold', body: `
+      <form method="POST" action="/admin/message" class="panel-form">
+        <p class="panel-hint">Grimbold posts it in the shop's Discord channel right away.</p>
+        <div class="panel-field">
+          <label for="shop-message-title">Title <span class="panel-hint">(optional)</span></label>
+          <input type="text" id="shop-message-title" name="title" placeholder="e.g. Special deal today!">
+        </div>
+        <div class="panel-field">
+          <label for="shop-message-text">What he says</label>
+          <textarea id="shop-message-text" name="message" rows="5" placeholder="Pack your bags, travelers, prices drop at dawn!" required></textarea>
+        </div>
+        <label class="panel-check"><input type="checkbox" name="as_embed" value="1" checked> <span>On his gold parchment card <span class="panel-hint">(untick for a plain message)</span></span></label>
+        <div class="panel-actions"><button type="submit" class="btn btn-green">Send to Discord</button></div>
+      </form>` }) : ''}
+
+    ${canManageShop ? dialogHtml({ id: 'shop-add', title: 'Put an item on the shelf', body: `
+      <div class="panel-form">
+        <div class="panel-field">
+          <label for="catalogSearch">Find it in the Master Catalog</label>
+          <p class="panel-hint">Picking one fills in the form below. It stays on the shelf until it sells out or you delete it.</p>
+          <div class="table-filter">
+            <input type="search" id="catalogSearch" placeholder="Name, category or description…" autocomplete="off">
+            <select id="catalogCategory" aria-label="Filter by category"><option value="">All categories</option>${categoryOptions}</select>
+          </div>
+          <span id="catalogCount" class="panel-hint" role="status"></span>
+          <ul id="catalogResults" class="catalog-results"></ul>
+        </div>
+      </div>
+      <form method="POST" action="/admin/items/add" class="panel-form">
+        <div class="panel-two">
+          <div class="panel-field">
+            <label for="itemName">Name</label>
+            <input type="text" id="itemName" name="name" required>
+          </div>
+          <div class="panel-field">
+            <label for="itemCat">Category</label>
+            <select id="itemCat" name="category" required><option value="">Choose…</option>${categoryOptions}</select>
+          </div>
+        </div>
+        <fieldset class="panel-field"><legend>Price</legend>${coinFields()}</fieldset>
+        <div class="panel-field">
+          <label for="itemStock">How many</label>
+          <input type="number" id="itemStock" name="stock" min="0" aria-describedby="itemStockHint">
+          <p class="panel-hint" id="itemStockHint">Leave empty for unlimited.</p>
+        </div>
+        <div class="panel-field">
+          <label for="itemDesc">Description</label>
+          <textarea id="itemDesc" name="description" rows="4" required></textarea>
+        </div>
+        <div class="panel-actions"><button type="submit" class="btn btn-green">Put on the shelf</button></div>
+      </form>` }) : ''}
+
+    ${canManageShop ? dialogHtml({ id: 'shelfEditDialog', title: 'Edit', body: `
+      <form method="POST" action="/admin/items/update" class="panel-form">
         <input type="hidden" name="id">
-        <input type="hidden" name="price">
         <input type="hidden" name="value">
-        <label class="story-field">Price (gp) <input type="number" id="shelfEditGp" min="0" step="0.01" required>
-          <span class="muted small">0.1 = 1 sp, 0.01 = 1 cp. Before anyone's weekly discount.</span></label>
-        <label class="story-field">Stock <input type="number" name="stock" min="0" step="1" placeholder="∞">
-          <span class="muted small">Leave empty for unlimited.</span></label>
-        <div class="story-form-actions">
+        <fieldset class="panel-field"><legend>Price</legend>${coinFields()}<p class="panel-hint">Before anyone's weekly discount.</p></fieldset>
+        <div class="panel-field">
+          <label for="shelfEditStock">How many are left</label>
+          <input type="number" id="shelfEditStock" name="stock" min="0" step="1">
+          <p class="panel-hint">Leave empty for unlimited.</p>
+        </div>
+        <div class="panel-actions">
           <button class="btn btn-green" name="action" value="edit">Save</button>
-          <button type="button" class="btn btn-secondary" id="shelfEditCancel">Cancel</button>
           <button class="btn btn-secondary shelf-edit-toggle" name="action" value="toggle" formnovalidate></button>
           <button class="btn btn-red" name="action" value="delete" formnovalidate>Delete</button>
         </div>
-      </form>
-    </dialog>` : ''}
+      </form>` }) : ''}
 
     <div id="shopItemModal" class="shop-modal" role="dialog" aria-modal="true" aria-labelledby="shopItemTitle" hidden>
       <div class="card shop-modal-card shop-item-card">
@@ -213,7 +212,7 @@ module.exports = function renderItemsTab(ctx) {
         <p id="shopItemSummary" class="muted small"></p>
         <div id="shopItemText"></div>
         <div style="display: flex; justify-content: flex-end; margin-top: 12px;">
-          <button type="button" id="shopItemClose" class="btn">Close</button>
+          <button type="button" id="shopItemClose" class="btn btn-secondary">Close</button>
         </div>
       </div>
     </div>
@@ -223,9 +222,9 @@ module.exports = function renderItemsTab(ctx) {
         <h3 id="shopPurchaseTitle">🪙 Purchase from Grimbold</h3>
         <p>
           Item: <strong id="shopPurchaseItem"></strong><br>
-          Base Price: <strong id="shopPurchaseBasePrice"></strong><br>
-          Your Price: <strong id="shopPurchasePrice"></strong> each (<span id="shopPurchaseDiscount"></span>)<br>
-          Available Stock: <strong id="shopPurchaseStock"></strong>
+          Shop price: <strong id="shopPurchaseBasePrice"></strong><br>
+          Your price: <strong id="shopPurchasePrice"></strong> each (<span id="shopPurchaseDiscount"></span>)<br>
+          In stock: <strong id="shopPurchaseStock"></strong>
         </p>
         ${isAdmin ? `<label for="shopPurchaseAs">Buy as</label>
         <select id="shopPurchaseAs" style="width: 100%; margin: 8px 0 12px;">
@@ -251,8 +250,8 @@ module.exports = function renderItemsTab(ctx) {
         <input id="shopPurchaseQuantity" type="number" min="1" step="1" value="1" style="width: 100%; margin: 8px 0 12px;">
         <p id="shopPurchaseFeedback" role="status" aria-live="polite"></p>
         <div style="display: flex; justify-content: flex-end; gap: 8px;">
-          <button type="button" id="shopPurchaseCancel" class="btn">Cancel</button>
-          <button type="button" id="shopPurchaseConfirm" class="btn btn-green">Confirm Purchase</button>
+          <button type="button" id="shopPurchaseCancel" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="shopPurchaseConfirm" class="btn btn-green">Buy it</button>
         </div>
       </div>
     </div>
@@ -266,7 +265,7 @@ module.exports = function renderItemsTab(ctx) {
         <select id="shopReserveCharacter" style="width: 100%; margin: 8px 0 12px;"><option value="">Loading characters...</option></select>
         <p id="shopReserveFeedback" role="status" aria-live="polite"></p>
         <div style="display: flex; justify-content: flex-end; gap: 8px;">
-          <button type="button" id="shopReserveCancel" class="btn">Cancel</button>
+          <button type="button" id="shopReserveCancel" class="btn btn-secondary">Cancel</button>
           <button type="button" id="shopReserveConfirm" class="btn btn-gold">Pay deposit &amp; reserve</button>
         </div>
       </div>
@@ -275,6 +274,12 @@ module.exports = function renderItemsTab(ctx) {
     <script src="/admin/assets/rules-text.js"></script>
     <script src="/admin/assets/shop-filter.js" defer></script>
     <script>
+      function setCoins(form, cp) {
+        form.elements.gp.value = Math.floor(cp / 100) || '';
+        form.elements.sp.value = Math.floor((cp % 100) / 10) || '';
+        form.elements.cp.value = cp % 10 || '';
+      }
+
       // Clicking an item's name: its rules text (views/shopItemDetails.js).
       (function () {
         const details = ${JSON.stringify(details).replace(/</g, '\\u003c')};
@@ -308,27 +313,24 @@ module.exports = function renderItemsTab(ctx) {
         const dialog = document.getElementById('shelfEditDialog');
         if (!dialog) return;
         const form = dialog.querySelector('form');
-        const gp = document.getElementById('shelfEditGp');
         const toggle = dialog.querySelector('.shelf-edit-toggle');
         // The table may be sorted, filtered or paged, so one listener for all rows.
         document.addEventListener('click', event => {
           const button = event.target.closest('.shelf-edit-button');
           if (!button) return;
           const { id, name, price, stock, active } = button.dataset;
-          document.getElementById('shelfEditTitle').textContent = name;
+          dialog.dataset.item = name;
+          document.getElementById('shelfEditDialog-title').textContent = 'Edit ' + name;
           form.elements.id.value = id;
-          gp.value = Number(price) / 100;
+          setCoins(form, Number(price));
           form.elements.stock.value = stock;
           form.elements.value.value = active === '1' ? 0 : 1;
           toggle.textContent = active === '1' ? 'Hide from shop' : 'Show in shop';
           dialog.showModal();
         });
         form.addEventListener('submit', event => {
-          form.elements.price.value = Math.round(Number(gp.value) * 100);
-          if (event.submitter && event.submitter.value === 'delete' && !confirm('Delete ' + document.getElementById('shelfEditTitle').textContent + ' from the shop?')) event.preventDefault();
+          if (event.submitter && event.submitter.value === 'delete' && !confirm('Delete ' + dialog.dataset.item + ' from the shop?')) event.preventDefault();
         });
-        document.getElementById('shelfEditCancel').addEventListener('click', () => dialog.close());
-        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
       })();
 
       const catalogData = ${catalogJson};
@@ -337,7 +339,7 @@ module.exports = function renderItemsTab(ctx) {
         if (!item) return;
         document.getElementById('itemName').value = item.name;
         document.getElementById('itemCat').value = item.category;
-        document.getElementById('itemPrice').value = item.price / 100;
+        setCoins(document.getElementById('itemName').form, item.price);
         document.getElementById('itemDesc').value = item.description;
         document.getElementById('itemStock').value = 1;
       }
@@ -363,7 +365,7 @@ module.exports = function renderItemsTab(ctx) {
               a.item.name.localeCompare(b.item.name));
           results.replaceChildren();
           if (filtered) {
-            count.textContent = catalogData.length + ' items: search or pick a category';
+            count.textContent = '';
             return;
           }
           count.textContent = matches.length + ' match' + (matches.length === 1 ? '' : 'es') + (matches.length > MAX ? ' · showing ' + MAX + ', refine to see the rest' : '');
@@ -433,7 +435,7 @@ module.exports = function renderItemsTab(ctx) {
         document.getElementById('shopPurchaseDiscount').textContent = npc ? 'no weekly roll' : shopPrices.discount;
         const noOne = shopPurchaseGift.querySelector('option[value=""]');
         if (noOne) noOne.textContent = npc ? 'Choose who gets it' : "No one: it's for my character";
-        shopPurchaseConfirm.textContent = npc ? 'Buy as a gift from the NPC' : shopPurchaseGift.value ? 'Buy as a gift' : 'Confirm Purchase';
+        shopPurchaseConfirm.textContent = npc ? 'Buy as a gift from the NPC' : shopPurchaseGift.value ? 'Buy as a gift' : 'Buy it';
         if (npc) {
           fillNpcBuyers();
           shopPurchaseConfirm.disabled = false;
@@ -470,7 +472,7 @@ module.exports = function renderItemsTab(ctx) {
       }
       shopPurchaseGift.addEventListener('change', () => {
         shopPurchaseGiftNote.hidden = !shopPurchaseGift.value;
-        shopPurchaseConfirm.textContent = buyingAsNpc() ? 'Buy as a gift from the NPC' : shopPurchaseGift.value ? 'Buy as a gift' : 'Confirm Purchase';
+        shopPurchaseConfirm.textContent = buyingAsNpc() ? 'Buy as a gift from the NPC' : shopPurchaseGift.value ? 'Buy as a gift' : 'Buy it';
       });
 
       async function openShopPurchaseModal(itemName, price, finalPrice, discount, stock) {
@@ -489,7 +491,7 @@ module.exports = function renderItemsTab(ctx) {
         shopPurchaseGift.value = '';
         shopPurchaseGiftNote.value = '';
         shopPurchaseGiftNote.hidden = true;
-        shopPurchaseConfirm.textContent = 'Confirm Purchase';
+        shopPurchaseConfirm.textContent = 'Buy it';
         fillGiftRecipients();
         shopPurchaseModal.hidden = false;
         shopPurchaseCharacter.replaceChildren(new Option('Loading characters...', ''));

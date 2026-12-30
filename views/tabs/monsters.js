@@ -8,7 +8,7 @@
 
 const db = require('../../db');
 const rules = require('../../rules');
-const { escapeHtml } = require('../helpers');
+const { escapeHtml, dialogHtml, openButton } = require('../helpers');
 const { renderStatblock } = require('../statblock');
 const { tokenStripHtml, TOKEN_COPY_SCRIPT } = require('./tokens');
 
@@ -51,12 +51,11 @@ function monsterRow(monster) {
 // file and sends its creatures in batches under the panel's request limit.
 function renderImports(imports) {
   return `
-    <section class="card monster-imports">
-      <h3>Import from 5etools</h3>
-      <p class="muted small">A 5etools JSON file: a book's bestiary or a homebrew collection (creatures in a <code>"monster"</code> list). Its creatures join this list, encounters and NPC statblocks. They are kept on this server only; book text never goes into Git.</p>
+    ${dialogHtml({ id: 'monster-import', title: 'Import from 5etools', body: `
+      <p class="panel-hint">A 5etools JSON file: a book's bestiary or a homebrew collection (creatures in a <code>"monster"</code> list). Its creatures join this list, encounters and NPC statblocks. They are kept on this server only; book text never goes into Git.</p>
       <div class="table-filter">
-        <input type="file" id="monster-import-file" accept=".json,application/json" aria-label="5etools JSON file">
-        <input type="text" id="monster-import-label" maxlength="100" placeholder="Name it, e.g. Monsters of the Multiverse" aria-label="Import name">
+        <label>File <input type="file" id="monster-import-file" accept=".json,application/json"></label>
+        <label>Name <input type="text" id="monster-import-label" maxlength="100" placeholder="e.g. Monsters of the Multiverse"></label>
         <button type="button" class="btn btn-small btn-green" id="monster-import-start">Import</button>
       </div>
       <p class="sheet-message" id="monster-import-status" role="status"></p>
@@ -69,8 +68,7 @@ function renderImports(imports) {
           <td class="small">${escapeHtml(entry.uploadedBy || '—')}<div class="muted">${escapeHtml(String(entry.createdAt || '').slice(0, 10))}</div></td>
           <td><button type="button" class="btn btn-small btn-red monster-import-remove" data-id="${entry.id}" data-label="${escapeHtml(entry.label)}">Remove</button></td>
         </tr>`).join('')}</tbody>
-      </table>` : ''}
-    </section>
+      </table>` : ''}` })}
     <script>
       (() => {
         const file = document.getElementById('monster-import-file');
@@ -150,7 +148,7 @@ module.exports = function renderMonstersTab(ctx) {
   const monsters = rules.listMonsters();
   const importCard = renderImports(db.listMonsterImports());
   if (!monsters.length) {
-    return `<section class="card"><h3>Monsters</h3><p class="muted">No monster statblocks on this server yet. Copy <code>rules/content/monsters.md</code> here (it stays out of Git, like <code>beasts.md</code>) and restart the panel, or import a 5etools file below.</p></section>${importCard}`;
+    return `<section class="card"><h3>Monsters</h3><p class="muted">No monster statblocks on this server yet. Copy <code>rules/content/monsters.md</code> here (it stays out of Git, like <code>beasts.md</code>) and restart the panel, or import a 5etools file.</p>${openButton('monster-import', '+ Import from 5etools')}</section>${importCard}`;
   }
   const sources = [...new Set(monsters.map(monster => monster.sourceName).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const chosen = req.query.monster ? rules.getMonster(req.query.monster) : null;
@@ -160,7 +158,10 @@ module.exports = function renderMonstersTab(ctx) {
   const crOptions = selected => crs.map(([cr, text]) => `<option value="${cr}" ${cr === selected ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('');
   return `
     <section class="card">
-      <h3>Monsters</h3>
+      <div class="page-head">
+        <h3>Monsters</h3>
+        <div class="page-actions">${openButton('monster-import', '+ Import from 5etools', 'btn-secondary')}</div>
+      </div>
       <p class="muted small">${monsters.length} statblocks from ${sources.length === 1 ? escapeHtml(sources[0]) : `${sources.length} books`}. Only DMs see this tab. Pick a monster to read its statblock, or start a Notable NPC from it.</p>
       <div class="monster-filters">
         <input type="search" id="monster-search" placeholder="Search by name…" aria-label="Search monsters by name">

@@ -126,7 +126,7 @@
     diceChoices = data.choices || [];
     renderColors();
   }).catch(() => { /* no colour picker */ });
-  const collapse = el('button', { type: 'button', className: 'dice-collapse', text: '–', title: 'Hide the dice bar', onclick: () => { bar.classList.toggle('is-collapsed'); collapse.textContent = bar.classList.contains('is-collapsed') ? '🎲' : '–'; } });
+  const collapse = el('button', { type: 'button', className: 'dice-collapse', text: '–', title: 'Hide the dice bar', 'aria-label': 'Show or hide the dice bar', onclick: () => { bar.classList.toggle('is-collapsed'); collapse.textContent = bar.classList.contains('is-collapsed') ? '🎲' : '–'; } });
   const bar = el('aside', { className: 'dice-bar', 'aria-label': 'Dice' }, [
     el('div', { className: 'dice-bar-row' }, [el('strong', { text: '🎲 Dice' }), el('span', { className: 'dice-toggles' }, [...modeButtons, critButton, privateButton]), collapse]),
     monstersRow,

@@ -9,7 +9,7 @@
 
 const db = require('../../db');
 const rules = require('../../rules');
-const { escapeHtml } = require('../helpers');
+const { escapeHtml, dialogHtml, openButton } = require('../helpers');
 
 const KIND_OPTIONS = { character: 'Character', npc: 'Notable NPC', monster: 'Monster (every one of its kind)', custom: 'Custom name', later: 'I’ll choose later' };
 
@@ -108,9 +108,9 @@ function tokenActionsHtml(token) {
   const fileName = `${token.name}${token.label ? ` - ${token.label}` : ''}`.replace(/[\\/:*?"<>|]+/g, '').slice(0, 80) || 'token';
   return `
     <div class="token-actions">
-      <a class="btn btn-small btn-secondary" href="${escapeHtml(token.url)}" download="${escapeHtml(fileName)}" title="Download the image">⬇</a>
-      <button type="button" class="btn btn-small btn-secondary" data-copy-token="${escapeHtml(token.url)}" title="Copy the image's link (for Owlbear)">🔗</button>
-      <a class="btn btn-small btn-secondary" href="${escapeHtml(token.url)}" target="_blank" rel="noopener" title="Open full size">↗</a>
+      <a class="btn btn-small btn-secondary" href="${escapeHtml(token.url)}" download="${escapeHtml(fileName)}" title="Download the image">Download</a>
+      <button type="button" class="btn btn-small btn-secondary" data-copy-token="${escapeHtml(token.url)}" title="Copy the image's link (for Owlbear)">Copy link</button>
+      <a class="btn btn-small btn-secondary" href="${escapeHtml(token.url)}" target="_blank" rel="noopener" title="Open full size">Open</a>
     </div>`;
 }
 
@@ -120,7 +120,7 @@ const COPY_SCRIPT = `
       const button = event.target.closest('[data-copy-token]');
       if (!button) return;
       const url = new URL(button.dataset.copyToken, location.origin).href;
-      const done = () => { const was = button.textContent; button.textContent = '✓'; setTimeout(() => { button.textContent = was; }, 1200); };
+      const done = () => { const was = button.textContent; button.textContent = 'Copied'; setTimeout(() => { button.textContent = was; }, 1200); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => window.prompt('Copy the link:', url));
       else window.prompt('Copy the link:', url);
     });
@@ -182,8 +182,8 @@ function uploadFormHtml(subjects, query) {
     name: query.name
   };
   return `
-    <details class="card token-upload" id="token-upload"${query.kind ? ' open' : ''}>
-      <summary><strong>⬆ Upload tokens</strong> <span class="muted small">PNG, JPG, WebP or GIF, 5 MB each at most; a transparent PNG works best</span></summary>
+    ${dialogHtml({ id: 'token-upload', title: 'Upload tokens', startOpen: Boolean(query.kind), body: `
+      <p class="panel-hint">PNG, JPG, WebP or GIF, 5 MB each at most. A transparent PNG works best.</p>
       <form class="art-tag-form" id="token-upload-form">
         <label class="art-form-label">Images <span class="muted small">(several at once: each becomes a token of the same subject)</span>
           <input type="file" name="files" accept="image/png,image/jpeg,image/webp,image/gif" multiple required>
@@ -198,8 +198,7 @@ function uploadFormHtml(subjects, query) {
           <span class="muted small" id="token-upload-status" role="status"></span>
           <button type="submit" class="btn btn-green">Upload</button>
         </div>
-      </form>
-    </details>
+      </form>` })}
     <script>
       (() => {
         const form = document.getElementById('token-upload-form');
@@ -316,8 +315,11 @@ function renderTokensTab(ctx) {
 
   return `
     <section class="card">
-      <h3>🎭 Tokens</h3>
-      <p class="muted small">Token images for characters, Notable NPCs, monsters and anyone else. Only DMs see this tab; the tokens of a private NPC only its DM and the Root DM. 🔗 copies a link Owlbear can load (anyone with the link can open the picture). A subject can have several tokens; ★ marks the main one.</p>
+      <div class="page-head">
+        <h3>🎭 Tokens (${tokens.length})</h3>
+        <div class="page-actions">${openButton('token-upload', '+ Upload tokens')}</div>
+      </div>
+      <p class="muted small">Token images for characters, Notable NPCs, monsters and anyone else. Only DMs see this tab; the tokens of a private NPC only its DM and the Root DM. Copy link gives a link Owlbear can load (anyone with the link can open the picture). A subject can have several tokens; ★ marks the main one.</p>
       <form method="GET" action="/admin" class="chronicle-filters">
         <input type="hidden" name="tab" value="tokens">
         <input type="search" id="token-search" value="${escapeHtml(query.q || '')}" placeholder="Search by name or label…" aria-label="Search tokens">
@@ -339,7 +341,7 @@ function renderTokensTab(ctx) {
               <h4 class="token-type-heading">${escapeHtml(name)} <span class="muted small">${lists.length}</span></h4>
               <div class="token-subjects">${lists.map(list => subjectRowHtml(list, subjects)).join('')}</div>
             </div>`).join('')}
-      </section>`).join('') : `<section class="card"><p class="muted">${tokens.length ? 'No tokens of that kind yet.' : 'No tokens yet: upload the first above.'}</p></section>`}
+      </section>`).join('') : `<section class="card"><p class="muted">${tokens.length ? 'No tokens of that kind yet.' : 'No tokens yet: upload the first with the button above.'}</p></section>`}
     <datalist id="token-monster-list">${monsterNames.map(name => `<option value="${escapeHtml(name)}"></option>`).join('')}</datalist>
     <datalist id="token-custom-list">${subjects.customNames.map(name => `<option value="${escapeHtml(name)}"></option>`).join('')}</datalist>
     ${SUBJECT_SCRIPT}

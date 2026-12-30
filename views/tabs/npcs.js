@@ -54,7 +54,7 @@ function npcCard(npc, isAdmin) {
           <h3>${escapeHtml(npc.name)} ${isAdmin ? STATUS_TAGS[npc.status] || '' : ''}${isAdmin && npc.private ? ' <span class="tag gold" title="Only its DM and the Root DM see this NPC">🔒 Private</span>' : ''}</h3>
           ${npc.affiliation ? `<div class="muted small">${escapeHtml(npc.affiliation)}</div>` : ''}
         </div>
-        ${isAdmin ? `<div class="npc-card-actions"><a class="btn btn-small btn-gold" href="/admin?tab=npcs&voice=${npc.id}" title="Speak as ${escapeHtml(npc.name)} in Discord">🗣 Voice</a><a class="btn btn-small" href="/admin?tab=npcs&edit_npc=${npc.id}">Edit</a></div>` : ''}
+        ${isAdmin ? `<div class="npc-card-actions"><a class="btn btn-small btn-gold" href="/admin?tab=npcs&voice=${npc.id}" title="Speak as ${escapeHtml(npc.name)} in Discord">🗣 Voice</a><a class="btn btn-small btn-secondary" href="/admin?tab=npcs&edit_npc=${npc.id}" aria-label="Edit ${escapeHtml(npc.name)}">Edit</a></div>` : ''}
       </header>
       ${isAdmin ? plansHtml(npc) : ''}
       ${isAdmin && npc.personality ? `<p class="npc-personality"><strong>Personality:</strong> ${escapeHtml(npc.personality)}</p>` : ''}

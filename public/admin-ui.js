@@ -25,18 +25,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateSelectedBadges() {
     const checked = document.querySelectorAll('.char-checkbox:checked');
-    if (countDisplay) countDisplay.textContent = 'Selected: ' + checked.length;
+    if (countDisplay) countDisplay.textContent = checked.length + ' chosen';
     if (!badgesContainer) return;
 
     badgesContainer.replaceChildren();
     const partyLabel = document.createElement('span');
-    partyLabel.style.cssText = 'color: #949ba4; font-size: 12px;';
+    partyLabel.style.cssText = 'color: #b5bac1; font-size: 14px;';
     partyLabel.textContent = 'Party:';
     badgesContainer.appendChild(partyLabel);
 
     if (checked.length === 0) {
       const noneLabel = document.createElement('span');
-      noneLabel.style.cssText = 'color: #949ba4; font-size: 12px; font-style: italic;';
+      noneLabel.style.cssText = 'color: #b5bac1; font-size: 14px; font-style: italic;';
       noneLabel.textContent = 'None';
       badgesContainer.appendChild(noneLabel);
       return;
@@ -68,6 +68,12 @@ document.addEventListener('DOMContentLoaded', () => {
   updateSelectedBadges();
 
   document.querySelectorAll('th.sortable').forEach(header => {
+    // A real button inside, so the keyboard can sort too.
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sort-button';
+    button.append(...header.childNodes);
+    header.append(button);
     header.addEventListener('click', () => {
       const table = header.closest('table');
       const tbody = table.querySelector('tbody');
@@ -77,7 +83,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       header.parentNode.querySelectorAll('th').forEach(th => {
         th.classList.remove('sort-asc', 'sort-desc');
+        th.removeAttribute('aria-sort');
       });
+      header.setAttribute('aria-sort', isAscending ? 'ascending' : 'descending');
       header.classList.add(isAscending ? 'sort-asc' : 'sort-desc');
 
       rows.sort((rowA, rowB) => {
@@ -106,6 +114,62 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.querySelectorAll('table[data-filter]').forEach(setupTableFilter);
+});
+
+// ─── Windows ─────────────────────────────────────────────────────────────────
+// Forms open in a <dialog class="panel-dialog"> from a button with
+// data-open-dialog="its id"; data-close-dialog closes it. Closing asks first
+// if something was typed. data-start-open: the page came for this form.
+// data-close-href: where Close goes when the page was loaded for the form.
+document.addEventListener('DOMContentLoaded', () => {
+  const changed = new WeakSet();
+  const mayClose = dialog => !changed.has(dialog) || window.confirm('Close without saving your changes?');
+  const close = dialog => {
+    if (!mayClose(dialog)) return;
+    if (changed.has(dialog)) dialog.querySelectorAll('form').forEach(form => form.reset());
+    dialog.close();
+    if (dialog.dataset.closeHref) window.location.href = dialog.dataset.closeHref;
+  };
+  document.addEventListener('click', event => {
+    const opener = event.target.closest('[data-open-dialog]');
+    if (opener) document.getElementById(opener.dataset.openDialog).showModal();
+    const closer = event.target.closest('[data-close-dialog]');
+    if (closer) close(closer.closest('dialog'));
+  });
+  document.querySelectorAll('dialog[data-panel]').forEach(dialog => {
+    dialog.addEventListener('input', event => { if (event.target.type !== 'search') changed.add(dialog); });
+    dialog.addEventListener('submit', event => { if (!event.defaultPrevented) changed.delete(dialog); });
+    dialog.addEventListener('cancel', event => { event.preventDefault(); close(dialog); });
+    dialog.addEventListener('close', () => changed.delete(dialog));
+    if (dialog.hasAttribute('data-start-open')) dialog.showModal();
+  });
+
+  // The older windows (.shop-modal): Tab stays inside, and closing goes back
+  // to the button that opened them.
+  document.querySelectorAll('.shop-modal').forEach(modal => {
+    let opener = null;
+    const inside = () => [...modal.querySelectorAll('a[href], button, input, select, textarea')].filter(node => !node.disabled && node.type !== 'hidden' && node.checkVisibility());
+    new MutationObserver(() => {
+      if (modal.hidden) {
+        if (opener && document.contains(opener)) opener.focus();
+        opener = null;
+        return;
+      }
+      if (!modal.contains(document.activeElement)) {
+        opener = document.activeElement;
+        if (inside()[0]) inside()[0].focus();
+      }
+    }).observe(modal, { attributes: true, attributeFilter: ['hidden'] });
+    modal.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { modal.hidden = true; return; }
+      if (event.key !== 'Tab') return;
+      const nodes = inside();
+      const edge = event.shiftKey ? nodes[0] : nodes[nodes.length - 1];
+      if (document.activeElement !== edge) return;
+      event.preventDefault();
+      nodes[event.shiftKey ? nodes.length - 1 : 0].focus();
+    });
+  });
 });
 
 // Filter bar for long tables: <table id="…" data-filter="category,tier"

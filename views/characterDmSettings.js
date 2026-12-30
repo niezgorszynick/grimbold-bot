@@ -50,35 +50,35 @@ module.exports = function dmSettingsHtml(charToEdit) {
 
           <!-- Row 3: Manual XP Override, Level Override Option & Status -->
           <div style="background: #232428; padding: 12px; border-radius: 6px; margin-bottom: 14px;">
-            <h4 style="margin: 0 0 8px 0; color: #d4af37; font-size: 13px;">Progression & Level Override:</h4>
+            <h4 style="margin: 0 0 8px 0; color: #d4af37; font-size: 14px;">Progression & Level Override:</h4>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: flex-end;">
               <div>
-                <label style="font-size: 12px;">Adventure XP (Override):</label><br>
+                <label style="font-size: 14px;">Adventure XP (Override):</label><br>
                 <input type="number" id="editCharXp" name="xp" min="0" value="${charToEdit.xp}" required style="width: 100%; margin-top: 4px;">
               </div>
               <div>
-                <label style="font-size: 12px;">Discord thread (🧝┆soh-postaci):</label><br>
+                <label style="font-size: 14px;">Discord thread (🧝┆soh-postaci):</label><br>
                 <select id="discord-thread-choice" data-character-id="${charToEdit.id}" aria-label="Threads not tied to a character" style="width: 100%; margin-top: 4px;">
                   <option value="">Threads without a character…</option>
                 </select>
                 <input type="text" id="discord-thread-input" name="discord_thread" value="${escapeHtml(charToEdit.discord_thread_id || '')}" placeholder="Paste the thread link, or leave empty to find it by name" style="width: 100%; margin-top: 4px;">
-                <div id="discord-thread-status" style="font-size: 11px; color: #949ba4; margin-top: 2px;"></div>
+                <div id="discord-thread-status" style="font-size: 13px; color: #b5bac1; margin-top: 2px;"></div>
               </div>
               <div>
-                <label style="font-size: 12px;">Level (1–20):</label><br>
+                <label style="font-size: 14px;">Level (1–20):</label><br>
                 <input type="number" id="editCharLevel" name="level" min="1" max="20" value="${charToEdit.level}" style="width: 100%; margin-top: 4px;">
               </div>
               <div>
-                <label style="font-size: 12px; cursor: pointer;">
+                <label style="font-size: 14px; cursor: pointer;">
                   <input type="checkbox" id="overrideLvlCheck" name="override_level" value="1" onchange="toggleLevelInput(this)"${charToEdit.level !== db.calculateLevelFromXp(charToEdit.xp) ? ' checked' : ''}>
                   <strong>Override auto level calculation</strong>
                 </label>
-                <div style="font-size: 11px; color: #949ba4; margin-top: 4px;">
+                <div style="font-size: 13px; color: #b5bac1; margin-top: 4px;">
                   Unchecked = level from XP (0–2 XP = 3, 3 XP = 4, then +1 level per 4 XP). Untick and save to go back to it.
                 </div>
               </div>
               <div>
-                <label style="font-size: 12px;">Status:</label><br>
+                <label style="font-size: 14px;">Status:</label><br>
                 <select name="status" id="char-status-select" style="width: 100%; margin-top: 4px;" required>
                   <option value="alive" ${charToEdit.status === 'alive' ? 'selected' : ''}>Alive</option>
                   <option value="dead" ${charToEdit.status === 'dead' ? 'selected' : ''}>Dead</option>
@@ -88,7 +88,7 @@ module.exports = function dmSettingsHtml(charToEdit) {
           </div>
 
           <div id="cause-of-death-box" style="display: ${charToEdit.status === 'dead' ? 'block' : 'none'}; background: #232428; border: 1px solid #f23f43; padding: 12px; border-radius: 6px; margin-bottom: 14px;">
-            <h4 style="margin: 0 0 8px 0; color: #f23f43; font-size: 13px;">Cause of Death / Demise Chronicle</h4>
+            <h4 style="margin: 0 0 8px 0; color: #ff9a9c; font-size: 14px;">Cause of Death / Demise Chronicle</h4>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
               <div>
                 <label for="death-adventure">Fateful Adventure:</label>
@@ -112,15 +112,15 @@ module.exports = function dmSettingsHtml(charToEdit) {
           </div>
 
           <div style="background: #232428; padding: 12px; border-radius: 6px; margin-bottom: 14px;">
-            <label style="font-weight: bold; color: #d4af37; font-size: 13px;">
+            <label style="font-weight: bold; color: #d4af37; font-size: 14px;">
               <input type="checkbox" id="edit-class-allocations">
               Redistribute multiclass levels
             </label>
-            <p style="color: #949ba4; font-size: 12px; margin: 6px 0;">
+            <p style="color: #b5bac1; font-size: 14px; margin: 6px 0;">
               Leave unchecked to assign level-ups automatically to the primary class. You can still remove secondary classes; their levels return to the primary class. When enabled, set secondary class levels; the primary class receives the remaining XP-derived levels.
             </p>
             <div id="secondary-class-allocations">
-              ${secondaryClassAllocationRows || '<p id="no-secondary-classes" style="color: #949ba4; font-size: 12px;">No secondary classes.</p>'}
+              ${secondaryClassAllocationRows || '<p id="no-secondary-classes" style="color: #b5bac1; font-size: 14px;">No secondary classes.</p>'}
             </div>
             <div style="display: flex; gap: 8px; margin-top: 10px;">
               <select id="add-secondary-class" aria-label="Choose a secondary class" style="flex: 1;">
@@ -133,19 +133,19 @@ module.exports = function dmSettingsHtml(charToEdit) {
           </div>
 
           <div style="background: #232428; padding: 12px; border-radius: 6px; margin-bottom: 14px;">
-            <label style="display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #d4af37; font-size: 13px;">
+            <label style="display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #d4af37; font-size: 14px;">
               <span>Completed Adventures Log</span>
-              <span id="selected-adventures-count" style="color: #949ba4; font-weight: normal;">Adventures: ${characterAdventureIds.length}</span>
+              <span id="selected-adventures-count" style="color: #b5bac1; font-weight: normal;">Adventures: ${characterAdventureIds.length}</span>
             </label>
-            ${availableAdventures.length === 0 ? '<p style="margin: 8px 0 0; color: #949ba4; font-size: 12px;">No completed adventures available.</p>' : `
+            ${availableAdventures.length === 0 ? '<p style="margin: 8px 0 0; color: #b5bac1; font-size: 14px;">No completed adventures available.</p>' : `
               <input type="text" id="adventure-search" placeholder="Filter by title, DM, or session ID..." style="width: 100%; margin-top: 8px;">
               <div id="adventures-list-container" style="max-height: 220px; overflow-y: auto; margin-top: 8px; padding: 8px; border: 1px solid #3b3e45; border-radius: 4px;">
                 ${availableAdventures.map(adventure => `
                   <div class="adventure-item" data-title="${escapeHtml(adventure.title.toLowerCase())}" data-dm="${escapeHtml((adventure.dm_name || '').toLowerCase())}" data-id="${adventure.id}" style="padding: 8px; border: 1px solid #3b3e45; border-radius: 4px; margin-bottom: 6px;">
-                    <label for="character_adventure_${adventure.id}" style="display: block; font-size: 13px; cursor: pointer;">
+                    <label for="character_adventure_${adventure.id}" style="display: block; font-size: 14px; cursor: pointer;">
                       <input class="adventure-checkbox" type="checkbox" name="adventure_ids" value="${adventure.id}" id="character_adventure_${adventure.id}" ${characterAdventureIds.includes(adventure.id) ? 'checked' : ''}>
                       <strong>${escapeHtml(adventure.title)}</strong>
-                      <span style="display: block; color: #949ba4; font-size: 11px; margin-left: 22px;">
+                      <span style="display: block; color: #b5bac1; font-size: 13px; margin-left: 22px;">
                         Session #${adventure.id} · DM: ${escapeHtml(adventure.dm_name || 'Unknown')} · +${adventure.xp_awarded} XP
                       </span>
                     </label>
@@ -154,9 +154,9 @@ module.exports = function dmSettingsHtml(charToEdit) {
               </div>
             `}
             <div id="selected-adventure-badges" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px;">
-              <span style="color: #949ba4; font-size: 12px;">Selected:</span>
+              <span style="color: #b5bac1; font-size: 14px;">Selected:</span>
             </div>
-            <small style="display: block; color: #949ba4; margin-top: 6px;">Selected adventures are linked to this character, and their XP rewards are synchronized when you save.</small>
+            <small style="display: block; color: #b5bac1; margin-top: 6px;">Selected adventures are linked to this character, and their XP rewards are synchronized when you save.</small>
           </div>
 
           <button type="submit" class="btn btn-green">Save DM settings</button>
@@ -303,7 +303,7 @@ module.exports = function dmSettingsHtml(charToEdit) {
               if (!allocationContainer.querySelector('.class-allocation-row')) {
                 const emptyMessage = document.createElement('p');
                 emptyMessage.id = 'no-secondary-classes';
-                emptyMessage.style.cssText = 'color: #949ba4; font-size: 12px;';
+                emptyMessage.style.cssText = 'color: #b5bac1; font-size: 14px;';
                 emptyMessage.textContent = 'No secondary classes.';
                 allocationContainer.appendChild(emptyMessage);
               }
@@ -353,13 +353,13 @@ module.exports = function dmSettingsHtml(charToEdit) {
 
             selectedBadges.replaceChildren();
             const label = document.createElement('span');
-            label.style.cssText = 'color: #949ba4; font-size: 12px;';
+            label.style.cssText = 'color: #b5bac1; font-size: 14px;';
             label.textContent = 'Selected:';
             selectedBadges.appendChild(label);
 
             if (selected.length === 0) {
               const empty = document.createElement('span');
-              empty.style.cssText = 'color: #949ba4; font-size: 12px; font-style: italic;';
+              empty.style.cssText = 'color: #b5bac1; font-size: 14px; font-style: italic;';
               empty.textContent = 'None';
               selectedBadges.appendChild(empty);
               return;

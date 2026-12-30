@@ -91,7 +91,7 @@ test('the tab, the adventure strip, the world-map marker and the routes', async 
   const id = upload(users.advDm, PNG, { adventureId: adventure, markerId: marker, name: 'Docks' });
   const page = (user, query) => renderAdminPage({ session: { user }, query });
   const tab = page(users.otherDm, { tab: 'battle-maps' });
-  assert.match(tab, /🗺 Owlbear Maps/);
+  assert.match(tab, /🗺 Owlbear maps/);
   assert.match(tab, /id="battle-map-upload-form"/);
   assert.match(tab, /Docks/);
   assert.match(tab, /📍 The Keep · 4\.7/);
