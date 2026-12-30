@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { db } = require('./helpers/tempDatabase');
 const { CATALOG_TEXT_FIXES, fixCatalogTexts } = require('../db/catalogTextFixes');
-const { checkDescriptions } = require('../scripts/check-catalog');
+const rules = require('../rules');
+const { checkDescriptions, completeTexts } = require('../scripts/check-catalog');
 
 const ACID = 'When you take the Attack action, you can replace one of your attacks with throwing this vial at a creature or object within 20 feet. The target must succeed on a Dexterity saving throw or take 2d6 Acid damage.';
 const REFUSAL = "I'm still learning and can't help with that. Do you need help with anything else?";
@@ -37,4 +38,16 @@ test('the check finds shared texts and chatbot replies, and the corrected texts 
   ]);
   assert.deepEqual(found.map(item => item.name).sort(), ['Acid (vial)', 'Caltrops', 'Rod']);
   assert.deepEqual(checkDescriptions(CATALOG_TEXT_FIXES), []);
+});
+
+const hasItems = Boolean(rules.matchMagicItem('Dagger of Venom'));
+test('magic items cut to their first paragraph get the whole rules text; other texts stay', { skip: !hasItems && 'rules/content/magic_items.md is not here' }, () => {
+  const full = rules.matchMagicItem('Dagger of Venom').item.description.trim();
+  addCatalog('Dagger of Venom', full.split(/\n\s*\n/)[0]);
+  addCatalog('Dragon Slayer', "A DM's own words.");
+  assert.match(checkDescriptions([{ name: 'Dagger of Venom', description: full.split(/\n\s*\n/)[0] }])[0].reason, /cut short/);
+  assert.deepEqual(completeTexts(db), ['Dagger of Venom']);
+  assert.equal(textOf('catalog', 'Dagger of Venom'), full);
+  assert.equal(textOf('catalog', 'Dragon Slayer'), "A DM's own words.");
+  assert.deepEqual(completeTexts(db), []);
 });
