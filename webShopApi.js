@@ -441,7 +441,18 @@ router.get('/characters/:id/familiar', (req, res) => {
   }
 });
 
-// { action: 'summon' | 'update' | 'dismiss' | 'recall' | 'release' | 'damage' | 'heal' | 'tempHp' | 'setHp' | 'grant' | 'anyForm', ... }
+// Where a DM's custom familiar can start: the monster names, or ?from=<name>, a draft.
+router.get('/characters/:id/familiar/draft', (req, res) => {
+  const user = getSessionApiUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    return res.json(db.getFamiliarDraft({ id: req.params.id, user, from: req.query.from }));
+  } catch (error) {
+    return res.status(magicItemErrorStatus(error.message)).json({ error: error.message });
+  }
+});
+
+// { action: 'summon' | 'update' | 'dismiss' | 'recall' | 'release' | 'damage' | 'heal' | 'tempHp' | 'setHp' | 'grant' | 'anyForm' | 'setCustom' | 'removeCustom', ... }
 router.post('/characters/:id/familiar', (req, res) => {
   const user = getSessionApiUser(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });

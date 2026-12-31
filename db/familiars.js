@@ -11,6 +11,9 @@
 // Casting Find Familiar (action 'summon') doesn't spend a spell slot here:
 // the hour-long ritual or the free cast is the player's to note.
 //
+// An admin may write a statblock for one character's familiar
+// (custom_statblock): it joins their forms, whatever the rules allow.
+//
 // A pet (kind 'pet') is a companion for show, given by an admin: a name, what
 // creature it is (form, free text: "Ostrich") and a description (options).
 // No stat block, no HP, never in a fight. One per character, beside a familiar.
@@ -27,7 +30,7 @@ const STATUSES = ['active', 'dismissed', 'gone'];
 // What the DM of an adventure the character is in may do from the table.
 const DM_ACTIONS = ['damage', 'heal', 'tempHp', 'setHp', 'dismiss', 'recall'];
 const OWNER_ACTIONS = ['summon', 'update', 'dismiss', 'recall', 'release', 'damage', 'heal', 'tempHp', 'setHp'];
-const ADMIN_ACTIONS = ['grant', 'anyForm', 'setPet', 'removePet'];
+const ADMIN_ACTIONS = ['grant', 'anyForm', 'setCustom', 'removeCustom', 'setPet', 'removePet'];
 const PET = 'pet';
 const MAX_PET_TEXT = 500;
 
@@ -65,6 +68,24 @@ function ensureRow(characterId) {
   return companionRow(characterId);
 }
 
+// The DM's own statblock on this row: { monster, draft, basedOn, canAttack }, or null.
+function customOf(row) {
+  if (!row || !row.custom_statblock) return null;
+  try {
+    const { draft, basedOn = null, canAttack = false } = JSON.parse(row.custom_statblock);
+    return { monster: rules.customMonsterFromDraft(draft, { basedOn }), draft, basedOn, canAttack: Boolean(canAttack) };
+  } catch {
+    return null;
+  }
+}
+
+// What a companion row is called: its name, or its form's.
+function companionName(row) {
+  if (row.name || row.form !== rules.CUSTOM_FORM) return row.name || row.form;
+  const custom = customOf(row);
+  return custom ? custom.monster.name : 'Custom familiar';
+}
+
 // Everything about the character's familiar. null when they can't have one.
 // character: a characters row; sheetData: its parsed sheet.
 function familiarState(character, sheetData = readSheet(character.sheet_data)) {
@@ -72,14 +93,19 @@ function familiarState(character, sheetData = readSheet(character.sheet_data)) {
   const status = rules.familiarRules({ classes: classesOf(character), species: character.race, sheetData }, { dmGranted: Boolean(row && row.dm_granted) });
   if (!status) return null;
   const options = rules.cleanFamiliarOptions(readOptions(row && row.options), status);
-  const form = row && row.form ? row.form : null;
-  const block = form ? rules.familiarBlock(form, status, { name: row.name, creatureType: row.creature_type, options }) : null;
+  const custom = customOf(row);
+  // formKey: what is stored (a catalog name, or 'custom'); form: what it is called.
+  const formKey = row && row.form ? row.form : null;
+  const block = formKey ? rules.familiarBlock(formKey, status, { name: row.name, creatureType: row.creature_type, options, custom }) : null;
+  const form = formKey === rules.CUSTOM_FORM ? (custom ? custom.monster.name : 'Custom familiar') : formKey;
   const hpMax = block ? block.hpMax : null;
   const hpCurrent = block ? Math.min(hpMax, Number.isInteger(row.hp_current) ? row.hp_current : hpMax) : null;
   return {
     id: row ? row.id : null,
     rules: status,
     form,
+    formKey,
+    custom,
     name: (row && row.name) || form,
     creatureType: block ? block.creatureType : (row && row.creature_type) || null,
     options,
@@ -134,9 +160,11 @@ function view(character, user) {
     available: true,
     pet,
     ...state,
+    // The draft is for the DM's editor only.
+    custom: state.custom ? { name: state.custom.monster.name, basedOn: state.custom.basedOn, canAttack: state.custom.canAttack, ...(isAdmin ? { draft: state.custom.draft } : {}) } : null,
     canGrant: isAdmin,
     canEdit: isAdmin || character.player_id === Number(user && user.id),
-    forms: rules.familiarForms(state.rules, { anyForm: state.anyForm }),
+    forms: rules.familiarForms(state.rules, { anyForm: state.anyForm, custom: state.custom }),
     types: rules.familiarTypes(state.rules),
     steedTypes: rules.FAMILIAR_TYPES,
     elementalTypes: state.rules.elemental ? rules.ELEMENTAL_TYPES : [],
@@ -150,6 +178,20 @@ function getCharacterFamiliar({ id, user }) {
   const own = character.player_id === Number(user && user.id);
   if (!own && !(user && user.role === 'admin') && !isAdventureDm(character, user)) throw new Error('Forbidden.');
   return view(character, user);
+}
+
+// Where a custom statblock can start (admins): { monsters: [names] }, or with
+// from (a catalog name) { draft, basedOn }.
+function getFamiliarDraft({ id, user, from }) {
+  loadCharacter(id);
+  if (!user || user.role !== 'admin') throw new Error('Forbidden.');
+  const usable = monster => !monster.summon && Number.isInteger(monster.hitPoints);
+  const name = String(from || '').trim();
+  if (!name) return { monsters: rules.listMonsters().filter(usable).map(monster => monster.name) };
+  const monster = rules.getMonster(name);
+  if (!monster) throw new Error(`There is no monster called "${name}" in the catalog.`);
+  if (!usable(monster)) throw new Error(`${monster.name} is a summoned creature; its numbers depend on the spell.`);
+  return { draft: rules.draftFromMonster(monster), basedOn: monster.name };
 }
 
 function cleanName(value) {
@@ -192,7 +234,8 @@ function update(rowId, fields) {
 //     form, or the same one back at full HP); update { name, options };
 //   dismiss / recall (the pocket dimension), release (dismissed forever);
 //   damage / heal / tempHp / setHp { amount };
-//   grant { on }, anyForm { on }: admins only.
+//   grant { on }, anyForm { on }, setCustom { draft, basedOn, canAttack },
+//     removeCustom: admins only.
 // Returns { familiar: view, events: [...] }.
 function changeCharacterFamiliar({ id, user, change = {} }) {
   return db.transaction(() => {
@@ -232,26 +275,44 @@ function changeCharacterFamiliar({ id, user, change = {} }) {
     const state = familiarState(character, sheetData);
     if (!state) throw new Error(`${character.name} has no way to cast Find Familiar or Find Steed.`);
 
-    if (action === 'summon') {
-      const form = String(change.form || state.form || (state.rules.steedOnly ? rules.STEED_FORM : '')).trim();
+    if (action === 'setCustom') {
+      const based = change.basedOn && rules.getMonster(change.basedOn);
+      const basedOn = based ? based.name : null;
+      const monster = rules.customMonsterFromDraft(change.draft && typeof change.draft === 'object' ? change.draft : {}, { basedOn });
+      const fields = { custom_statblock: JSON.stringify({ draft: rules.draftFromMonster(monster), basedOn, canAttack: Boolean(change.canAttack) }) };
+      // One already in this form follows: unhurt, it gets the new HP.
+      if (state.formKey === rules.CUSTOM_FORM && state.hp) {
+        fields.creature_type = monster.typeText;
+        fields.hp_current = state.hp.current === state.hp.max ? null : Math.min(state.hp.current, monster.hitPoints + state.rules.bonusHp);
+      }
+      update(row.id, fields);
+      events.push('customSet');
+    } else if (action === 'removeCustom') {
+      update(row.id, { custom_statblock: null, ...(state.formKey === rules.CUSTOM_FORM ? { form: null, creature_type: null, hp_current: null, hp_temp: 0, status: 'gone' } : {}) });
+      events.push('customRemoved');
+    } else if (action === 'summon') {
+      const form = String(change.form || state.formKey || (state.rules.steedOnly ? rules.STEED_FORM : '')).trim();
       const steed = rules.isSteed(form);
+      const custom = form === rules.CUSTOM_FORM;
       if (!form) throw new Error('Choose a form for the familiar.');
-      const problem = rules.familiarFormProblem(form, state.rules, { anyForm: state.anyForm });
+      const problem = rules.familiarFormProblem(form, state.rules, { anyForm: state.anyForm, custom: state.custom });
       if (problem) throw new Error(problem);
-      const creatureType = steed ? String(change.creatureType || state.creatureType || 'Celestial') : state.rules.wildCompanionOnly ? 'Fey' : String(change.creatureType || state.creatureType || 'Fey');
       const types = rules.familiarTypes(state.rules, form);
-      if (!types.includes(creatureType)) throw new Error(`A ${steed ? 'steed' : 'familiar'} is a ${types.join(', ').replace(/, ([^,]*)$/, ' or $1')}.`);
+      // A custom familiar's own type (a Dragon) is no choice for the next form.
+      const current = types.includes(state.creatureType) ? state.creatureType : null;
+      const creatureType = steed ? String(change.creatureType || current || 'Celestial') : state.rules.wildCompanionOnly ? 'Fey' : String(change.creatureType || current || 'Fey');
+      if (!custom && !types.includes(creatureType)) throw new Error(`A ${steed ? 'steed' : 'familiar'} is a ${types.join(', ').replace(/, ([^,]*)$/, ' or $1')}.`);
       const options = rules.cleanFamiliarOptions({ ...state.options, ...(change.options || {}) }, state.rules);
       if (steed && change.options && change.options.steedLevel && !rules.cleanSteedLevel(change.options.steedLevel, state.rules.steed)) {
         throw new Error(`Cast Find Steed at level ${rules.MIN_STEED_LEVEL}${state.rules.steed && state.rules.steed.maxLevel > rules.MIN_STEED_LEVEL ? `–${state.rules.steed.maxLevel}` : ''}.`);
       }
       const name = change.name === undefined ? row.name : cleanName(change.name);
-      const block = rules.familiarBlock(form, state.rules, { name, creatureType, options });
+      const block = rules.familiarBlock(form, state.rules, { name, creatureType, options, custom: state.custom });
       update(row.id, {
-        form: block.form, name, creature_type: block.creatureType, options: JSON.stringify(options),
+        form: custom ? form : block.form, name, creature_type: block.creatureType, options: JSON.stringify(options),
         hp_current: block.hpMax, hp_temp: 0, status: 'active'
       });
-      events.push(state.status === 'active' && state.form !== block.form ? 'reshaped' : 'summoned');
+      events.push(state.status === 'active' && state.formKey !== (custom ? form : block.form) ? 'reshaped' : 'summoned');
     } else if (action === 'update') {
       const fields = {};
       if (change.name !== undefined) fields.name = cleanName(change.name);
@@ -316,6 +377,8 @@ function familiarForCombat(companionId) {
 }
 
 module.exports = {
+  companionName,
+  getFamiliarDraft,
   petOf,
   familiarState,
   activeFamiliar,

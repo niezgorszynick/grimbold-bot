@@ -359,6 +359,7 @@ module.exports = function renderCharacterSheetTab(ctx) {
                 <h4><span data-familiar-heading>Familiar</span></h4>
                 <div id="cs_familiar_body" aria-live="polite"></div>
               </section>
+              ${isAdmin ? '<script src="/admin/assets/statblock-editor.js" defer></script>' : ''}
               <script src="/admin/assets/character-familiar.js" defer></script>
               <section class="sheet-card sheet-attacks-card" data-collapse="attacks">
                 <h4>Weapons &amp; Attacks</h4>

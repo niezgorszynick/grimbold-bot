@@ -13,7 +13,7 @@
 const { db } = require('./connection');
 const rules = require('../rules');
 const { npcCondition, canSeeNpc } = require('./npcs');
-const { familiarForCombat, changeFamiliarHpById } = require('./familiars');
+const { familiarForCombat, changeFamiliarHpById, companionName } = require('./familiars');
 
 // db/activeAdventures.js uses this module for the table; required late.
 const adventures = () => require('./activeAdventures');
@@ -486,9 +486,9 @@ function recordFamiliarInitiative(companionId, characterId, total) {
 // The familiars (here, not dismissed) of these characters: [{ companionId, characterId, name }].
 function activeFamiliarsOf(characterIds) {
   if (!characterIds.length) return [];
-  return db.prepare(`SELECT id, character_id, name, form FROM companions WHERE kind = 'familiar' AND status = 'active' AND form IS NOT NULL
+  return db.prepare(`SELECT id, character_id, name, form, custom_statblock FROM companions WHERE kind = 'familiar' AND status = 'active' AND form IS NOT NULL
     AND character_id IN (${characterIds.map(() => '?').join(',')})`).all(...characterIds)
-    .map(row => ({ companionId: row.id, characterId: row.character_id, name: row.name || row.form, form: row.form }));
+    .map(row => ({ companionId: row.id, characterId: row.character_id, name: companionName(row), form: row.form }));
 }
 
 // The DM adds a party member's familiar to the fight: { characterId }.

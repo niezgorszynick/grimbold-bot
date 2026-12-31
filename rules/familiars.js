@@ -8,7 +8,9 @@
 // The DM may also grant one to anyone (db/familiars.js keeps that).
 //
 // Forms: a CR 0 Beast from the monster catalog; Pact of the Chain adds the
-// special forms (CHAIN_FORMS). The DM may allow any catalog statblock.
+// special forms (CHAIN_FORMS). The DM may allow any catalog statblock, or
+// write one for this character (CUSTOM_FORM, kept by db/familiars.js): it keeps
+// the creature type the DM wrote, and attacks if the DM ticked that.
 // The familiar is a Celestial, Fey or Fiend instead of a Beast (a Druid's
 // Wild Companion is Fey) and can't attack, except with Pact of the Chain
 // (its Reaction, when the warlock gives up an attack).
@@ -36,6 +38,7 @@ const { getSpellSlots } = require('./spellcasting');
 const { STEED_FORM, FIND_STEED, isSteed, steedRules, cleanSteedLevel, steedBlock } = require('./steed');
 const { collectCharacterFeats, featName } = require('./feats');
 const { proficiencyBonus, abilityModifier } = require('./util');
+const { creatureRollOptions } = require('./encounters');
 
 const FAMILIAR_TYPES = ['Celestial', 'Fey', 'Fiend'];
 // The forms the spell names; any other CR 0 Beast works too.
@@ -47,6 +50,8 @@ const ELEMENTAL_TYPES = ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'];
 const OTHERWORLDLY_TYPES = ['Necrotic', 'Poison', 'Psychic', 'Radiant', 'Thunder'];
 const CHAIN_MASTER_MOVES = ['fly', 'swim'];
 const FIND_FAMILIAR = 'Find Familiar';
+// The form of a familiar with the DM's own statblock.
+const CUSTOM_FORM = 'custom';
 
 const spellName = entry => (typeof entry === 'string' ? entry : entry && entry.name);
 
@@ -138,7 +143,9 @@ function getSpellSourcesSafe(character) {
 }
 
 // Why this statblock can't be the familiar's form, or null if it can.
-function familiarFormProblem(name, status, { anyForm = false } = {}) {
+// custom: the DM's statblock for this character: { monster, canAttack } or null.
+function familiarFormProblem(name, status, { anyForm = false, custom = null } = {}) {
+  if (name === CUSTOM_FORM) return custom ? null : 'The DM has not made a custom statblock for this familiar.';
   if (isSteed(name)) return anyForm || status.steed ? null : `${STEED_FORM} needs the Find Steed spell.`;
   const monster = getMonster(name);
   if (!monster) return `There is no "${name}" in the monster list.`;
@@ -153,9 +160,23 @@ function familiarFormProblem(name, status, { anyForm = false } = {}) {
   return null;
 }
 
+const customRow = monster => ({ name: CUSTOM_FORM, label: monster.name, crText: monster.crText, type: monster.typeText, size: monster.size });
+
+// A homebrew attack's first damage dice, shown on the card next to "to hit"
+// (the roll itself is read from the text: rules/encounters.js).
+function withAttackDamage(monster) {
+  const rolls = creatureRollOptions(monster);
+  const filled = section => monster[section].map((entry, index) => {
+    const roll = entry.attack && !entry.attack.damage ? rolls.get(`${section}:${index}:damage:0`) : null;
+    return roll ? { ...entry, attack: { ...entry.attack, damage: { formula: roll.formula, type: (roll.label.match(/\((\w+)\)$/) || [])[1] || '', others: [] } } } : entry;
+  });
+  return { ...monster, actions: filled('actions'), bonusActions: filled('bonusActions'), reactions: filled('reactions') };
+}
+
 // The forms to choose from: the named ones first, then other CR 0 Beasts,
 // then the Pact of the Chain forms; with anyForm, every catalog statblock.
-function familiarForms(status, { anyForm = false } = {}) {
+function familiarForms(status, { anyForm = false, custom = null } = {}) {
+  if (custom) return [{ ...customRow(custom.monster), group: 'Made by the DM', custom: true }, ...familiarForms(status, { anyForm })];
   const row = (monster, group) => ({ name: monster.name, crText: monster.crText, type: monster.type, size: monster.size, group });
   const all = listMonsters().filter(monster => !isSteed(monster.name));
   const steed = status.steed || anyForm
@@ -209,16 +230,18 @@ const listText = (...parts) => parts.filter(Boolean).join('; ');
 
 // The familiar's stat block: the form's, as a Celestial, Fey or Fiend, with
 // the extra Hit Points, resistances, speed and features from the character.
-// familiar: { name, creatureType, options }. null if the form is missing.
+// familiar: { name, creatureType, options, custom }. null if the form is missing.
 function familiarBlock(formName, status, familiar = {}) {
   if (isSteed(formName)) return steedBlock(status, familiar);
-  const monster = getMonster(formName);
+  const custom = formName === CUSTOM_FORM ? familiar.custom || null : null;
+  const monster = custom ? withAttackDamage(custom.monster) : getMonster(formName);
   if (!monster) return null;
   // Wild Companion's familiar is always Fey.
   // A Necromancer's Skeleton or Zombie stays Undead.
-  const creatureType = status && status.undeadFamiliar && UNDEAD_FORMS.includes(monster.name) ? 'Undead'
+  const creatureType = custom ? monster.typeText : status && status.undeadFamiliar && UNDEAD_FORMS.includes(monster.name) ? 'Undead'
     : familiarTypes(status).includes(familiar.creatureType) ? familiar.creatureType : 'Fey';
-  const canAttack = Boolean(status && (status.chain || status.undeadFamiliar));
+  const byReaction = Boolean(status && (status.chain || status.undeadFamiliar));
+  const canAttack = byReaction || Boolean(custom && custom.canAttack);
   const options = cleanFamiliarOptions(familiar.options, status);
   const pb = status ? status.proficiencyBonus : 2;
   const baseHp = Number.isInteger(monster.hitPoints) ? monster.hitPoints : 1;
@@ -262,7 +285,7 @@ function familiarBlock(formName, status, familiar = {}) {
     traits.push(feature('Helpful Friend (Familiar Friend)', `While it is within 5 ft. of you, you have Advantage on ability checks using a skill you are proficient in, ${pb} times per Long Rest.`));
   }
   const necro = status && status.undeadFamiliar;
-  if (necro && creatureType === 'Undead') {
+  if (necro && (custom ? monster.type : creatureType) === 'Undead') {
     const extra = Math.max(1, necro.intMod);
     traits.push(feature('Undead Vitality (Necromancer)', `When you cast a Necromancy spell with a spell slot and can see it within 60 ft., it can regain HP equal to the slot's level + ${necro.level}.`));
     if (necro.level >= 6) traits.push(feature('Withering Strike (Necromancer)', `While you hold your spellbook and it is within 60 ft. of you, its attack hits deal an extra ${extra} Necrotic damage.`));
@@ -271,7 +294,7 @@ function familiarBlock(formName, status, familiar = {}) {
   }
   traits.push(feature('Familiar', listText(
     'It acts on its own turn with its own Initiative and obeys your commands',
-    canAttack ? 'it can\'t attack, except that when you take the Attack action you can give up one of your attacks for it to make one with its Reaction' : 'it can\'t attack, but it can take other actions',
+    custom && custom.canAttack ? 'it can attack on its turn (allowed by the DM)' : byReaction ? 'it can\'t attack, except that when you take the Attack action you can give up one of your attacks for it to make one with its Reaction' : 'it can\'t attack, but it can take other actions',
     'telepathy within 100 ft.; a Bonus Action lets you see and hear through it until the start of your next turn',
     'it can deliver your touch spells with its Reaction'
   ) + '.'));
@@ -313,6 +336,7 @@ function familiarBlock(formName, status, familiar = {}) {
 }
 
 module.exports = {
+  CUSTOM_FORM,
   FAMILIAR_TYPES,
   NAMED_FORMS,
   CHAIN_FORMS,

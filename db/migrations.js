@@ -1920,6 +1920,15 @@ const MIGRATIONS = [
       `);
       require('./catalogCategories').tidyCategories(db);
     }
+  },
+  {
+    // A DM's own statblock for a character's familiar (db/familiars.js), as
+    // JSON { draft, basedOn, canAttack }; form 'custom' uses it.
+    version: 76,
+    up(db) {
+      const columns = new Set(db.prepare('PRAGMA table_info(companions)').all().map(column => column.name));
+      if (!columns.has('custom_statblock')) db.exec('ALTER TABLE companions ADD COLUMN custom_statblock TEXT');
+    }
   }
 ];
 

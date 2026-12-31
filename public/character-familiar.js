@@ -3,7 +3,8 @@
 // (form, name, Celestial / Fey / Fiend, feat choices), its own Hit Points,
 // dismiss / recall / release, and its stat block, whose numbers roll
 // (public/dice.js; ids "familiar:..."). Its initiative goes to its own row in
-// a running fight. Admins can grant a familiar and allow any statblock.
+// a running fight. Admins can grant a familiar, allow any statblock, and write
+// one for this character (public/statblock-editor.js).
 
 (function () {
   const root = document.getElementById('cs_familiar');
@@ -47,7 +48,7 @@
   }
 
   // What brings the companion back: the steed's spell or the familiar's.
-  const spellName = () => (view && (view.isSteed || (view.rules && view.rules.steedOnly && !view.anyForm)) ? 'Find Steed' : 'Find Familiar');
+  const spellName = () => (view && (view.isSteed || (view.rules && view.rules.steedOnly && !view.anyForm && !view.custom)) ? 'Find Steed' : 'Find Familiar');
   const noun = () => (spellName() === 'Find Steed' ? 'steed' : 'familiar');
 
   const EVENTS = {
@@ -57,6 +58,8 @@
     recalled: name => name + ' is back.',
     released: name => name + ' is gone for good (until you cast ' + spellName() + ' again).',
     vanished: name => name + ' drops to 0 HP and disappears.',
+    customSet: () => view.custom.name + ' saved: it is in the list of forms under "Made by the DM".',
+    customRemoved: () => 'Custom statblock removed.',
     petSet: () => 'Pet saved.',
     petRemoved: () => 'Pet removed.'
   };
@@ -149,7 +152,7 @@
     view.forms.forEach(form => { (groups[form.group] = groups[form.group] || []).push(form); });
     Object.entries(groups).forEach(([group, forms]) => {
       const optgroup = el('optgroup', { label: group });
-      forms.forEach(form => optgroup.append(el('option', { value: form.name, text: form.name + ' · ' + form.size + (form.type !== 'Beast' ? ' ' + form.type : '') + (form.steed ? '' : ' · CR ' + form.crText), selected: form.name === view.form ? true : null })));
+      forms.forEach(form => optgroup.append(el('option', { value: form.name, text: (form.label || form.name) + ' · ' + form.size + (form.type !== 'Beast' ? ' ' + form.type : '') + (form.steed ? '' : ' · CR ' + form.crText), selected: form.name === view.formKey ? true : null })));
       formSelect.append(optgroup);
     });
     const name = el('input', { type: 'text', maxlength: '60', placeholder: 'Name (optional)', value: view.name && view.name !== view.form ? view.name : '', 'aria-label': 'Familiar name' });
@@ -161,6 +164,7 @@
     const level = select(levels.map(n => ({ value: String(n), text: 'Level ' + n + ' · AC ' + (10 + n) + ', ' + (5 + 10 * n) + ' HP' + (n >= 4 ? ', flies' : '') })),
       String((view.isSteed && view.block.steedLevel) || 2), 'Find Steed spell level');
     const isSteed = () => view.forms.some(form => form.steed && form.name === formSelect.value);
+    const isCustom = () => view.forms.some(form => form.custom && form.name === formSelect.value);
     const extra = [];
     const options = {};
     if (view.elementalTypes.length) {
@@ -203,6 +207,7 @@
       const current = type ? type.value : view.creatureType;
       type = select(types, types.includes(current) ? current : on ? 'Celestial' : 'Fey', 'Creature type');
       typeSpot.replaceChildren(type);
+      type.hidden = isCustom(); // the DM wrote what it is
       level.hidden = !on;
       extra.forEach(node => { node.hidden = on; });
       cast.textContent = on ? '✨ Cast Find Steed' : '✨ Cast Find Familiar';
@@ -242,6 +247,72 @@
     ]);
   }
 
+  // The DM's own statblock for this character's familiar: blank, a copy of a
+  // catalog monster, or the one it already has.
+  let startingCustom = false;
+  let monsterNames = [];
+  function editCustom(draft, basedOn, canAttack) {
+    window.StatblockEditor.open({
+      title: view.custom ? 'Edit custom familiar' : 'New custom familiar',
+      hint: (basedOn ? 'A copy of ' + basedOn + ': the catalog keeps the original. ' : '') + 'For this character only. It keeps the type you write, and what their feats give a familiar is added on top. If it is out now, it follows your changes.',
+      saveText: 'Save statblock',
+      legendary: false,
+      canAttack: Boolean(canAttack),
+      draft,
+      onSave: (values, extra) => request('POST', { action: 'setCustom', draft: values, basedOn, canAttack: extra.canAttack }),
+      onSaved: result => {
+        view = result.familiar;
+        startingCustom = false;
+        message = EVENTS.customSet();
+        isError = false;
+        render();
+      }
+    });
+  }
+  async function draftRequest(from) {
+    const response = await fetch('/api/characters/' + characterId + '/familiar/draft' + (from ? '?from=' + encodeURIComponent(from) : ''));
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Something went wrong.');
+    return result;
+  }
+  const failed = error => { message = error.message; isError = true; render(); };
+  function customTools() {
+    if (view.custom) {
+      return el('span', { className: 'small' }, [
+        'DM: custom statblock ', el('strong', { text: view.custom.name }), ' ',
+        el('button', { type: 'button', className: 'link-button small', text: 'Edit', onclick: () => editCustom(view.custom.draft, view.custom.basedOn, view.custom.canAttack) }), ' ',
+        el('button', { type: 'button', className: 'link-button small', text: 'Remove', onclick: () => {
+          const out = view.formKey === 'custom' && view.status !== 'gone';
+          if (window.confirm('Remove the custom statblock ' + view.custom.name + '?' + (out ? ' The familiar using it is gone with it.' : ''))) act({ action: 'removeCustom' });
+        } })
+      ]);
+    }
+    if (!startingCustom) {
+      return el('span', {}, el('button', { type: 'button', className: 'btn btn-small', text: '+ Custom statblock', onclick: async () => {
+        try {
+          if (!monsterNames.length) monsterNames = (await draftRequest()).monsters;
+          startingCustom = true;
+          message = '';
+          render();
+        } catch (error) { failed(error); }
+      } }));
+    }
+    const from = el('input', { type: 'text', list: 'familiar-monsters', maxlength: '100', placeholder: 'Monster to copy', 'aria-label': 'Monster to copy', value: monsterNames.includes(view.formKey) ? view.formKey : '' });
+    return el('div', { className: 'familiar-cast-row' }, [
+      from,
+      el('datalist', { id: 'familiar-monsters' }, monsterNames.map(name => el('option', { value: name }))),
+      el('button', { type: 'button', className: 'btn btn-small btn-green', text: 'Copy and change', onclick: async () => {
+        if (!from.value.trim()) { failed(new Error('Type the monster to copy first, or start blank.')); return; }
+        try {
+          const start = await draftRequest(from.value.trim());
+          editCustom(start.draft, start.basedOn, false);
+        } catch (error) { failed(error); }
+      } }),
+      el('button', { type: 'button', className: 'btn btn-small', text: 'Start blank', onclick: () => editCustom({}, null, false) }),
+      el('button', { type: 'button', className: 'link-button small', text: 'Cancel', onclick: () => { startingCustom = false; render(); } })
+    ]);
+  }
+
   function adminTools() {
     if (!view.canGrant) return null;
     const grant = el('input', { type: 'checkbox', checked: view.dmGranted ? true : null });
@@ -251,6 +322,7 @@
       const any = el('input', { type: 'checkbox', checked: view.anyForm ? true : null });
       any.addEventListener('change', () => act({ action: 'anyForm', on: any.checked }, any.checked ? 'Any statblock allowed.' : 'Forms by the rules again.'));
       tools.push(el('label', { className: 'small' }, [any, ' DM: allow any statblock as its form']));
+      tools.push(customTools());
     }
     return el('div', { className: 'familiar-admin muted' }, tools);
   }

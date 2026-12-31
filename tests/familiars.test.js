@@ -155,6 +155,65 @@ test('the familiar on the sheet: summon, HP, dismiss, dice, and the fight', () =
   assert.equal(view.canGrant, false);
 });
 
+test("a DM's custom statblock: made for one character, used like any form", () => {
+  const playerId = createPlayer();
+  const user = { id: playerId, role: 'player' };
+  const admin = { id: createPlayer('admin'), role: 'admin' };
+  const wizard = addCharacter(playerId, 'Ilse', 'Fighter', 4, { originFeats: ['Familiar Friend'] });
+  const change = (who, body) => db.changeCharacterFamiliar({ id: wizard, user: who, change: body });
+  change(admin, { action: 'grant', on: true });
+  assert.throws(() => change(user, { action: 'setCustom', draft: { name: 'Mine', hitPoints: 99 } }), /Forbidden/);
+  assert.throws(() => db.getFamiliarDraft({ id: wizard, user, from: 'Imp' }), /Forbidden/);
+  assert.throws(() => change(user, { action: 'summon', form: 'custom' }), /has not made a custom statblock/);
+  assert.throws(() => change(admin, { action: 'setCustom', draft: { name: 'No HP' } }), /its HP/);
+  assert.ok(db.getFamiliarDraft({ id: wizard, user: admin }).monsters.includes('Imp'));
+
+  const start = db.getFamiliarDraft({ id: wizard, user: admin, from: 'Imp' });
+  assert.equal(start.basedOn, 'Imp');
+  const draft = { ...start.draft, name: 'Clockwork Moth', type: 'Construct', hitPoints: 10,
+    actions: 'Shears. Melee Attack Roll: +5, reach 5 ft. Hit: 7 (1d8 + 3) Slashing damage.' };
+  let view = change(admin, { action: 'setCustom', draft, basedOn: 'Imp' }).familiar;
+  assert.equal(view.custom.draft.name, 'Clockwork Moth');
+  view = db.getCharacterFamiliar({ id: wizard, user });
+  assert.equal(view.custom.draft, undefined, 'the player gets no draft');
+  assert.deepEqual([view.forms[0].name, view.forms[0].label, view.forms[0].group], ['custom', 'Clockwork Moth', 'Made by the DM']);
+
+  view = change(user, { action: 'summon', form: 'custom' }).familiar;
+  assert.deepEqual([view.form, view.name, view.creatureType], ['Clockwork Moth', 'Clockwork Moth', 'Construct']);
+  assert.equal(view.hp.max, 10 + 8, 'Familiar Friend adds 2 per level');
+  assert.equal(view.block.canAttack, false);
+  const roll = id => db.rollForCharacter({ characterId: wizard, user, request: { roll: id } });
+  assert.throws(() => roll('familiar:actions:0:hit'), /not on this character sheet/);
+
+  // Changed while it is out: the unhurt one gets the new HP, and may attack.
+  view = change(admin, { action: 'setCustom', draft: { ...draft, hitPoints: 20 }, basedOn: 'Imp', canAttack: true }).familiar;
+  assert.deepEqual(view.hp, { current: 28, max: 28, temp: 0 });
+  assert.deepEqual([view.block.actions[0].attack.damage.formula, view.block.actions[0].attack.damage.type], ['1d8+3', 'Slashing']);
+  assert.ok(roll('familiar:actions:0:hit') && roll('familiar:actions:0:damage:0'));
+  change(user, { action: 'damage', amount: 5 });
+  assert.equal(change(admin, { action: 'setCustom', draft, canAttack: true }).familiar.hp.current, 18, 'a hurt one keeps its HP, up to the new maximum');
+
+  // In a fight by the statblock's name; dismissed and recalled as it was.
+  const { adventure } = db.createAdventureFromThread({ threadId: 'moth-thread', title: 'Moths', ownerDiscordId: null });
+  const asDm = { adventureId: adventure.id, user: admin };
+  db.setPartyMember({ ...asDm, characterId: wizard, inParty: true });
+  const encounterId = db.createEncounter({ ...asDm, name: 'Attic' }).encounters.list[0].id;
+  db.addEncounterFamiliar({ ...asDm, encounterId, characterId: wizard });
+  const table = db.runEncounter({ ...asDm, encounterId });
+  const moth = table.encounters.list[0].combatants[0];
+  assert.equal(moth.label, 'Clockwork Moth');
+  assert.ok(table.encounters.statblocks[moth.monster]);
+  assert.equal(table.party[0].familiar.form, 'Clockwork Moth');
+  change(user, { action: 'dismiss' });
+  assert.equal(change(user, { action: 'recall' }).familiar.formKey, 'custom');
+
+  // Another form after it takes a familiar's type again; removing it while out sends it away.
+  assert.equal(change(user, { action: 'summon', form: 'Practice Owlet' }).familiar.creatureType, 'Fey');
+  change(user, { action: 'summon', form: 'custom' });
+  view = change(admin, { action: 'removeCustom' }).familiar;
+  assert.deepEqual([view.status, view.form, view.custom, view.missing], ['gone', null, null, false]);
+});
+
 test('a Wild Companion familiar leaves at a Long Rest', () => {
   const playerId = createPlayer();
   const druid = addCharacter(playerId, 'Moss', 'Druid', 2);
