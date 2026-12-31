@@ -436,7 +436,7 @@
           : button('Start ' + effect.name, () => send('startEffect', { effect: effect.key }), 'btn btn-small', {
             disabled: left === 0 ? true : null, title: effect.text + ' Spends one use; ends with End, a rest or 0 HP.'
           })]));
-      // Second Wind heals; a plain tick spends a use without healing (Tactical Mind).
+      // Second Wind heals; Tactical Mind is a roll below, and a plain tick spends its use.
       const secondWind = resource.key === 'secondWind'
         ? el('p', { className: 'small vitals-effect' }, [button('Heal (Second Wind)', () => send('secondWind'), 'btn btn-small', {
           disabled: left === 0 || vitals.hpCurrent === 0 ? true : null, title: resource.text + ' Spends one use.'

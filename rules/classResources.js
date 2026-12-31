@@ -150,8 +150,10 @@ const RESOURCES = [
   { key: 'cosmicOmen', name: 'Cosmic Omen', subclass: 'Circle of the Stars', minLevel: 6, max: modMin1('wis'), recovery: 'long',
     text: () => 'Reaction: when a creature you can see within 30 ft. is about to make a D20 Test, roll 1d6 and add it (Weal, an even omen) or subtract it (Woe, an odd omen). The omen is rolled after each Long Rest.' },
   { key: 'secondWind', name: 'Second Wind', className: 'Fighter', minLevel: 1, max: ({ level }) => table('Fighter', 'secondWind')(level), recovery: 'shortOne',
-    rolls: ({ level }) => [{ key: 'heal', label: 'Second Wind (heal)', formula: `1d10+${level}` }],
-    text: ({ level }) => `Bonus Action: regain 1d10 + ${level} HP.` },
+    // Healing has its own button, which also spends the use (rules/vitals.js).
+    rolls: ({ level }) => (level >= 2 ? [{ key: 'tacticalMind', label: 'Tactical Mind', formula: '1d10' }] : []),
+    text: ({ level }) => `Bonus Action: regain 1d10 + ${level} HP.` +
+      (level >= 2 ? ' Tactical Mind: when you fail an ability check, roll 1d10 and add it. Tick a use only if the check then succeeds.' : '') },
   { key: 'actionSurge', name: 'Action Surge', className: 'Fighter', minLevel: 2, max: ({ level }) => table('Fighter', 'actionSurge')(level), recovery: 'short',
     text: () => 'Take one additional action (not the Magic action) on your turn; once per turn.' },
   { key: 'indomitable', name: 'Indomitable', className: 'Fighter', minLevel: 9, max: ({ level }) => table('Fighter', 'indomitable')(level), recovery: 'long',

@@ -51,6 +51,16 @@ function recordLevelPicks({ characterId, before, after }) {
   });
 }
 
+// The Fighting Style replaced after the level was applied: part of that level.
+function recordLevelStyleSwap(characterId, entry) {
+  return safely('fighting style', () => {
+    const row = db.prepare('SELECT * FROM character_level_log WHERE character_id = ? AND level = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 1').get(characterId, entry.level);
+    if (!row) return; // An older level: the history reads it from the sheet.
+    db.prepare("UPDATE character_level_log SET changes = ?, updated_at = datetime('now'), version = version + 1, note_dirty = 1 WHERE id = ?")
+      .run(JSON.stringify({ ...parse(row.changes), fightingStyleSwap: entry.fightingStyleSwap }), row.id);
+  });
+}
+
 // After a Long Rest with every spell place filled, what is prepared next is
 // day-to-day, not the level's.
 function settleLevelPicks(characterId, state) {
@@ -110,5 +120,5 @@ function levelNoteDone(id, version, { threadId = null, messageId = null } = {}) 
 }
 
 module.exports = {
-  recordLevelUp, recordLevelPicks, settleLevelPicks, undoLevelLog, getCharacterLevelLog, pendingLevelNotes, levelNoteDone
+  recordLevelUp, recordLevelPicks, recordLevelStyleSwap, settleLevelPicks, undoLevelLog, getCharacterLevelLog, pendingLevelNotes, levelNoteDone
 };

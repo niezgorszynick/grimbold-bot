@@ -216,6 +216,16 @@
         getters.fightingStyle = () => style.value;
       }
 
+      // A Fighter may replace their style on every later Fighter level.
+      if (option.fightingStyleSwap) {
+        const swap = option.fightingStyleSwap;
+        const style = selectBox(swap.styles, { placeholder: swap.current ? 'Keep ' + swap.current : 'None on the sheet: choose one' });
+        const styleText = el('div');
+        style.addEventListener('change', () => styleText.replaceChildren(featDescription(style.value) || ''));
+        parts.push(el('h5', { text: 'Fighting Style' }), field('Replace your Fighting Style (optional)', style), styleText);
+        getters.fightingStyleSwap = () => style.value;
+      }
+
       if (option.multiclassProficiencies) {
         const gains = option.multiclassProficiencies;
         const fixed = [].concat(gains.armor || [], gains.weapons || [], gains.tools || []);

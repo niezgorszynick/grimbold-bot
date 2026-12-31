@@ -64,10 +64,11 @@ test('Channel Divinity has its dice to roll', () => {
   assert.deepEqual(rollsOf({ className: 'Paladin', subclassName: 'Oath of Devotion', level: 3 }, { cha: 16 }, 'channelDivinityPaladin'), {});
 });
 
-test('feature dice: Second Wind, Bardic Inspiration, Superiority, Psionic, Healing Light, Dark One\'s Own Luck', () => {
+test('feature dice: Tactical Mind, Bardic Inspiration, Superiority, Psionic, Healing Light, Dark One\'s Own Luck', () => {
   const rollsOf = (row, abilities, key) => Object.fromEntries(context([row], abilities).resources
     .find(resource => resource.key === key).rolls.map(roll => [roll.key, roll.formula]));
-  assert.deepEqual(rollsOf({ className: 'Fighter', subclassName: 'Battle Master', level: 10 }, {}, 'secondWind'), { heal: '1d10+10' });
+  assert.deepEqual(rollsOf({ className: 'Fighter', subclassName: 'Battle Master', level: 10 }, {}, 'secondWind'), { tacticalMind: '1d10' });
+  assert.deepEqual(rollsOf({ className: 'Fighter', level: 1 }, {}, 'secondWind'), {}, 'Tactical Mind comes at Fighter 2');
   assert.deepEqual(rollsOf({ className: 'Fighter', subclassName: 'Battle Master', level: 10 }, {}, 'superiorityDice'), { die: '1d10' });
   assert.deepEqual(rollsOf({ className: 'Fighter', subclassName: 'Psi Warrior', level: 5 }, {}, 'psionicDiceFighter'), { die: '1d8', strike: '1d8' });
   assert.deepEqual(rollsOf({ className: 'Rogue', subclassName: 'Soulknife', level: 3 }, {}, 'psionicDiceRogue'), { die: '1d6', knack: '1d6', whispers: '1d6' });

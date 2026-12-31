@@ -360,6 +360,20 @@ router.post('/characters/:id/level-up', (req, res) => {
   }
 });
 
+// A Fighter's Fighting Style, replaced once for a level gained before level-ups
+// offered it: { style }.
+router.post('/characters/:id/fighting-style', (req, res) => {
+  const user = getSessionApiUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    const swap = db.replaceFightingStyle({ id: req.params.id, player_id: user.id, is_admin: isAdmin(user), style: (req.body || {}).style });
+    require('./levelUpNotes').sendLevelNotes();
+    return res.json({ success: true, swap });
+  } catch (error) {
+    return res.status(levelUpErrorStatus(error.message)).json({ error: error.message });
+  }
+});
+
 // What each level-up changed, as the sheet's list (views/levelLog.js): { html }.
 router.get('/characters/:id/level-log', (req, res) => {
   const user = getSessionApiUser(req);

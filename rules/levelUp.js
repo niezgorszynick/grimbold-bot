@@ -203,7 +203,9 @@ function getLevelUpOptions(state) {
           name,
           unavailable: feats.some(feat => featName(feat) === name) ? 'Already taken.' : null
         }))
-        : null
+        : null,
+      // Optional: { current, styles }.
+      fightingStyleSwap: className === 'Fighter' && !plan.features.includes('Fighting Style') ? fighterStyleChoices(sheetData) : null
     });
   }
   return { pendingLevels, currentLevel: total, scores, knownSkills: sheetData.skillProficiencies || [], knownExpertise: sheetData.expertise || [], options, unavailable };
@@ -370,7 +372,63 @@ function hpMaxFor(classes, sheetData, species) {
   }).max;
 }
 
-// Applies one level. request: { className, subclass, improvement, multiclassSkills, multiclassTools }.
+// ─── Replacing the Fighter's Fighting Style ───
+// "Whenever you gain a Fighter level, you can replace the feat you chose with a
+// different Fighting Style feat." Only the feature's own pick, not a style
+// taken as a feat. entry.fightingStyleSwap: { from, to }, or null when it was
+// offered and the style kept; without the key the level was never asked.
+
+// Where the Fighter's pick is stored: from creation, or on the level that gave it.
+function findFighterStyle(sheetData) {
+  const data = sheetData || {};
+  const created = (data.fightingStyles || []).findIndex(style => style && style.source === 'Fighter');
+  if (created >= 0) return { list: 'fightingStyles', index: created, name: featName(data.fightingStyles[created]) };
+  const gained = (data.levelHistory || []).findIndex(entry => entry && entry.className === 'Fighter' && entry.fightingStyle);
+  if (gained >= 0) return { list: 'levelHistory', index: gained, name: featName(data.levelHistory[gained].fightingStyle) };
+  return null;
+}
+
+// name null takes it away (undoing the first pick of a sheet that had none).
+function withFighterStyle(sheetData, name) {
+  const found = findFighterStyle(sheetData);
+  if (!found) return name ? { ...sheetData, fightingStyles: [...(sheetData.fightingStyles || []), { name, source: 'Fighter' }] } : sheetData;
+  if (found.list === 'levelHistory') {
+    return { ...sheetData, levelHistory: sheetData.levelHistory.map((entry, index) => (index === found.index ? { ...entry, fightingStyle: name ? { name } : null } : entry)) };
+  }
+  return {
+    ...sheetData,
+    fightingStyles: name
+      ? sheetData.fightingStyles.map((style, index) => (index === found.index ? { name, source: 'Fighter' } : style))
+      : sheetData.fightingStyles.filter((style, index) => index !== found.index)
+  };
+}
+
+function fighterStyleChoices(sheetData) {
+  const owned = collectCharacterFeats(sheetData).map(featName);
+  const found = findFighterStyle(sheetData);
+  return { current: found ? found.name : null, styles: fightingStyleChoices('Fighter').filter(name => !owned.includes(name)) };
+}
+
+// The newest Fighter level, if it was gained before level-ups offered the
+// replacement: { level, classLevel, current, styles }, or null.
+function lateFightingStyleSwap(sheetData) {
+  const history = (sheetData && Array.isArray(sheetData.levelHistory)) ? sheetData.levelHistory : [];
+  const entry = history.filter(item => item && item.className === 'Fighter').pop();
+  if (!entry || entry.fightingStyle || Object.hasOwn(entry, 'fightingStyleSwap')) return null;
+  return { level: entry.level, classLevel: entry.classLevel, ...fighterStyleChoices(sheetData) };
+}
+
+// Returns { sheetData, entry }.
+function applyLateFightingStyleSwap(sheetData, name) {
+  const late = lateFightingStyleSwap(sheetData);
+  if (!late) throw new Error('A Fighting Style can only be replaced when you gain a Fighter level.');
+  const swap = { from: late.current, to: resolveFightingStyle(name, sheetData, 'Fighter') };
+  const next = withFighterStyle(sheetData, swap.to);
+  const levelHistory = next.levelHistory.map(entry => (entry.level === late.level ? { ...entry, fightingStyleSwap: swap } : entry));
+  return { sheetData: { ...next, levelHistory }, entry: levelHistory.find(entry => entry.level === late.level) };
+}
+
+// Applies one level. request: { className, subclass, improvement, multiclassSkills, multiclassTools, fightingStyleSwap }.
 // Returns { classes, sheetData, entry }.
 function applyLevelUp(state, request) {
   const { classes, earnedLevel, species } = state;
@@ -442,6 +500,13 @@ function applyLevelUp(state, request) {
   // The Fighting Style feature (Fighter 1, Paladin 2, Ranger 2) grants a Fighting Style feat.
   if (plan.features.includes('Fighting Style')) {
     entry.fightingStyle = { name: resolveFightingStyle(body.fightingStyle, sheetData, plan.className) };
+  } else if (plan.className === 'Fighter') {
+    entry.fightingStyleSwap = null;
+    if (body.fightingStyleSwap) {
+      const to = resolveFightingStyle(body.fightingStyleSwap, sheetData, 'Fighter');
+      if (entry.feat && featName(entry.feat) === to) throw new Error(`You already have the ${to} Fighting Style.`);
+      entry.fightingStyleSwap = { from: fighterStyleChoices(sheetData).current, to };
+    }
   }
 
   const nextScores = { ...scores };
@@ -470,6 +535,7 @@ function applyLevelUp(state, request) {
     },
     levelHistory: [...(sheetData.levelHistory || []), entry]
   };
+  if (entry.fightingStyleSwap) Object.assign(nextSheet, withFighterStyle(nextSheet, entry.fightingStyleSwap.to));
 
   // Class and subclass features with choices (Expertise, Primal Knowledge, ...).
   const subclassName = (nextClasses.find(row => row.className === plan.className) || {}).subclassName;
@@ -537,6 +603,7 @@ function revertLastLevel(state) {
     spellSlots: getSpellSlots(classes),
     levelHistory: history.slice(0, -1)
   };
+  if (entry.fightingStyleSwap) Object.assign(revertedSheet, withFighterStyle(revertedSheet, entry.fightingStyleSwap.from));
   // Choices made for this level's features (Expertise, ...) are undone too.
   if (entry.featureChoices) Object.assign(revertedSheet, removeFeatureChoices(revertedSheet, entry.featureChoices));
   // Fewer Warlock levels can mean fewer invocations: drop the newest ones.
@@ -564,6 +631,8 @@ module.exports = {
   resolveFightingStyle,
   resolveOriginFeatChoice,
   getLevelUpOptions,
+  lateFightingStyleSwap,
+  applyLateFightingStyleSwap,
   applyLevelUp,
   revertLastLevel
 };

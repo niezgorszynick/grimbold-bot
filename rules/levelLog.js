@@ -105,7 +105,8 @@ function entryChanges(entry) {
     features: list(entry.features).filter(name => name !== `${entry.className} Subclass` && name !== 'Ability Score Improvement'),
     feat: feat ? { name: feat.name, ability: feat.ability || null, spellList: feat.spellList || null } : null,
     asi: Boolean(entry.feat && !feat),
-    fightingStyle: nameOf(entry.fightingStyle) || null
+    fightingStyle: nameOf(entry.fightingStyle) || null,
+    fightingStyleSwap: entry.fightingStyleSwap || null
   };
 }
 
@@ -197,6 +198,8 @@ function levelLogLines(changes) {
     line('Feat', notes ? `${name} (${notes})` : name);
   }
   line('Fighting Style', changes.fightingStyle);
+  const swap = changes.fightingStyleSwap;
+  if (swap) line('Fighting Style replaced', swap.from ? `${swap.from} → ${swap.to}` : swap.to);
   line(changes.asi ? 'Ability Score Improvement' : 'Ability scores', list(changes.abilities)
     .map(change => `${ABILITY_NAMES[change.ability]} ${Number.isInteger(change.to) ? `${change.from} → ${change.to}` : signed(change.gain)}`).join(', '));
   line('Skills', names(changes.skills));

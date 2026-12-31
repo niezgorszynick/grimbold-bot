@@ -4,7 +4,7 @@
 
 const { db } = require('./connection');
 const rules = require('../rules');
-const { recordLevelUp, undoLevelLog } = require('./levelLog');
+const { recordLevelUp, recordLevelStyleSwap, undoLevelLog } = require('./levelLog');
 const { validateCharacterOptions } = require('../dndData');
 const { parseGpToCp } = require('../currency');
 const { recordGoldChange } = require('./gold');
@@ -355,6 +355,24 @@ function levelUpCharacter({ id, player_id, is_admin, request }) {
   })();
 }
 
+// The Fighting Style a Fighter may still replace for a level gained before
+// level-ups offered it (rules/levelUp.js), or null.
+function getLateFightingStyleSwap(characterId) {
+  const character = db.prepare('SELECT status, sheet_data FROM characters WHERE id = ?').get(Number(characterId));
+  return character && character.status === 'alive' ? rules.lateFightingStyleSwap(readSheetData(character.sheet_data)) : null;
+}
+
+function replaceFightingStyle({ id, player_id, is_admin, style }) {
+  return db.transaction(() => {
+    const character = loadOwnedCharacter(id, player_id, is_admin);
+    if (character.status !== 'alive') throw new Error('Only living characters can replace their Fighting Style.');
+    const result = rules.applyLateFightingStyleSwap(readSheetData(character.sheet_data), style);
+    db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?').run(JSON.stringify(result.sheetData), character.id);
+    recordLevelStyleSwap(character.id, result.entry);
+    return result.entry.fightingStyleSwap;
+  })();
+}
+
 // A species choice the character never made (lineage, legacy or ancestry, and
 // the spellcasting ability for its spells): null when there's nothing to choose.
 function getMissingSpeciesChoice({ id, player_id, is_admin }) {
@@ -514,6 +532,8 @@ module.exports = {
   updateCharacterGold,
   getCharacterLevelUpOptions,
   levelUpCharacter,
+  getLateFightingStyleSwap,
+  replaceFightingStyle,
   insertStartingCharacter,
   rebuildCharacter,
   getMissingFeatureChoices,

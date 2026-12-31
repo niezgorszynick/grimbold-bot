@@ -1130,6 +1130,7 @@ body.is-arranging, body.is-arranging * { user-select: none; cursor: grabbing !im
 .level-log-entry { border-left: 3px solid #5865f2; padding: 2px 0 2px 12px; font-size: 14px; }
 .level-log-entry ul { margin: 4px 0 0; padding: 0 0 0 18px; }
 .level-log-entry li { margin: 2px 0; overflow-wrap: anywhere; }
+.level-log-swap { margin: 8px 0; }
 .level-log-head { margin: 0; font-size: 14px; }
 .level-log-entry.is-undone { border-left-color: #80848e; }
 .level-log-entry.is-undone ul { opacity: 0.6; text-decoration: line-through; }
