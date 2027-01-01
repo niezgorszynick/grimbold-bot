@@ -113,6 +113,21 @@ function listGifts({ limit = 100 } = {}) {
   `).all(Math.min(500, Number(limit) || 100)).map(giftView);
 }
 
+// The uses spent of an item that changes hands whole go with it, so a
+// half-empty jar doesn't fill up. Returns both sheets.
+function moveSpentUses(row, from, to) {
+  const spent = { ...(from.resourcesUsed || {}) };
+  const moved = {};
+  for (const property of row.properties || []) {
+    const key = `itemProp:${property.id}`;
+    if (!spent[key]) continue;
+    moved[key] = spent[key];
+    delete spent[key];
+  }
+  if (!Object.keys(moved).length) return [from, to];
+  return [{ ...from, resourcesUsed: spent }, { ...to, resourcesUsed: { ...(to.resourcesUsed || {}), ...moved } }];
+}
+
 // Puts an equipment row (a copy, put away) on a sheet: stacks with a plain
 // row of the same item, otherwise a row of its own (nickname, weapon stats,
 // bonuses and properties go with it).
@@ -176,7 +191,9 @@ function giveItem({ characterId, user, request = {} }) {
       itemName = rules.magicItemDisplayName(entry);
       const remaining = have === quantity ? list.filter(item => item !== entry) : list.map(item => (item === entry ? { ...item, quantity: have - quantity } : item));
       nextGiver = { ...giverSheet, magicItems: remaining };
-      nextRecipient = receiveMagicItem(readSheet(recipient.sheet_data), entry, quantity);
+      // Some of a stack: the giver keeps the one already started.
+      nextRecipient = receiveMagicItem(readSheet(recipient.sheet_data), have === quantity ? entry : rules.withFreshUses(entry), quantity);
+      if (have === quantity) [nextGiver, nextRecipient] = moveSpentUses(entry, nextGiver, nextRecipient);
     } else {
       const inventory = (Array.isArray(giverSheet.inventory) ? giverSheet.inventory : []).map(row => ({ ...row }));
       const index = Number(request.index);
@@ -189,7 +206,8 @@ function giveItem({ characterId, user, request = {} }) {
       if (quantity === have) inventory.splice(index, 1);
       else row.quantity = have - quantity;
       nextGiver = { ...giverSheet, inventory };
-      nextRecipient = receiveInventoryRow(readSheet(recipient.sheet_data), row, quantity);
+      nextRecipient = receiveInventoryRow(readSheet(recipient.sheet_data), quantity === have ? row : rules.withFreshUses(row), quantity);
+      if (quantity === have) [nextGiver, nextRecipient] = moveSpentUses(row, nextGiver, nextRecipient);
     }
 
     const update = db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?');

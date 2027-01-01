@@ -114,12 +114,26 @@
     byId('catalog-attunement-field').hidden = value;
     byId('catalog-bonus-rows').hidden = value;
     byId('catalog-bonus-add').hidden = value;
+    byId('catalog-uses').hidden = value || Boolean(current);
     byId('catalog-bonuses-hint').textContent = value ? 'This is an official item with its own effects. To give it bonuses, use a name of its own, like "Mira\'s Cloak".' : BONUS_HINT;
   }
   byId('catalog-bonus-add').addEventListener('click', () => {
     addBonusRow().element.querySelector('select').focus();
     dirty = true;
   });
+
+  // ─── Limited uses: for a new item; a saved one has the properties editor ───
+
+  const hasUses = byId('catalog-has-uses');
+  let useFields = null;
+  function resetUses(item) {
+    hasUses.checked = false;
+    useFields = window.itemUseFields();
+    useFields.element.hidden = true;
+    byId('catalog-use-fields').replaceChildren(useFields.element);
+    byId('catalog-uses').hidden = Boolean(item);
+  }
+  hasUses.addEventListener('change', () => { useFields.element.hidden = !hasUses.checked; });
 
   const defaultSupply = rarity => (!rarity ? 'always' : ['Common', 'Uncommon'].includes(rarity) ? 'random' : 'adventure');
 
@@ -142,6 +156,7 @@
     byId('catalog-save').textContent = item ? 'Save and close' : 'Add to the catalog';
     saveStay.hidden = Boolean(item);
     setBonuses(item ? item.bonuses : []);
+    resetUses(item);
     setOfficial(Boolean(item && item.known));
     byId('catalog-name-hint').textContent = item ? '' : NAME_HINT;
     priceTyped = supplyChosen = Boolean(item);
@@ -301,7 +316,7 @@
         gp: fields.gp.value, sp: fields.sp.value, cp: fields.cp.value,
         attunement: attunement === 'classes' ? [...form.querySelectorAll('input[name=classes]:checked')].map(box => box.value) : attunement,
         description: fields.description.value,
-        ...(official ? {} : { bonuses: bonusRows.map(row => row.value()) })
+        ...(official ? {} : { bonuses: bonusRows.map(row => row.value()), ...(!current && hasUses.checked ? { properties: [useFields.value()] } : {}) })
       });
       placeRow(item.id, rowHtml);
       say(byId('catalog-page-message'), wasNew ? item.name + ' is in the catalog.' : item.name + ': saved.');

@@ -152,6 +152,11 @@ function dialogHtml(isAdmin) {
           <div id="catalog-bonus-rows"></div>
           <div><button type="button" class="btn btn-small btn-secondary" id="catalog-bonus-add">+ Add a bonus</button></div>
         </fieldset>
+        <fieldset class="panel-field" id="catalog-uses">
+          <legend>Limited uses</legend>
+          <label class="creator-check"><input type="checkbox" id="catalog-has-uses"> It runs out, like a jar of pickles</label>
+          <div id="catalog-use-fields"></div>
+        </fieldset>
         <div class="panel-field">
           <label for="catalog-description">Description</label>
           <textarea id="catalog-description" name="description" rows="5" required></textarea>

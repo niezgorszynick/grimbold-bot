@@ -8,6 +8,7 @@ const { db } = require('./connection');
 const rules = require('../rules');
 const { combatWithArmorClass } = require('./combat');
 const { getCharacterClasses } = require('./characters');
+const { buffTargets } = require('./spellEffects');
 const { recordGoldChange } = require('./gold');
 const { formatCp } = require('../currency');
 
@@ -129,13 +130,19 @@ function viewStats(row, used, context) {
       return {
         ...property,
         usesText: rules.describeItemPropertyUses(property.uses),
-        used: property.uses ? Math.min(property.uses.max, Number(used[`itemProp:${property.id}`]) || 0) : 0,
+        needsRoll: rules.needsUsesRoll(property),
+        used: property.uses && property.uses.max ? Math.min(property.uses.max, Number(used[`itemProp:${property.id}`]) || 0) : 0,
         rollText: property.roll ? rules.describePropertyRoll(property.roll, numbers) : '',
         numbers
       };
-    }) : []
+    }) : [],
+    // Nothing left of it (an empty jar).
+    usedUp: rules.isItemUsedUp(row, used)
   };
 }
+
+// An item's use can heal: who it can go to is asked for then.
+const healsWithUses = row => (row.properties || []).some(property => property.uses && property.roll && property.roll.healing);
 
 // Coins from Grimbold for a sold item: into the purse and its history. Returns
 // what the notes say (characterThreads.js saleMessage).
@@ -182,6 +189,8 @@ function buildView(sheetData, isAdmin, sale = { roll: null, discountPercent: 0 }
         suggestedValueCp: known ? known.base_price_cp : null
       };
     }),
+    // Who an item's healing can go to: the character and their party in a running adventure.
+    useTargets: character && readInventory(sheetData).some(healsWithUses) ? buffTargets(character.id) : [],
     // The owner's weekly roll behind the offers (null: not rolled this week).
     saleRoll: sale.roll,
     // DMs let a player sell gear the sheet thinks wasn't paid for.
@@ -206,7 +215,8 @@ function getCharacterInventory({ id, player_id, is_admin }) {
 // items have some too.
 function withoutStaleUses(sheetData) {
   const kept = new Set(rules.customItemRows(sheetData).flatMap(row => [
-    ...(row.properties || []).map(property => `itemProp:${property.id}`),
+    // Dice changed after the roll: to be rolled again, with nothing used yet.
+    ...(row.properties || []).filter(property => !rules.needsUsesRoll(property)).map(property => `itemProp:${property.id}`),
     ...(row.spells || []).map(spell => `itemSpell:${spell.id}`),
     ...(row.uid && row.charges ? [`itemCharges:${row.uid}`] : [])
   ]));
@@ -248,7 +258,7 @@ function editItemStats(row, action, params) {
     }
   } else if (action === 'setProperties') {
     // What the item does, written out (a Sylvan Talon's Fey speech and Secret Message).
-    const properties = rules.validateItemProperties(params.properties);
+    const properties = rules.validateItemProperties(params.properties, row.properties);
     if (properties.length) row.properties = properties;
     else delete row.properties;
     return properties.length ? `${row.nickname || row.name}: properties saved.` : `${row.nickname || row.name} has no properties now.`;
@@ -293,7 +303,8 @@ function editItemStats(row, action, params) {
 //       | sell { index, name, quantity } (to Grimbold, see rules/gearSales.js)
 //       | setPrice { index, name, value, sell } | setPrice { index, name, clear: true } (DMs: in gp)
 //       | allowSale { index, name, allowed } | allowSaleAll (DMs: the player may sell it)
-// add with weapon stats (custom items): see rules/customWeapons.js.
+// add with weapon stats (custom items): see rules/customWeapons.js; with
+// properties (limited uses): rules/itemProperties.js. Using them: db/itemUses.js.
 // `name` with update/remove guards against a list changed in another tab.
 function changeCharacterInventory({ id, player_id, is_admin, action, params = {} }) {
   return db.transaction(() => {
@@ -330,6 +341,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
       // A custom weapon: its own stats, so it attacks and rolls like any weapon.
       const customWeapon = source === 'custom' && params.weapon ? rules.validateCustomWeapon(params.weapon) : null;
       const bonuses = rules.validateItemBonuses(params.bonuses);
+      const properties = source === 'custom' && params.properties ? rules.validateItemProperties(params.properties) : [];
 
       if (source === 'catalog' && rules.goesToMagicItems(name, mechanics, catalogRow.attunement)) {
         // Items a player adds are marked, so the DM can see where they came from.
@@ -348,7 +360,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
         // Only onto a row that does the same (not a Rapier with a Sylvan Talon),
         // and never when uses or charges are counted.
         const same = rules.mechanicsSignature(mechanics);
-        const existing = customWeapon || bonuses.length || rules.mechanicsAreTracked(mechanics) ? null : inventory.find(row => !row.nickname &&
+        const existing = customWeapon || bonuses.length || properties.length || rules.mechanicsAreTracked(mechanics) ? null : inventory.find(row => !row.nickname &&
           rules.mechanicsSignature(row) === same && row.name.toLowerCase() === name.toLowerCase() &&
           (row.description || '') === description && rules.sameSaleStatus(row, mechanics ? { ...added, ...mechanics, fromCatalog: true } : added));
         if (existing) {
@@ -359,6 +371,7 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
           if (category) row.category = category;
           if (customWeapon) row.weapon = customWeapon;
           if (bonuses.length) row.bonuses = bonuses;
+          if (properties.length) row.properties = properties;
           // New weapons are at hand; new armor waits until it is put on.
           const gear = rules.inventoryGear(row);
           if (gear) row.equipped = gear.type === 'weapon';
@@ -483,4 +496,4 @@ function changeCharacterInventory({ id, player_id, is_admin, action, params = {}
   })();
 }
 
-module.exports = { buildInventoryView: buildView, itemStatsView: viewStats, itemRollContext: rollContext, withoutStaleUses, payForSale, STAT_ACTIONS, editItemStats, getCatalogForSheets, getCharacterInventory, changeCharacterInventory };
+module.exports = { healsWithUses, buildInventoryView: buildView, itemStatsView: viewStats, itemRollContext: rollContext, withoutStaleUses, payForSale, STAT_ACTIONS, editItemStats, getCatalogForSheets, getCharacterInventory, changeCharacterInventory };

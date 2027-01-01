@@ -639,6 +639,25 @@ function announceSold(sold, user) {
   void require('./characterThreads').announceSale(sold, { sellerTag: seller ? seller.discord_tag : 'the DM' });
 }
 
+// An item's limited uses (db/itemUses.js), for equipment and magic items:
+// { action: 'roll' | 'use' | 'next', propertyId, targetId }.
+router.post('/characters/:id/item-uses', (req, res) => {
+  const user = getSessionApiUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  try {
+    return res.json(db.changeItemUses({
+      id: req.params.id, player_id: user.id, is_admin: isAdmin(user), action: body.action, propertyId: body.propertyId, targetId: body.targetId
+    }));
+  } catch (error) {
+    if (error instanceof TypeError) {
+      console.error('Item use failed:', error);
+      return res.status(500).json({ error: 'Could not use the item.' });
+    }
+    return res.status(magicItemErrorStatus(error.message)).json({ error: error.message });
+  }
+});
+
 // { action: 'setPrice', uid, value, sell | clear } (DM) | { action: 'sell', uid, quantity }
 // { action: 'grant', name, variant, quantity } (DM) | { action: 'remove', uid } (DM)
 // { action: 'equip' | 'unequip' | 'attune' | 'unattune' | 'consume', uid }
@@ -732,13 +751,14 @@ router.get('/catalog/:id', catalogRoute(req => catalogItemView(req.params.id)));
 
 // A new item, or a changed one: { name, category, rarity, supply, min_stock,
 // max_stock, gp, sp, cp, attunement: '' | 'any' | [classes], description,
-// bonuses: [{ target, kind, value }] (rules/itemBonuses.js) or left out }.
+// bonuses: [{ target, kind, value }] (rules/itemBonuses.js) or left out,
+// properties: [{ name, text, uses, roll }] (rules/itemProperties.js) or left out }.
 const saveCatalogItem = (req, user) => {
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   if (body.supply === 'unique' && !isAdmin(user)) throw new Error('Only a DM can make a one-of-a-kind item.');
   if (!body.supply) throw new Error('Choose how players get it.');
-  const { bonuses, ...fields } = { ...body, base_price_cp: coinsToCp(body) };
-  return catalogItemView(db.saveCatalogItemWithBonuses({ id: req.params.id === undefined ? null : req.params.id, fields, bonuses }));
+  const { bonuses, properties, ...fields } = { ...body, base_price_cp: coinsToCp(body) };
+  return catalogItemView(db.saveCatalogItemWithBonuses({ id: req.params.id === undefined ? null : req.params.id, fields, bonuses, properties }));
 };
 router.post('/catalog', catalogRoute(saveCatalogItem));
 router.post('/catalog/:id', catalogRoute(saveCatalogItem));

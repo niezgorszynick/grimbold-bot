@@ -1734,6 +1734,16 @@ body:has(#fullCharacterSheetContainer) .sheet-intro { display: none; }
 /* Custom item properties (public/character-inventory.js propertyEditor). */
 .item-property-tag { background: rgba(178, 107, 255, 0.18); border-color: rgba(178, 107, 255, 0.6); color: #e2d2ff; }
 .item-properties { margin: 10px 0; }
+/* Limited uses: the roll before the first one, what is left, Use (useLines). */
+.item-use-lines { display: grid; gap: 4px; margin: 4px 0 6px; }
+.item-use-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 10px; border-left: 3px solid #b26bff; background: rgba(178, 107, 255, 0.08); border-radius: 0 6px 6px 0; font-size: 14px; }
+.item-use-line.is-unrolled { border-left-color: #f0b232; background: rgba(240, 178, 50, 0.1); }
+.item-use-line select { width: auto; padding: 3px 6px; font-size: 14px; }
+.item-use-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.item-use-field { display: grid; gap: 2px; }
+.item-use-fields select { width: auto; }
+.item-use-fields .inventory-qty, .item-property-form .inventory-qty[type=text] { width: 90px; }
+#catalog-uses[hidden] { display: none; }
 .item-properties h5 { margin: 0 0 6px; }
 .item-property-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .item-property-list li { padding: 8px 10px; border-left: 3px solid #b26bff; background: rgba(178, 107, 255, 0.08); border-radius: 0 6px 6px 0; }

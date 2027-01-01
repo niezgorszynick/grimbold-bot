@@ -38,17 +38,20 @@ function changeCatalogMechanics({ id, action, params = {} }) {
 }
 
 // Adds an item from the catalog's form (id: null) or changes one, with its
-// bonuses; bonuses undefined leaves them alone. Returns its id.
-function saveCatalogItemWithBonuses({ id = null, fields, bonuses }) {
+// bonuses and properties (limited uses); undefined leaves them alone. Returns its id.
+function saveCatalogItemWithBonuses({ id = null, fields, bonuses, properties }) {
   return db.transaction(() => {
     const itemId = id === null ? Number(addCatalogItem(fields).lastInsertRowid) : Number(id);
     if (id !== null) updateCatalogItem({ ...fields, id: itemId });
-    if (bonuses === undefined) return itemId;
+    if (bonuses === undefined && properties === undefined) return itemId;
     const item = loadItem(itemId);
-    const list = rules.validateItemBonuses(bonuses);
     const before = rules.parseMechanics(item.mechanics) || {};
-    if (rules.isKnownMagicItem(item.name) && list.length) throw new Error(`${item.name} is an official item with its own effects. To give it bonuses, use a name of its own.`);
-    const bundle = rules.mechanicsOf({ ...before, bonuses: list });
+    const added = {
+      ...(bonuses === undefined ? {} : { bonuses: rules.validateItemBonuses(bonuses) }),
+      ...(properties === undefined ? {} : { properties: rules.validateItemProperties(properties) })
+    };
+    if (rules.isKnownMagicItem(item.name) && Object.values(added).some(list => list.length)) throw new Error(`${item.name} is an official item with its own effects. To give it bonuses or limited uses, use a name of its own.`);
+    const bundle = rules.mechanicsOf({ ...before, ...added });
     db.prepare('UPDATE catalog SET mechanics = ? WHERE id = ?').run(bundle ? JSON.stringify(bundle) : null, itemId);
     return itemId;
   })();

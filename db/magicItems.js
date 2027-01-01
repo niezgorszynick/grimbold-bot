@@ -6,10 +6,10 @@
 
 const { db } = require('./connection');
 const rules = require('../rules');
-const { getCharacterClasses } = require('./characters');
 const { combatWithArmorClass } = require('./combat');
 const { buffTargets } = require('./spellEffects');
-const { itemStatsView, itemRollContext, withoutStaleUses, payForSale, STAT_ACTIONS, editItemStats } = require('./inventory');
+const { classRowsOf, logItemRoll, healTarget } = require('./itemUses');
+const { healsWithUses, itemStatsView, itemRollContext, withoutStaleUses, payForSale, STAT_ACTIONS, editItemStats } = require('./inventory');
 const { formatCp } = require('../currency');
 
 const ABILITY_NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -31,13 +31,6 @@ function loadCharacter(characterId, playerId, isAdmin) {
   if (!character) throw new Error('Character not found.');
   if (!isAdmin && character.player_id !== Number(playerId)) throw new Error('Forbidden.');
   return character;
-}
-
-function classRowsOf(character) {
-  const rows = getCharacterClasses(character.id);
-  return rows.length
-    ? rows.map(row => ({ className: row.class_name, subclassName: row.subclass_name, level: row.class_level }))
-    : [{ className: character.class, subclassName: character.subclass || null, level: character.level }];
 }
 
 // The shape the rules engine expects, with spellcasting known for attunement.
@@ -171,7 +164,7 @@ function buildView(character, sheetData, isAdmin) {
   return {
     items,
     // Who a healing potion can go to: the character and their party in a running adventure.
-    potionTargets: items.some(item => item.healing) ? buffTargets(character.id) : [],
+    potionTargets: items.some(item => item.healing) || entries.some(healsWithUses) ? buffTargets(character.id) : [],
     attuned: items.filter(item => item.attuned).length,
     attunementLimit: rules.attunementLimit(owner),
     effects: {
@@ -239,29 +232,10 @@ function administerPotion(character, sheetData, params, user) {
   const name = rules.magicItemDisplayName(entry);
   const label = `${name} (${rules.POTION_MODES[mode]}${target.self ? '' : ` → ${target.name}`})`.slice(0, 80);
   const text = mode === 'action' ? `${rules.describeRoll(roll)} (maximum)` : rules.describeRoll(roll);
-  db.prepare(`
-    INSERT INTO dice_rolls (character_id, player_id, label, formula, mode, total, detail, private)
-    VALUES (?, ?, ?, ?, 'normal', ?, ?, 0)
-  `).run(character.id, Number(user) > 0 ? Number(user) : null, label, roll.formula, roll.total,
-    JSON.stringify({ text, natural: null, critical: false, parts: roll.parts, kind: 'damage', color: require('./dice').diceColorOf(user) }));
+  logItemRoll({ characterId: character.id, user, label, roll, text });
 
   // Heal the target (the drinker's own sheet is saved with the used-up potion).
-  const healSheet = (owner, ownerSheet) => {
-    const context = rules.deriveVitalsContext({ species: owner.race, sheetData: ownerSheet, classRows: classRowsOf(owner) });
-    const before = rules.normalizeVitals(ownerSheet, context.hpMax);
-    const outcome = rules.applyVitalsAction(before, 'heal', { amount: roll.total }, context);
-    return { sheet: { ...ownerSheet, ...outcome.vitals }, healed: outcome.vitals.hpCurrent - before.hpCurrent, hp: outcome.vitals.hpCurrent, hpMax: context.hpMax, revived: outcome.events.includes('revived') };
-  };
-  let ownSheet = sheetData;
-  let result;
-  if (target.self) {
-    result = healSheet(character, sheetData);
-    ownSheet = result.sheet;
-  } else {
-    const other = db.prepare('SELECT * FROM characters WHERE id = ?').get(target.id);
-    result = healSheet(other, readSheet(other.sheet_data));
-    db.prepare('UPDATE characters SET sheet_data = ? WHERE id = ?').run(JSON.stringify(result.sheet), other.id);
-  }
+  const { ownSheet, result } = healTarget({ character, sheetData, target, amount: roll.total });
   const used = rules.changeMagicItem(itemCharacter(character, ownSheet), 'consume', { uid: entry.uid });
   const who = target.self ? character.name : target.name;
   const message = `${name} (${rules.POTION_MODES[mode]}): ${text} = ${roll.total}. ${who} regains ${result.healed} HP (${result.hp}/${result.hpMax})${result.revived ? ' and is back on their feet' : ''}.`;

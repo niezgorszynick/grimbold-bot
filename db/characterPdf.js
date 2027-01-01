@@ -142,7 +142,7 @@ function vitalsOf(character, sheetData, classes) {
 }
 
 // shortOne: one use back on a Short Rest, all on a Long Rest (Second Wind).
-const RECOVERY = { long: 'Long Rest', short: 'Short Rest', shortOne: 'Long Rest, 1 on Short' };
+const RECOVERY = { long: 'Long Rest', short: 'Short Rest', shortOne: 'Long Rest, 1 on Short', never: 'used up' };
 
 // Class and subclass features by name, with uses where the sheet counts them.
 function classFeatureLines(classes, vitals) {

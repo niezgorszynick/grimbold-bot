@@ -3,6 +3,11 @@
 // (character-inventory.js) and the Master Catalog's form (catalog.js). The
 // server checks the same pairs (rules/itemBonuses.js).
 //
+// window.itemUseFields() → { element, value() }: the fields for an item with
+// limited uses when it is added (a jar of pickles: 1d6 uses, each heals 1d4);
+// value() is a property for rules/itemProperties.js. Later changes are made
+// with the full property editor (character-inventory.js).
+//
 // window.itemBonusFields(targets, start) → { element, value() }. targets:
 // rules.itemBonusTargets(); start: a saved { target, kind, value }, or nothing.
 
@@ -19,6 +24,48 @@
     if (type === 'condition') return ['immunity'];
     return ['bonus', 'advantage', 'disadvantage'];
   }
+
+  // "3" → { max: 3 }, "1d6" → { dice: '1d6' }; the server checks it.
+  window.itemUsesValue = (text, recovery) => {
+    const typed = String(text || '').trim();
+    return /^\d+$/.test(typed) ? { max: Number(typed), recovery } : { dice: typed || '?', recovery };
+  };
+  window.itemUsesBack = [['never', 'then it is used up'], ['dawn', 'back at dawn'], ['long', 'back on a Long Rest'], ['short', 'back on a Short Rest']];
+
+  window.itemUseFields = function () {
+    const input = (label, placeholder, maxLength, className) => {
+      const node = document.createElement('input');
+      Object.assign(node, { type: 'text', placeholder, maxLength, className: className || '' });
+      const wrap = document.createElement('label');
+      wrap.className = 'item-use-field';
+      const text = document.createElement('span');
+      text.className = 'muted small';
+      text.textContent = label;
+      wrap.append(text, node);
+      return { node, wrap };
+    };
+    const name = input('What you do with it', 'Eat a pickle', 60);
+    const uses = input('How many uses', '3 or 1d6', 8, 'inventory-qty');
+    const healing = input('Heals (optional)', '1d4', 8, 'inventory-qty');
+    const back = document.createElement('select');
+    back.setAttribute('aria-label', 'Do uses come back?');
+    window.itemUsesBack.forEach(([value, label]) => back.add(new Option(label, value)));
+    const row = document.createElement('div');
+    row.className = 'item-use-fields';
+    row.append(name.wrap, uses.wrap, back, healing.wrap);
+    const hint = document.createElement('p');
+    hint.className = 'muted small';
+    hint.textContent = 'With dice, the player rolls how many uses it has before the first one.';
+    const element = document.createElement('div');
+    element.append(row, hint);
+    return {
+      element,
+      value: () => ({
+        name: name.node.value.trim() || 'Use', text: '', uses: window.itemUsesValue(uses.node.value, back.value),
+        roll: healing.node.value.trim() ? { healing: healing.node.value.trim() } : null
+      })
+    };
+  };
 
   window.itemBonusFields = function (targets, start) {
     const { skills = [], abilities = [], damageTypes = [], conditions = [] } = targets || {};

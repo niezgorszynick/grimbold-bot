@@ -206,7 +206,6 @@
 
   // Custom properties: what the item does, written out, and how often if it
   // has uses (those are on the Resources card too). Editing one fills the form.
-  const RECOVERY = { dawn: 'at dawn', long: 'on a Long Rest', short: 'on a Short Rest' };
   const editingProperty = new Map();
 
   // What a property rolls: an attack, a save DC (the character's own, worked
@@ -294,8 +293,67 @@
     if (property.roll.damage.length) {
       links.push(el('button', { type: 'button', className: 'roll-link', 'data-roll': 'itemProp:' + property.id + ':damage', text: '🎲 ' + property.roll.damage.map(part => part.dice + ' ' + part.type).join(' + ') }));
     }
-    if (property.roll.healing) links.push(el('button', { type: 'button', className: 'roll-link', 'data-roll': 'itemProp:' + property.id + ':heal', text: '💚 ' + property.roll.healing }));
+    // With limited uses, healing is the Use button's (useLines).
+    if (property.roll.healing && !property.uses) links.push(el('button', { type: 'button', className: 'roll-link', 'data-roll': 'itemProp:' + property.id + ':heal', text: '💚 ' + property.roll.healing }));
     return links.length ? el('p', { className: 'small vitals-resource-rolls' }, links.flatMap((link, index) => (index ? [' ', link] : [link]))) : null;
+  }
+
+  // ─── Limited uses (db/itemUses.js) ─────────────────────────────────────────
+  // action: 'roll' | 'use' | 'next'. Healing changes HP, and the item can be on
+  // either tab or the Resources card, so all three refresh.
+  async function useItem(action, propertyId, targetId) {
+    let result;
+    try {
+      const response = await fetch('/api/characters/' + characterId + '/item-uses', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, propertyId, targetId })
+      });
+      result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not use the item.');
+      result.ok = true;
+    } catch (error) {
+      result = { ok: false, message: error.message };
+    }
+    if (window.refreshCharacterVitals) window.refreshCharacterVitals();
+    await load();
+    if (window.refreshCharacterMagicItems) await window.refreshCharacterMagicItems();
+    return result;
+  }
+
+  // A line per property that is rolled for, runs out or heals: the roll before
+  // the first use, then what is left and the Use button. use(action,
+  // propertyId, targetId) and remove() belong to the tab the item is on.
+  function useLines(item, { targets, use, remove }) {
+    const shown = item.properties.filter(property => property.uses && (property.uses.dice || property.uses.recovery === 'never' || (property.roll && property.roll.healing)));
+    if (!shown.length) return null;
+    const label = item.nickname || item.name;
+    const lines = shown.map(property => {
+      const heals = property.roll && property.roll.healing;
+      if (property.needsRoll) {
+        return el('div', { className: 'item-use-line is-unrolled' }, [
+          el('span', { text: 'Before the first use, roll how many uses ' + label + ' has (' + property.name + ').' }),
+          button('🎲 Roll ' + property.uses.dice, () => use('roll', property.id), 'btn btn-small btn-gold')
+        ]);
+      }
+      const left = property.uses.max - property.used;
+      const target = heals && targets && targets.length > 1
+        ? el('select', { 'aria-label': 'Who gets the healing' }, targets.map(entry => el('option', { value: String(entry.id), text: entry.self ? entry.name + ' (yourself)' : entry.name })))
+        : null;
+      return el('div', { className: 'item-use-line' }, [
+        el('strong', { text: property.name }),
+        el('span', { className: 'muted small', text: left + ' of ' + property.uses.max + ' left' }),
+        left ? target : null,
+        left ? button(heals ? '💚 Use (heals ' + heals + ')' : 'Use', () => use('use', property.id, target ? Number(target.value) : undefined), 'btn btn-small btn-green') : null
+      ]);
+    });
+    if (item.usedUp) {
+      lines.push(el('div', { className: 'item-use-line' }, [
+        el('span', { text: label + ' is used up.' }),
+        item.quantity > 1
+          ? button('Start the next one (' + (item.quantity - 1) + ' left)', () => use('next', shown[0].id))
+          : button('Throw it away', remove, 'btn btn-small btn-secondary')
+      ]));
+    }
+    return el('div', { className: 'item-use-lines' }, lines);
   }
 
   function propertyEditor(item, key) {
@@ -308,9 +366,9 @@
     text.value = start.text || '';
     const limited = el('input', { type: 'checkbox' });
     limited.checked = Boolean(start.uses);
-    const max = el('input', { type: 'number', min: '1', max: '20', value: String(start.uses ? start.uses.max : 1), className: 'inventory-qty', 'aria-label': 'Uses' });
-    const recovery = el('select', { 'aria-label': 'Uses come back' });
-    Object.entries(RECOVERY).forEach(([value, label]) => recovery.add(new Option('back ' + label, value)));
+    const max = el('input', { type: 'text', maxlength: '8', placeholder: '3 or 1d6', value: String(start.uses ? start.uses.dice || start.uses.max : 1), className: 'inventory-qty', 'aria-label': 'Uses: a number, or dice rolled before the first use', title: 'A number, or dice (1d6) rolled before the first use' });
+    const recovery = el('select', { 'aria-label': 'Do uses come back?' });
+    window.itemUsesBack.forEach(([value, label]) => recovery.add(new Option(label, value)));
     recovery.value = start.uses ? start.uses.recovery : 'dawn';
     const sync = () => { max.disabled = recovery.disabled = !limited.checked; };
     limited.addEventListener('change', sync);
@@ -324,7 +382,7 @@
     const submit = () => {
       const roll = rolls.checked ? rollForm.value() : null;
       if (!name.value.trim() && !text.value.trim() && !roll) return;
-      const property = { id: start.id, name: name.value.trim(), text: text.value.trim(), uses: limited.checked ? { max: Number(max.value) || 1, recovery: recovery.value } : null, roll };
+      const property = { id: start.id, name: name.value.trim(), text: text.value.trim(), uses: limited.checked ? window.itemUsesValue(max.value, recovery.value) : null, roll };
       editingProperty.delete(key);
       save(start.id ? current.map(entry => (entry.id === start.id ? property : entry)) : [...current, property]);
     };
@@ -333,7 +391,7 @@
       item.properties.length ? el('ul', { className: 'item-property-list' }, item.properties.map(property => el('li', {}, [
         el('p', {}, [el('strong', { text: property.name + '. ' }), property.text]),
         propertyRollLinks(property),
-        property.uses ? el('p', { className: 'muted small', text: property.usesText + (catalogId ? '' : ' · ' + (property.uses.max - property.used) + ' left (tick them off on the Resources card)') }) : null,
+        property.uses ? el('p', { className: 'muted small', text: property.usesText + (catalogId || property.needsRoll ? '' : ' · ' + (property.uses.max - property.used) + ' left (tick them off on the Resources card)') }) : null,
         el('span', { className: 'vitals-actions' }, [
           button('Edit', () => { editingProperty.set(key, property.id); hostOf(item).render(); }, 'btn btn-small btn-secondary'),
           button('Remove', () => { if (window.confirm('Remove ' + property.name + ' from ' + (item.nickname || item.name) + '?')) save(current.filter(entry => entry.id !== property.id)); }, 'btn btn-small btn-secondary')
@@ -431,6 +489,11 @@
         }) : null,
         el('span', { className: 'inventory-controls' }, [wear, el('label', { className: 'inventory-have muted small' }, ['have ', quantity]), sell, giftButton(key, item.nickname || item.name), remove])
       ]),
+      useLines(item, {
+        targets: view.useTargets,
+        use: async (...request) => { const result = await useItem(...request); message = result.message; isError = !result.ok; render(); },
+        remove: () => act({ action: 'remove', index: item.index, name: item.name })
+      }),
       selling === key && canSell ? sellForm(item, {
         onSell: quantity => act({ action: 'sell', index: item.index, name: item.name, quantity }).then(ok => { if (ok) selling = null; render(); }),
         onCancel: () => { selling = null; render(); }
@@ -867,12 +930,17 @@
     const bonus = bonusFields();
     bonus.element.hidden = true;
     hasBonus.addEventListener('change', () => { bonus.element.hidden = !hasBonus.checked; });
+    // "Limited uses": a jar of pickles; more properties from the details later.
+    const hasUses = el('input', { type: 'checkbox' });
+    const uses = window.itemUseFields();
+    uses.element.hidden = true;
+    hasUses.addEventListener('change', () => { uses.element.hidden = !hasUses.checked; });
     const add = button('Add custom item', async () => {
       if (!name.value.trim()) {
         name.focus();
         return;
       }
-      const ok = await act({ action: 'add', name: name.value, quantity: Number(quantity.value) || 1, description: description.value, weapon: isWeapon.checked ? weapon.value() : undefined, bonuses: hasBonus.checked ? [bonus.value()] : undefined });
+      const ok = await act({ action: 'add', name: name.value, quantity: Number(quantity.value) || 1, description: description.value, weapon: isWeapon.checked ? weapon.value() : undefined, bonuses: hasBonus.checked ? [bonus.value()] : undefined, properties: hasUses.checked ? [uses.value()] : undefined });
       if (ok) mode = null;
       render();
     }, 'btn btn-small btn-green');
@@ -884,6 +952,8 @@
       weapon.element,
       el('label', { className: 'creator-check' }, [hasBonus, ' Add a custom bonus (e.g. +2 to History checks, Advantage on Religion checks)']),
       bonus.element,
+      el('label', { className: 'creator-check' }, [hasUses, ' It has limited uses (e.g. a jar of pickles: 1d6 uses, each heals 1d4)']),
+      uses.element,
       el('div', { className: 'vitals-actions' }, [add])
     ]);
   }
@@ -949,6 +1019,8 @@
     bonusEditor(item)
   ].filter(Boolean) : null);
   window.itemPropertyRolls = propertyRollLinks;
+  window.itemUseLines = useLines;
+  window.useItemProperty = useItem;
   window.itemPriceEditor = priceEditor;
   window.itemSellForm = sellForm;
   window.itemCoins = coins;

@@ -377,11 +377,24 @@
     ]);
   }
 
+  // An item that heals, used from this card (db/itemUses.js).
+  async function useHealingItem(propertyId) {
+    if (busy) return;
+    busy = true;
+    lastArea = 'resources';
+    const result = await window.useItemProperty('use', propertyId);
+    busy = false;
+    lastMessage = result.message;
+    lastIsError = !result.ok;
+    render();
+  }
+
   // Limited-use class features: Channel Divinity, Rage, Second Wind, ...
   const RECOVERY_TEXT = {
     short: 'Back on a Short or Long Rest',
     shortOne: 'One back on a Short Rest, all on a Long Rest',
-    long: 'Back on a Long Rest'
+    long: 'Back on a Long Rest',
+    never: 'Does not come back'
   };
   function renderResources() {
     if (!vitals.resources || !vitals.resources.length) return null;
@@ -451,6 +464,10 @@
         ]),
         el('p', { className: 'muted small vitals-resource-text sheet-help', text: resource.text + ' ' + RECOVERY_TEXT[resource.recovery] + '.' }),
         secondWind,
+        // An item that heals (a jar of pickles): spends a use. Others get it from the item's own line.
+        resource.itemHealing && window.useItemProperty ? el('p', { className: 'small vitals-effect' }, [button('Use on yourself (heals ' + resource.itemHealing.dice + ')', () => useHealingItem(resource.itemHealing.propertyId), 'btn btn-small', {
+          disabled: left === 0 ? true : null, title: 'Spends one use. To heal someone else, use it under Equipment & Items.'
+        })]) : null,
         resource.key === 'sorceryPoints' ? fontOfMagic(left, resource.used) : null,
         ...effects,
         rolls

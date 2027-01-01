@@ -640,6 +640,8 @@ function recoverResources(used, resources, kind) {
   for (const resource of resources) {
     const spent = Math.min(resource.max, used[resource.key] || 0);
     if (!spent) continue;
+    // An item's uses that never come back (rules/itemProperties.js).
+    if (resource.recovery === 'never') { next[resource.key] = spent; continue; }
     if (kind === 'long' || resource.recovery === 'short') continue;
     next[resource.key] = resource.recovery === 'shortOne' ? spent - 1 : spent;
     if (!next[resource.key]) delete next[resource.key];

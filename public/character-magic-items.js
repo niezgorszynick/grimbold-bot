@@ -361,6 +361,12 @@
         onDone: afterGift, onCancel: () => { giving = null; render(); }
       }) : null,
       administering && administering.uid === item.uid ? potionForm(item) : null,
+      // An edited or homebrew item's limited uses (public/character-inventory.js).
+      item.custom && window.itemUseLines ? window.itemUseLines(Object.assign({}, item.stats, { name: item.name, quantity: item.quantity }), {
+        targets: view.potionTargets,
+        use: async (...request) => { const result = await window.useItemProperty(...request); message = result.message; isError = !result.ok; render(); },
+        remove: () => act({ action: 'remove', uid: item.uid })
+      }) : null,
       details
     ]);
   }
